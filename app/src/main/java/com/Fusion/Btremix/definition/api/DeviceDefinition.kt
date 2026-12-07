@@ -45,8 +45,9 @@ object DefinitionSchema {
     const val VERSION_STREAM: Int = 3
     const val VERSION_MELODY: Int = 4
     const val VERSION_SEGMENTED: Int = 5
+    const val VERSION_V6: Int = 6
     const val CURRENT: Int = VERSION_SEGMENTED
-    val SUPPORTED: IntRange = VERSION_SCRIPT_ONLY..VERSION_SEGMENTED
+    val SUPPORTED: IntRange = VERSION_SCRIPT_ONLY..VERSION_V6
 }
 
 /** Version of the host-side capability contract declared by `manifest.runtimeApi`. */
@@ -80,6 +81,8 @@ data class NotifyDefinition(
     val condition: ScriptExpression? = null,
     /** P2 byte-stream matcher; when present it replaces the legacy payload-type discriminator. */
     val matcher: PacketMatcherSpec? = null,
+    /** Transport channel name; defaults to `"default"`. */
+    val channel: String = DEFAULT_TRANSPORT_CHANNEL,
 )
 
 data class StateDefinition(
@@ -275,8 +278,25 @@ data class MessageDefinition(
 
 data class PacketDefinition(val includesSequence: Boolean = true)
 
+/** Default logical channel name used when `channel` is omitted. */
+const val DEFAULT_TRANSPORT_CHANNEL: String = "default"
+
 /** How a definition's protocol packets travel. */
 enum class TransportType { GATT, RFCOMM }
+
+/** Per-channel transport endpoint configuration (v6+). */
+data class TransportChannelDefinition(
+    val type: TransportType? = null,
+    val service: String? = null,
+    val characteristic: String? = null,
+    val writeCharacteristic: String? = null,
+    val notifyCharacteristic: String? = null,
+    val withResponse: Boolean? = null,
+    val mtu: Int? = null,
+    val maxWriteChunkBytes: Int? = null,
+    val bonded: Boolean? = null,
+    val fallbackServices: List<String> = emptyList(),
+)
 
 /** Where a definition's protocol packets are written to and read from. */
 data class TransportDefinition(
@@ -289,6 +309,16 @@ data class TransportDefinition(
     val bonded: Boolean = true,
     /** RFCOMM only: ordered alternative service UUIDs attempted after [service]. */
     val fallbackServices: List<String> = emptyList(),
+    /** GATT v6+: separate write characteristic when split from notify characteristic. */
+    val writeCharacteristic: String? = null,
+    /** GATT v6+: separate notify characteristic when split from write characteristic. */
+    val notifyCharacteristic: String? = null,
+    /** GATT v6+: optional ATT MTU target (`23..517`) requested before binding framed streams. */
+    val mtu: Int? = null,
+    /** GATT v6+: optional hard cap on per-write GATT payload bytes. */
+    val maxWriteChunkBytes: Int? = null,
+    /** v6+: additional logical channels keyed by non-blank name (excluding `"default"`). */
+    val channels: Map<String, TransportChannelDefinition> = emptyMap(),
 )
 
 /** Ordered, de-duplicated RFCOMM service candidates declared by a Definition. */
@@ -389,6 +419,8 @@ data class TransactionDefinition(
     val expectsResponse: Boolean = true,
     /** P2 matcher declaration. Absent keeps the legacy command + request-sequence default. */
     val matcher: PacketMatcherSpec? = null,
+    /** Transport channel name; defaults to `"default"`. */
+    val channel: String = DEFAULT_TRANSPORT_CHANNEL,
 )
 
 /**
@@ -414,6 +446,8 @@ data class TriggerDefinition(
     val matcher: PacketMatcherSpec,
     val program: ScriptProgram? = null,
     val action: String? = null,
+    /** Transport channel name; defaults to `"default"`. */
+    val channel: String = DEFAULT_TRANSPORT_CHANNEL,
 ) {
     init {
         require(id.isNotBlank()) { "Trigger id must not be blank" }

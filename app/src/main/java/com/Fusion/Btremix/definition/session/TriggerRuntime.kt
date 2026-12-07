@@ -25,8 +25,13 @@ internal class TriggerRuntime(
     private val closed = AtomicBoolean(false)
 
     fun start() {
-        definition.triggers.values.forEach { trigger ->
-            subscriptions += sessionIo.onFrame(trigger.matcher) { execute(trigger) }
+        try {
+            definition.triggers.values.forEach { trigger ->
+                subscriptions += sessionIo.onFrame(trigger.matcher, trigger.channel) { execute(trigger) }
+            }
+        } catch (t: Throwable) {
+            close()
+            throw t
         }
     }
 

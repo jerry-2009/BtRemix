@@ -51,8 +51,19 @@ interface SessionIo {
     /** Waits for the first inbound packet matching [matcher]. */
     suspend fun waitFor(matcher: PacketMatcherSpec, timeout: Duration): Packet
 
+    /** Waits for the first inbound packet matching [matcher] on [channel]. */
+    suspend fun waitFor(matcher: PacketMatcherSpec, timeout: Duration, channel: String): Packet =
+        waitFor(matcher, timeout)
+
     /** Registers a session-scoped frame handler. Cancelling more than once is harmless. */
     fun onFrame(matcher: PacketMatcherSpec, handler: suspend (Packet) -> Unit): SessionSubscription
+
+    /** Registers a session-scoped frame handler on [channel]. Cancelling more than once is harmless. */
+    fun onFrame(
+        matcher: PacketMatcherSpec,
+        channel: String,
+        handler: suspend (Packet) -> Unit,
+    ): SessionSubscription = onFrame(matcher, handler)
 
     /** Cancels every subscription installed through this I/O instance. Idempotent. */
     suspend fun close()

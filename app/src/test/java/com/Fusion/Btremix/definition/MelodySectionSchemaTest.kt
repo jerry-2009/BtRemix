@@ -22,9 +22,10 @@ class MelodySectionSchemaTest {
     fun schemaVersionFive_isCurrentAndMelodyVersionFourRemainsSupported() {
         assertEquals(4, DefinitionSchema.VERSION_MELODY)
         assertEquals(5, DefinitionSchema.VERSION_SEGMENTED)
+        assertEquals(6, DefinitionSchema.VERSION_V6)
         assertEquals(DefinitionSchema.VERSION_SEGMENTED, DefinitionSchema.CURRENT)
         assertTrue(DefinitionSchema.VERSION_MELODY in DefinitionSchema.SUPPORTED)
-        assertEquals(1..5, DefinitionSchema.SUPPORTED)
+        assertEquals(1..6, DefinitionSchema.SUPPORTED)
     }
 
     @Test

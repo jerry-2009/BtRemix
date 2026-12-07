@@ -42,18 +42,23 @@ class StreamDefinitionBindings(
     private var closed = false
 
     fun start() {
-        bindActions()
-        bindNotifications()
-        jobs += scope.launch {
-            session.lifecycle.collect { lifecycle ->
-                when (lifecycle) {
-                    DeviceLifecycleState.Disconnected,
-                    DeviceLifecycleState.Disconnecting,
-                    is DeviceLifecycleState.Error,
-                    -> close()
-                    else -> Unit
+        try {
+            bindActions()
+            bindNotifications()
+            jobs += scope.launch {
+                session.lifecycle.collect { lifecycle ->
+                    when (lifecycle) {
+                        DeviceLifecycleState.Disconnected,
+                        DeviceLifecycleState.Disconnecting,
+                        is DeviceLifecycleState.Error,
+                        -> close()
+                        else -> Unit
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            close()
+            throw t
         }
     }
 

@@ -1,9 +1,11 @@
 package com.Fusion.Btremix.definition.session
 
+import com.Fusion.Btremix.core.bluetooth.GattByteStream
 import com.Fusion.Btremix.core.bluetooth.api.BleCharacteristic
 import com.Fusion.Btremix.core.bluetooth.api.BleConnection
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.classic.api.RfcommConnection
+import com.Fusion.Btremix.definition.api.DEFAULT_TRANSPORT_CHANNEL
 import com.Fusion.Btremix.definition.api.InitializationStepDefinition
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.TransportDefinition
@@ -26,6 +28,7 @@ import com.Fusion.Btremix.protocol.api.StreamCodecRegistry
 import com.Fusion.Btremix.protocol.api.TogglingSequenceGenerator
 import com.Fusion.Btremix.protocol.api.TransactionResult
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
+import com.Fusion.Btremix.protocol.stream.StreamTransport
 import com.Fusion.Btremix.scripting.api.DefaultScriptDriver
 import com.Fusion.Btremix.scripting.runtime.bindScripts
 import com.Fusion.Btremix.scripting.runtime.bindStreamScripts
@@ -34,7 +37,10 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.withContext
 
 /** Raised when a Definition could not be attached to an otherwise connected session. */
 class DefinitionSessionException(
@@ -76,24 +82,25 @@ class DefinitionSessionFactory(
             session.beginInitialization()
             val transport = definition.protocol.transport
             if (transport != null) {
-                val characteristic = characteristic(session, transport)
-                val protocolTransport = GattProtocolTransport(
-                    session,
-                    characteristic,
-                    transport.withResponse,
-                )
-                val protocolRuntime = DefaultProtocolRuntime(
-                    transport = protocolTransport,
-                    packetEncoder = definition.protocolFactory().packetCodec,
-                    packetDecoder = definition.protocolFactory().packetCodec,
-                )
+                val requestedMtu = listOfNotNull(
+                    transport.mtu,
+                    transport.channels.values.mapNotNull { it.mtu }.maxOrNull(),
+                ).maxOrNull()
+                if (requestedMtu != null) {
+                    try {
+                        session.requestMtu(requestedMtu)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        // Fail-open: keep default ATT MTU (23) when peer or stack rejects MTU negotiation.
+                    }
+                }
+                val channels = buildGattChannels(session, definition, transport)
                 sessionIo = DefinitionSessionIo(
                     definition = definition,
                     factory = definition.protocolFactory(),
-                    runtime = protocolRuntime,
-                    incoming = session.notifications(characteristic),
+                    channels = channels,
                     lifecycle = session.lifecycle,
-                    writeRaw = { bytes -> session.write(characteristic, bytes, transport.withResponse) },
                     dispatcher = dispatcher,
                 )
             }
@@ -107,13 +114,16 @@ class DefinitionSessionFactory(
                 sessionIo = sessionIo,
                 dispatcher = dispatcher,
             )
-            gattBindings.start()
             bindings = gattBindings
-            triggers = sessionIo?.let { io ->
-                TriggerRuntime(session, definition, io, driver).also(TriggerRuntime::start)
+            gattBindings.start()
+            val runtimeTriggers = sessionIo?.let { io ->
+                TriggerRuntime(session, definition, io, driver)
             }
+            triggers = runtimeTriggers
+            runtimeTriggers?.start()
             runInitialization(session, definition, sessionIo, driver)
             session.markReady()
+            gattBindings.startLegacyInitialization()
             return BoundDefinitionSession(
                 session,
                 gattBindings,
@@ -190,9 +200,11 @@ class DefinitionSessionFactory(
             protocolExtensions = ProtocolExtensionSession(definition, extensionRegistry, io)
             val driver = session.bindStreamScripts(definition, io, protocolExtensions)
             val streamBindings = StreamDefinitionBindings(session, definition, io, dispatcher)
-            streamBindings.start()
             bindings = streamBindings
-            triggers = TriggerRuntime(session, definition, io, driver).also(TriggerRuntime::start)
+            streamBindings.start()
+            val runtimeTriggers = TriggerRuntime(session, definition, io, driver)
+            triggers = runtimeTriggers
+            runtimeTriggers.start()
             runInitialization(session, definition, io, driver)
             session.markReady()
             streamBindings.startLegacyInitialization()
@@ -292,11 +304,132 @@ class DefinitionSessionFactory(
         }
     }
 
-    private fun characteristic(session: DeviceSession, transport: TransportDefinition): BleCharacteristic {
-        val serviceId = UUID.fromString(transport.service)
-        val characteristicId = UUID.fromString(
-            requireNotNull(transport.characteristic) { "GATT transport requires 'characteristic'" },
-        )
+    private suspend fun buildGattChannels(
+        session: DeviceSession,
+        definition: LoadedDeviceDefinition,
+        transport: TransportDefinition,
+    ): Map<String, ChannelPipeline> {
+        val pipelines = linkedMapOf<String, ChannelPipeline>()
+        try {
+            val defaultWriteUuid = transport.writeCharacteristic ?: transport.characteristic
+            val defaultNotifyUuid = transport.notifyCharacteristic ?: transport.characteristic
+            if (defaultWriteUuid != null || defaultNotifyUuid != null || transport.channels.isEmpty()) {
+                pipelines[DEFAULT_TRANSPORT_CHANNEL] = buildGattChannelPipeline(
+                    channelName = DEFAULT_TRANSPORT_CHANNEL,
+                    session = session,
+                    definition = definition,
+                    service = transport.service,
+                    writeCharacteristic = defaultWriteUuid,
+                    notifyCharacteristic = defaultNotifyUuid,
+                    withResponse = transport.withResponse,
+                    maxWriteChunkBytes = transport.maxWriteChunkBytes,
+                )
+            }
+            transport.channels.forEach { (name, channel) ->
+                val writeUuid = channel.writeCharacteristic ?: channel.characteristic
+                val notifyUuid = channel.notifyCharacteristic ?: channel.characteristic
+                pipelines[name] = buildGattChannelPipeline(
+                    channelName = name,
+                    session = session,
+                    definition = definition,
+                    service = channel.service ?: transport.service,
+                    writeCharacteristic = writeUuid,
+                    notifyCharacteristic = notifyUuid,
+                    withResponse = channel.withResponse ?: transport.withResponse,
+                    maxWriteChunkBytes = channel.maxWriteChunkBytes ?: transport.maxWriteChunkBytes,
+                )
+            }
+            return pipelines
+        } catch (error: Throwable) {
+            pipelines.values.forEach { it.close() }
+            throw error
+        }
+    }
+
+    private fun buildGattChannelPipeline(
+        channelName: String,
+        session: DeviceSession,
+        definition: LoadedDeviceDefinition,
+        service: String,
+        writeCharacteristic: String?,
+        notifyCharacteristic: String?,
+        withResponse: Boolean,
+        maxWriteChunkBytes: Int?,
+    ): ChannelPipeline {
+        val writeChar = writeCharacteristic?.let { findCharacteristic(session, service, it) }
+        val notifyChar = notifyCharacteristic?.let { findCharacteristic(session, service, it) }
+        if (writeChar == null && notifyChar == null) {
+            throw IllegalArgumentException("GATT channel '$channelName' requires at least one characteristic")
+        }
+        val factory = definition.protocolFactory()
+        val framing = definition.protocol.framing
+        return if (framing != null) {
+            val streamCodec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
+                ?: error("Unknown framing codec '${framing.codec}'")
+            val stream = GattByteStream(
+                writeChunk = { chunk ->
+                    val target = requireNotNull(writeChar) {
+                        "GATT channel '$channelName' has no write characteristic"
+                    }
+                    session.write(target, chunk, withResponse)
+                },
+                incoming = { notifyChar?.let(session::notifications) ?: emptyFlow() },
+                maxPayloadBytes = {
+                    val attPayload = (session.mtu.value - GattByteStream.ATT_HEADER_BYTES).coerceAtLeast(1)
+                    maxWriteChunkBytes?.let { minOf(attPayload, it) } ?: attPayload
+                },
+            )
+            val streamTransport = StreamTransport(
+                stream = stream,
+                codec = streamCodec,
+                dispatcher = dispatcher,
+            )
+            val protocolRuntime = DefaultProtocolRuntime(
+                transport = streamTransport,
+                packetEncoder = factory.packetCodec,
+                packetDecoder = factory.packetCodec,
+                sequenceGenerator = framing.sequence?.createGenerator() ?: TogglingSequenceGenerator(),
+            )
+            ChannelPipeline(
+                runtime = protocolRuntime,
+                incoming = streamTransport.frames(),
+                writeRaw = streamTransport::write,
+                codec = factory.packetCodec,
+                closeTransport = streamTransport::close,
+            )
+        } else {
+            val protocolTransport = GattProtocolTransport(
+                session = session,
+                writeCharacteristic = writeChar,
+                notifyCharacteristic = notifyChar,
+                withResponse = withResponse,
+            )
+            val protocolRuntime = DefaultProtocolRuntime(
+                transport = protocolTransport,
+                packetEncoder = factory.packetCodec,
+                packetDecoder = factory.packetCodec,
+            )
+            ChannelPipeline(
+                runtime = protocolRuntime,
+                incoming = notifyChar?.let(session::notifications) ?: emptyFlow(),
+                writeRaw = { bytes ->
+                    val target = requireNotNull(writeChar) {
+                        "GATT channel '$channelName' has no write characteristic"
+                    }
+                    session.write(target, bytes, withResponse)
+                },
+                codec = factory.packetCodec,
+            )
+        }
+    }
+
+    private fun findCharacteristic(
+        session: DeviceSession,
+        service: String,
+        characteristic: String,
+    ): BleCharacteristic {
+        val serviceId = UUID.fromString(service)
+        val characteristicId = UUID.fromString(characteristic)
         return session.services.value
             .firstOrNull { it.uuid == serviceId }
             ?.characteristics
@@ -307,7 +440,9 @@ class DefinitionSessionFactory(
     }
 
     private suspend fun closeQuietly(session: ProtocolSession) {
-        runCatching { session.close() }
+        withContext(NonCancellable) {
+            runCatching { session.close() }
+        }
     }
 }
 
@@ -329,14 +464,17 @@ private val InitializationStepDefinition.label: String
 /** Routes GATT protocol I/O through the session and its event bus. */
 private class GattProtocolTransport(
     private val session: DeviceSession,
-    private val characteristic: BleCharacteristic,
+    private val writeCharacteristic: BleCharacteristic?,
+    private val notifyCharacteristic: BleCharacteristic?,
     private val withResponse: Boolean,
 ) : ProtocolTransport {
-    override suspend fun write(data: ByteArray) =
-        session.write(characteristic, data, withResponse)
+    override suspend fun write(data: ByteArray) {
+        val target = requireNotNull(writeCharacteristic) { "GATT transport has no write characteristic" }
+        session.write(target, data, withResponse)
+    }
 
     override fun notifications(): Flow<ByteArray> =
-        session.notifications(characteristic)
+        notifyCharacteristic?.let(session::notifications) ?: emptyFlow()
 }
 
 private class BoundDefinitionSession(

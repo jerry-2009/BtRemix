@@ -26,11 +26,14 @@ data class FakeWrite(
 class FakeBleConnection(
     private val discoveredServices: List<BleService> = listOf(DEFAULT_SERVICE),
     private val readValue: ByteArray = byteArrayOf(),
+    initialMtu: Int = BleConnection.DEFAULT_ATT_MTU,
 ) : BleConnection {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Connected)
+    private val mutableMtu = MutableStateFlow(initialMtu)
     private val notificationFlows = mutableMapOf<String, MutableSharedFlow<ByteArray>>()
 
     override val state = mutableState.asStateFlow()
+    override val mtu = mutableMtu.asStateFlow()
 
     var discoverCount = 0
         private set
@@ -40,9 +43,15 @@ class FakeBleConnection(
 
     val writes = mutableListOf<FakeWrite>()
     val reads = mutableListOf<BleCharacteristic>()
+    val mtuRequests = mutableListOf<Int>()
 
     /** Optional hook so a test can answer a write (for example with a protocol response). */
     var onWrite: suspend (FakeWrite) -> Unit = {}
+
+    /** Optional hook to simulate peer MTU negotiation cap or failure. */
+    var onRequestMtu: suspend (Int) -> Int = { requested ->
+        requested.coerceIn(BleConnection.DEFAULT_ATT_MTU, BleConnection.MAX_ATT_MTU)
+    }
 
     override suspend fun discoverServices(): List<BleService> {
         discoverCount++
@@ -62,8 +71,16 @@ class FakeBleConnection(
 
     override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> = flowFor(characteristic)
 
+    override suspend fun requestMtu(mtu: Int): Int {
+        mtuRequests += mtu
+        val negotiated = onRequestMtu(mtu)
+        mutableMtu.value = negotiated
+        return negotiated
+    }
+
     override suspend fun disconnect() {
         disconnected = true
+        mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
         mutableState.value = ConnectionState.Disconnected
     }
 

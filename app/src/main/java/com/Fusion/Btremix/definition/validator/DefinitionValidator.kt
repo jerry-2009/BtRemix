@@ -65,7 +65,7 @@ object DefinitionValidator {
             if (state.type == StateDefinitionType.ENUM && state.enumValues.isEmpty()) errors += DefinitionValidationError("states.$key.enumValues", "must not be empty")
             state.defaultValue?.let { if (!matchesType(it, state.type)) errors += DefinitionValidationError("states.$key.default", "does not match ${state.type}") }
             state.notify?.let { notify ->
-                validateNotify(notify, state, manifest, definition.protocol.transport?.type, "states.$key", errors)
+                validateNotify(notify, state, definition, "states.$key", errors)
             }
         }
         definition.actions.forEach { (id, action) ->
@@ -109,8 +109,11 @@ object DefinitionValidator {
                 if (action.transaction == null) {
                     errors += DefinitionValidationError("actions.$id.refresh", "requires 'transaction'")
                 }
-                if (definition.protocol.transport?.type != TransportType.RFCOMM) {
-                    errors += DefinitionValidationError("actions.$id.refresh", "requires an rfcomm protocol.transport")
+                if (!supportsStreaming(definition)) {
+                    errors += DefinitionValidationError(
+                        "actions.$id.refresh",
+                        "requires an rfcomm protocol.transport or a framed v6 gatt transport",
+                    )
                 }
                 action.refresh.forEachIndexed { index, name ->
                     val target = definition.protocol.transactions[name]
@@ -142,12 +145,51 @@ object DefinitionValidator {
                 errors += DefinitionValidationError("protocol.transport", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_DECLARATIVE}")
             }
             validateUuid(transport.service, "protocol.transport.service", errors)
+            if (manifest.schemaVersion < DefinitionSchema.VERSION_V6) {
+                if (transport.writeCharacteristic != null) {
+                    errors += DefinitionValidationError("protocol.transport.writeCharacteristic", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")
+                }
+                if (transport.notifyCharacteristic != null) {
+                    errors += DefinitionValidationError("protocol.transport.notifyCharacteristic", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")
+                }
+                if (transport.mtu != null) {
+                    errors += DefinitionValidationError("protocol.transport.mtu", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")
+                }
+                if (transport.maxWriteChunkBytes != null) {
+                    errors += DefinitionValidationError("protocol.transport.maxWriteChunkBytes", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")
+                }
+                if (transport.channels.isNotEmpty()) {
+                    errors += DefinitionValidationError("protocol.transport.channels", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")
+                }
+            }
             when (transport.type) {
                 TransportType.GATT -> {
-                    if (transport.characteristic == null) {
-                        errors += DefinitionValidationError("protocol.transport.characteristic", "is required for a gatt transport")
+                    if (manifest.schemaVersion < DefinitionSchema.VERSION_V6) {
+                        if (transport.characteristic == null) {
+                            errors += DefinitionValidationError("protocol.transport.characteristic", "is required for a gatt transport")
+                        } else {
+                            validateUuid(transport.characteristic, "protocol.transport.characteristic", errors)
+                        }
                     } else {
-                        validateUuid(transport.characteristic, "protocol.transport.characteristic", errors)
+                        if (transport.characteristic != null && (transport.writeCharacteristic != null || transport.notifyCharacteristic != null)) {
+                            errors += DefinitionValidationError(
+                                "protocol.transport.characteristic",
+                                "cannot be combined with 'writeCharacteristic' or 'notifyCharacteristic'",
+                            )
+                        }
+                        transport.characteristic?.let { validateUuid(it, "protocol.transport.characteristic", errors) }
+                        transport.writeCharacteristic?.let { validateUuid(it, "protocol.transport.writeCharacteristic", errors) }
+                        transport.notifyCharacteristic?.let { validateUuid(it, "protocol.transport.notifyCharacteristic", errors) }
+                        if (transport.characteristic == null &&
+                            transport.writeCharacteristic == null &&
+                            transport.notifyCharacteristic == null &&
+                            transport.channels.isEmpty()
+                        ) {
+                            errors += DefinitionValidationError(
+                                "protocol.transport.characteristic",
+                                "is required unless split characteristics or channels are declared",
+                            )
+                        }
                     }
                 }
                 TransportType.RFCOMM -> {
@@ -162,6 +204,18 @@ object DefinitionValidator {
                             "protocol.transport.characteristic",
                             "must be omitted for an rfcomm transport; 'service' is the SPP UUID",
                         )
+                    }
+                    if (transport.writeCharacteristic != null) {
+                        errors += DefinitionValidationError("protocol.transport.writeCharacteristic", "is only valid for a gatt transport")
+                    }
+                    if (transport.notifyCharacteristic != null) {
+                        errors += DefinitionValidationError("protocol.transport.notifyCharacteristic", "is only valid for a gatt transport")
+                    }
+                    if (transport.mtu != null) {
+                        errors += DefinitionValidationError("protocol.transport.mtu", "is only valid for a gatt transport")
+                    }
+                    if (transport.maxWriteChunkBytes != null) {
+                        errors += DefinitionValidationError("protocol.transport.maxWriteChunkBytes", "is only valid for a gatt transport")
                     }
                     if (transport.fallbackServices.isNotEmpty()) {
                         val candidates = buildList {
@@ -188,6 +242,19 @@ object DefinitionValidator {
                     "protocol.transport.fallbackServices",
                     "is only valid for an rfcomm transport",
                 )
+            }
+            transport.mtu?.let { mtu ->
+                if (mtu !in 23..517) {
+                    errors += DefinitionValidationError("protocol.transport.mtu", "must be in 23..517")
+                }
+            }
+            transport.maxWriteChunkBytes?.let { chunkBytes ->
+                if (chunkBytes <= 0) {
+                    errors += DefinitionValidationError("protocol.transport.maxWriteChunkBytes", "must be positive")
+                }
+            }
+            transport.channels.forEach { (channelName, channel) ->
+                validateTransportChannel(channelName, channel, transport, errors)
             }
         }
         if (definition.actions.values.any { it.transaction != null } && definition.protocol.transport == null) {
@@ -297,6 +364,26 @@ object DefinitionValidator {
             if (transaction.responseMessage != null && transaction.responseMessage !in definition.protocol.messages) {
                 errors += DefinitionValidationError("protocol.transactions.$name.responseMessage", "unknown message '${transaction.responseMessage}'")
             }
+            if (transaction.channel.isBlank()) {
+                errors += DefinitionValidationError("protocol.transactions.$name.channel", "must not be blank")
+            } else if (transaction.channel != DEFAULT_TRANSPORT_CHANNEL) {
+                if (manifest.schemaVersion < DefinitionSchema.VERSION_V6) {
+                    errors += DefinitionValidationError(
+                        "protocol.transactions.$name.channel",
+                        "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}",
+                    )
+                } else if (definition.protocol.transport?.channels?.containsKey(transaction.channel) != true) {
+                    errors += DefinitionValidationError(
+                        "protocol.transactions.$name.channel",
+                        "unknown transport channel '${transaction.channel}'",
+                    )
+                }
+            } else if (hasNoDefaultGattCharacteristic(definition)) {
+                errors += DefinitionValidationError(
+                    "protocol.transactions.$name.channel",
+                    "default channel has no declared GATT characteristic",
+                )
+            }
             if (transaction.retries < 0) errors += DefinitionValidationError("protocol.transactions.$name.retries", "must not be negative")
             if (transaction.timeout != null && !transaction.timeout.isPositive()) errors += DefinitionValidationError("protocol.transactions.$name.timeout", "must be positive")
             if (transaction.matcher != null) {
@@ -386,6 +473,26 @@ object DefinitionValidator {
             if (trigger.id != definition.triggers.keys.elementAtOrNull(index)) {
                 errors += DefinitionValidationError("$path.id", "must match the trigger map key")
             }
+            if (trigger.channel.isBlank()) {
+                errors += DefinitionValidationError("$path.channel", "must not be blank")
+            } else if (trigger.channel != DEFAULT_TRANSPORT_CHANNEL) {
+                if (definition.manifest.schemaVersion < DefinitionSchema.VERSION_V6) {
+                    errors += DefinitionValidationError(
+                        "$path.channel",
+                        "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}",
+                    )
+                } else if (definition.protocol.transport?.channels?.containsKey(trigger.channel) != true) {
+                    errors += DefinitionValidationError(
+                        "$path.channel",
+                        "unknown transport channel '${trigger.channel}'",
+                    )
+                }
+            } else if (hasNoDefaultGattCharacteristic(definition)) {
+                errors += DefinitionValidationError(
+                    "$path.channel",
+                    "default channel has no declared GATT characteristic",
+                )
+            }
             validatePacketMatcherBasic(trigger.matcher, "$path.matcher", errors)
             if (trigger.matcher.matchRequestSequence) {
                 errors += DefinitionValidationError(
@@ -402,7 +509,7 @@ object DefinitionValidator {
                 validateScriptProgram(program, "$path.program", definition, errors)
             }
             triggers.take(index).forEach { previous ->
-                if (matchersPossiblyOverlap(previous.matcher, trigger.matcher)) {
+                if (previous.channel == trigger.channel && matchersPossiblyOverlap(previous.matcher, trigger.matcher)) {
                     errors += DefinitionValidationError(
                         "$path.matcher",
                         "overlaps trigger '${previous.id}'; one inbound frame may match at most one trigger",
@@ -473,6 +580,12 @@ object DefinitionValidator {
                             errors += DefinitionValidationError(
                                 stepPath,
                                 "requires protocol.transport",
+                            )
+                        }
+                        if (step !is ScriptStep.SessionRequest && hasNoDefaultGattCharacteristic(definition)) {
+                            errors += DefinitionValidationError(
+                                stepPath,
+                                "default channel has no declared GATT characteristic",
                             )
                         }
                         when (step) {
@@ -801,17 +914,124 @@ object DefinitionValidator {
             .onFailure { errors += DefinitionValidationError(path, "must be a UUID") }
     }
 
+    private fun hasNoDefaultGattCharacteristic(definition: LoadedDeviceDefinition): Boolean {
+        val transport = definition.protocol.transport ?: return false
+        return transport.type == TransportType.GATT &&
+            definition.manifest.schemaVersion >= DefinitionSchema.VERSION_V6 &&
+            transport.characteristic == null &&
+            transport.writeCharacteristic == null &&
+            transport.notifyCharacteristic == null
+    }
+
+    private fun supportsStreaming(definition: LoadedDeviceDefinition): Boolean =
+        definition.protocol.transport?.type == TransportType.RFCOMM ||
+            (definition.manifest.schemaVersion >= DefinitionSchema.VERSION_V6 &&
+                definition.protocol.transport?.type == TransportType.GATT &&
+                definition.protocol.framing != null)
+
+    private fun validateTransportChannel(
+        channelName: String,
+        channel: TransportChannelDefinition,
+        parent: TransportDefinition,
+        errors: MutableList<DefinitionValidationError>,
+    ) {
+        val path = "protocol.transport.channels.$channelName"
+        if (channelName.isBlank()) {
+            errors += DefinitionValidationError(path, "channel name must not be blank")
+        }
+        if (channelName == DEFAULT_TRANSPORT_CHANNEL) {
+            errors += DefinitionValidationError(path, "channel name 'default' is reserved")
+        }
+        val effectiveType = channel.type ?: parent.type
+        if (channel.type != null && channel.type != parent.type) {
+            errors += DefinitionValidationError("$path.type", "must match protocol.transport.type '${parent.type.name.lowercase()}'")
+        }
+        channel.service?.let { validateUuid(it, "$path.service", errors) }
+        when (effectiveType) {
+            TransportType.GATT -> {
+                if (channel.characteristic != null && (channel.writeCharacteristic != null || channel.notifyCharacteristic != null)) {
+                    errors += DefinitionValidationError(
+                        "$path.characteristic",
+                        "cannot be combined with 'writeCharacteristic' or 'notifyCharacteristic'",
+                    )
+                }
+                channel.characteristic?.let { validateUuid(it, "$path.characteristic", errors) }
+                channel.writeCharacteristic?.let { validateUuid(it, "$path.writeCharacteristic", errors) }
+                channel.notifyCharacteristic?.let { validateUuid(it, "$path.notifyCharacteristic", errors) }
+                if (channel.characteristic == null && channel.writeCharacteristic == null && channel.notifyCharacteristic == null) {
+                    errors += DefinitionValidationError(
+                        "$path.characteristic",
+                        "channel requires 'characteristic' or 'writeCharacteristic'/'notifyCharacteristic'",
+                    )
+                }
+            }
+            TransportType.RFCOMM -> {
+                if (channel.characteristic != null || channel.writeCharacteristic != null || channel.notifyCharacteristic != null) {
+                    errors += DefinitionValidationError("$path.characteristic", "is only valid for a gatt channel")
+                }
+                channel.fallbackServices.forEachIndexed { index, service ->
+                    validateUuid(service, "$path.fallbackServices[$index]", errors)
+                }
+            }
+        }
+        channel.mtu?.let { mtu ->
+            if (mtu !in 23..517) {
+                errors += DefinitionValidationError("$path.mtu", "must be in 23..517")
+            }
+        }
+        channel.maxWriteChunkBytes?.let { chunkBytes ->
+            if (chunkBytes <= 0) {
+                errors += DefinitionValidationError("$path.maxWriteChunkBytes", "must be positive")
+            }
+        }
+    }
+
     private fun validateNotify(
         notify: NotifyDefinition,
         state: StateDefinition,
-        manifest: DefinitionManifest,
-        transportType: TransportType?,
+        definition: LoadedDeviceDefinition,
         path: String,
         errors: MutableList<DefinitionValidationError>,
     ) {
-        val stream = transportType == TransportType.RFCOMM
+        val manifest = definition.manifest
+        val transportType = definition.protocol.transport?.type
+        val stream = supportsStreaming(definition)
         if (manifest.schemaVersion < DefinitionSchema.VERSION_DECLARATIVE) {
             errors += DefinitionValidationError("$path.notify", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_DECLARATIVE}")
+        }
+        if (notify.channel.isBlank()) {
+            errors += DefinitionValidationError("$path.notify.channel", "must not be blank")
+        } else if (notify.channel != DEFAULT_TRANSPORT_CHANNEL) {
+            if (manifest.schemaVersion < DefinitionSchema.VERSION_V6) {
+                errors += DefinitionValidationError(
+                    "$path.notify.channel",
+                    "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}",
+                )
+            } else if (definition.protocol.transport?.channels?.containsKey(notify.channel) != true) {
+                errors += DefinitionValidationError(
+                    "$path.notify.channel",
+                    "unknown transport channel '${notify.channel}'",
+                )
+            }
+            if (notify.service != null || notify.characteristic != null) {
+                errors += DefinitionValidationError(
+                    "$path.notify.channel",
+                    "cannot specify a non-default channel alongside 'service'/'characteristic'",
+                )
+            }
+            if (notify.matcher == null && notify.payloadTypes.isEmpty()) {
+                errors += DefinitionValidationError(
+                    "$path.notify.matcher",
+                    "is required when 'channel' is specified",
+                )
+            }
+        } else if ((notify.matcher != null || notify.payloadTypes.isNotEmpty()) &&
+            hasNoDefaultGattCharacteristic(definition)
+        ) {
+            errors += DefinitionValidationError(
+                "$path.notify.channel",
+                "default channel has no declared GATT characteristic",
+            )
         }
         notify.matcher?.let { matcher ->
             if (manifest.schemaVersion < DefinitionSchema.VERSION_SEGMENTED) {
@@ -821,7 +1041,10 @@ object DefinitionValidator {
                 )
             }
             if (!stream) {
-                errors += DefinitionValidationError("$path.notify.matcher", "requires an rfcomm protocol.transport")
+                errors += DefinitionValidationError(
+                    "$path.notify.matcher",
+                    "requires an rfcomm protocol.transport or a framed v6 gatt transport",
+                )
             }
             if (notify.payloadTypes.isNotEmpty()) {
                 errors += DefinitionValidationError(
@@ -842,7 +1065,10 @@ object DefinitionValidator {
                 errors += DefinitionValidationError("$path.notify.payloadTypes", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_STREAM}")
             }
             if (!stream) {
-                errors += DefinitionValidationError("$path.notify.payloadTypes", "requires an rfcomm protocol.transport")
+                errors += DefinitionValidationError(
+                    "$path.notify.payloadTypes",
+                    "requires an rfcomm protocol.transport or a framed v6 gatt transport",
+                )
             }
             if (notify.payloadTypes.any { it !in 0..0xff }) {
                 errors += DefinitionValidationError("$path.notify.payloadTypes", "every payload type must fit UInt8")
@@ -854,10 +1080,10 @@ object DefinitionValidator {
                 )
             }
         } else {
-            if (stream && notify.matcher == null) {
+            if (transportType == TransportType.RFCOMM && notify.matcher == null) {
                 errors += DefinitionValidationError("$path.notify", "an rfcomm transport requires 'payloadType'")
             }
-            if (notify.matcher == null) {
+            if (notify.matcher == null && notify.channel == DEFAULT_TRANSPORT_CHANNEL) {
                 validateUuid(notify.service, "$path.notify.service", errors)
                 validateUuid(notify.characteristic, "$path.notify.characteristic", errors)
             }
@@ -973,8 +1199,13 @@ object DefinitionValidator {
         runCatching { framing.toSpec() }.onFailure { error ->
             errors += DefinitionValidationError("protocol.framing", error.message ?: "invalid framing configuration")
         }
-        if (transport?.type != TransportType.RFCOMM) {
-            errors += DefinitionValidationError("protocol.framing", "is only valid for an rfcomm transport")
+        val framingAllowed = transport?.type == TransportType.RFCOMM ||
+            (definition.manifest.schemaVersion >= DefinitionSchema.VERSION_V6 && transport?.type == TransportType.GATT)
+        if (!framingAllowed) {
+            errors += DefinitionValidationError(
+                "protocol.framing",
+                "is only valid for an rfcomm transport or a v6 gatt transport",
+            )
         }
     }
 

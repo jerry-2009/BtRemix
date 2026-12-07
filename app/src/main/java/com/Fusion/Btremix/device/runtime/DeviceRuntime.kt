@@ -94,6 +94,8 @@ interface ProtocolSession {
 /** Runtime view of a BLE device after the BLE layer has established a connection. */
 interface DeviceSession : ProtocolSession {
     val services: StateFlow<List<BleService>>
+    val mtu: StateFlow<Int>
+        get() = MutableStateFlow(BleConnection.DEFAULT_ATT_MTU)
 
     /** Generic BLE explorer operations kept behind the runtime session boundary. */
     suspend fun read(characteristic: BleCharacteristic): ByteArray
@@ -102,6 +104,8 @@ interface DeviceSession : ProtocolSession {
 
     /** Bridges BLE notifications into the session event bus. */
     fun notifications(characteristic: BleCharacteristic): Flow<ByteArray>
+
+    suspend fun requestMtu(mtu: Int): Int = BleConnection.DEFAULT_ATT_MTU
 
     override suspend fun emitScriptEvent(name: String, value: StateValue)
 }
@@ -151,6 +155,7 @@ private class DeviceSessionImpl(
     override val state: StateStore = stateImpl
     override val stateStore: StateStore = stateImpl
     override val services: StateFlow<List<BleService>> = servicesImpl.asStateFlow()
+    override val mtu: StateFlow<Int> get() = connection.mtu
     override val events: SharedFlow<DeviceEvent> = eventBus.events
     override val initializationDiagnostics: List<InitializationDiagnostic>
         get() = diagnostics.toList()
@@ -295,6 +300,8 @@ private class DeviceSessionImpl(
             emit(snapshot)
         }
     }
+
+    override suspend fun requestMtu(mtu: Int): Int = connection.requestMtu(mtu)
 
     override suspend fun emitScriptEvent(name: String, value: StateValue) {
         require(name.isNotBlank())

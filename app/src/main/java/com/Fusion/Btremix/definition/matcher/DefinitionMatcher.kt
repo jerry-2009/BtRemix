@@ -53,7 +53,11 @@ object DefinitionMatcher {
     /** Service UUIDs a definition needs at runtime, independent of its advertised matchers. */
     fun declaredServiceUuids(definition: LoadedDeviceDefinition): Set<UUID> = buildSet {
         definition.protocol.transport?.let { transport ->
-            (listOf(transport.service) + transport.fallbackServices).forEach { service ->
+            (
+                listOf(transport.service) +
+                    transport.fallbackServices +
+                    transport.channels.values.mapNotNull { it.service }
+                ).forEach { service ->
                 runCatching { UUID.fromString(service) }.getOrNull()?.let(::add)
             }
         }

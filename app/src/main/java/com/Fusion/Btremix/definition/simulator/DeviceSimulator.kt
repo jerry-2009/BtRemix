@@ -9,8 +9,9 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
+import com.Fusion.Btremix.protocol.api.FrameAccumulator
 import com.Fusion.Btremix.protocol.api.Packet
-import com.Fusion.Btremix.protocol.api.SimplePacketCodec
+import com.Fusion.Btremix.protocol.api.StreamCodec
 import com.Fusion.Btremix.scripting.api.ScriptStep
 import java.time.Clock
 import java.util.UUID
@@ -58,7 +59,9 @@ class DeviceSimulator(
 ) {
     private val connection = SimulatorBleConnection(topologyOf(definition), ::autoAcknowledge)
     private val factory = DefinitionSessionFactory(DefaultDeviceRuntime(clock), dispatcher)
-    private val codec = SimplePacketCodec(definition.protocol.packet.includesSequence)
+    private val codec = definition.protocolFactory().packetCodec
+    private val accumulators = mutableMapOf<Pair<UUID, UUID>, FrameAccumulator>()
+    private val notifyTargetsByWriteKey = buildNotifyTargetsByWriteKey(definition)
     private val writesImpl = mutableListOf<SimulatorWrite>()
 
     var session: DeviceSession? = null
@@ -77,6 +80,7 @@ class DeviceSimulator(
     suspend fun start(): DeviceSession {
         stop()
         writesImpl.clear()
+        synchronized(accumulators) { accumulators.clear() }
         val session = factory.open(SIMULATOR_DEVICE, connection, definition)
         this.session = session
         return session
@@ -93,15 +97,27 @@ class DeviceSimulator(
 
     private suspend fun autoAcknowledge(write: SimulatorWrite) {
         writesImpl += write
-        val request = runCatching { codec.decode(write.data) }.getOrNull() ?: return
-        val expected = definition.protocol.transactions.values
-            .firstOrNull { it.requestCommand == request.command && it.expectedCommand != null }
-            ?.expectedCommand
-            ?: return
-        connection.emit(
-            BleCharacteristic(write.serviceUuid, write.characteristicUuid),
-            codec.encode(Packet(expected, request.sequence, request.payload)),
-        )
+        val notifyTarget = notifyTargetsByWriteKey[write.serviceUuid to write.characteristicUuid]
+            ?: BleCharacteristic(write.serviceUuid, write.characteristicUuid)
+        val frames = if (codec is StreamCodec) {
+            val accumulator = synchronized(accumulators) {
+                accumulators.getOrPut(write.serviceUuid to write.characteristicUuid) { codec.accumulator() }
+            }
+            accumulator.feed(write.data)
+        } else {
+            listOf(write.data)
+        }
+        frames.forEach { frame ->
+            val request = runCatching { codec.decode(frame) }.getOrNull() ?: return@forEach
+            val expected = definition.protocol.transactions.values
+                .firstOrNull { it.requestCommand == request.command && it.expectedCommand != null }
+                ?.expectedCommand
+                ?: return@forEach
+            connection.emit(
+                notifyTarget,
+                codec.encode(Packet(expected, request.sequence, request.payload)),
+            )
+        }
     }
 
     private companion object {
@@ -120,9 +136,49 @@ internal fun topologyOf(definition: LoadedDeviceDefinition): List<BleService> {
         props += properties
     }
 
-    definition.protocol.transport?.let {
-        it.characteristic?.let { characteristic ->
-            declare(it.service, characteristic, BleCharacteristicProperty.WRITE, BleCharacteristicProperty.NOTIFY)
+    definition.protocol.transport?.let { transport ->
+        transport.characteristic?.let { characteristic ->
+            declare(
+                transport.service,
+                characteristic,
+                BleCharacteristicProperty.WRITE,
+                BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
+                BleCharacteristicProperty.NOTIFY,
+            )
+        }
+        transport.writeCharacteristic?.let { writeCharacteristic ->
+            declare(
+                transport.service,
+                writeCharacteristic,
+                BleCharacteristicProperty.WRITE,
+                BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
+            )
+        }
+        transport.notifyCharacteristic?.let { notifyCharacteristic ->
+            declare(transport.service, notifyCharacteristic, BleCharacteristicProperty.NOTIFY)
+        }
+        transport.channels.values.forEach { channel ->
+            val service = channel.service ?: transport.service
+            channel.characteristic?.let { characteristic ->
+                declare(
+                    service,
+                    characteristic,
+                    BleCharacteristicProperty.WRITE,
+                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
+                    BleCharacteristicProperty.NOTIFY,
+                )
+            }
+            channel.writeCharacteristic?.let { writeCharacteristic ->
+                declare(
+                    service,
+                    writeCharacteristic,
+                    BleCharacteristicProperty.WRITE,
+                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
+                )
+            }
+            channel.notifyCharacteristic?.let { notifyCharacteristic ->
+                declare(service, notifyCharacteristic, BleCharacteristicProperty.NOTIFY)
+            }
         }
     }
     definition.states.values.forEach { state ->
@@ -166,17 +222,44 @@ internal fun topologyOf(definition: LoadedDeviceDefinition): List<BleService> {
     }
 }
 
+private fun buildNotifyTargetsByWriteKey(
+    definition: LoadedDeviceDefinition,
+): Map<Pair<UUID, UUID>, BleCharacteristic> = buildMap {
+    val transport = definition.protocol.transport ?: return@buildMap
+    fun register(service: String, write: String?, notify: String?) {
+        if (write == null || notify == null) return
+        val serviceUuid = runCatching { UUID.fromString(service) }.getOrNull() ?: return
+        val writeUuid = runCatching { UUID.fromString(write) }.getOrNull() ?: return
+        val notifyUuid = runCatching { UUID.fromString(notify) }.getOrNull() ?: return
+        put(serviceUuid to writeUuid, BleCharacteristic(serviceUuid, notifyUuid))
+    }
+    register(
+        transport.service,
+        transport.writeCharacteristic ?: transport.characteristic,
+        transport.notifyCharacteristic ?: transport.characteristic,
+    )
+    transport.channels.values.forEach { channel ->
+        register(
+            channel.service ?: transport.service,
+            channel.writeCharacteristic ?: channel.characteristic,
+            channel.notifyCharacteristic ?: channel.characteristic,
+        )
+    }
+}
+
 /** Minimal in-memory [BleConnection] used only by [DeviceSimulator]. */
 private class SimulatorBleConnection(
     overrideServices: List<BleService>,
     private val onWrite: suspend (SimulatorWrite) -> Unit,
 ) : BleConnection {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Connected)
+    private val mutableMtu = MutableStateFlow(BleConnection.DEFAULT_ATT_MTU)
     private val notificationFlows = mutableMapOf<String, MutableSharedFlow<ByteArray>>()
 
     val services: List<BleService> = overrideServices
 
     override val state = mutableState.asStateFlow()
+    override val mtu = mutableMtu.asStateFlow()
 
     override suspend fun discoverServices(): List<BleService> = services
 
@@ -188,7 +271,14 @@ private class SimulatorBleConnection(
 
     override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> = flowFor(characteristic)
 
+    override suspend fun requestMtu(mtu: Int): Int {
+        val negotiated = mtu.coerceIn(BleConnection.DEFAULT_ATT_MTU, BleConnection.MAX_ATT_MTU)
+        mutableMtu.value = negotiated
+        return negotiated
+    }
+
     override suspend fun disconnect() {
+        mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
         mutableState.value = ConnectionState.Disconnected
     }
 

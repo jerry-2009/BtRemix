@@ -4,7 +4,6 @@ import com.Fusion.Btremix.core.bluetooth.api.BleCharacteristic
 import com.Fusion.Btremix.definition.api.ActionDefinition
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.NotifyDefinition
-import com.Fusion.Btremix.definition.api.TransportDefinition
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
@@ -47,18 +46,23 @@ class DefinitionBindings(
     private var closed = false
 
     fun start() {
-        bindActions()
-        bindNotifications()
-        jobs += scope.launch {
-            session.lifecycle.collect { lifecycle ->
-                when (lifecycle) {
-                    DeviceLifecycleState.Disconnected,
-                    DeviceLifecycleState.Disconnecting,
-                    is DeviceLifecycleState.Error,
-                    -> close()
-                    else -> Unit
+        try {
+            bindActions()
+            bindNotifications()
+            jobs += scope.launch {
+                session.lifecycle.collect { lifecycle ->
+                    when (lifecycle) {
+                        DeviceLifecycleState.Disconnected,
+                        DeviceLifecycleState.Disconnecting,
+                        is DeviceLifecycleState.Error,
+                        -> close()
+                        else -> Unit
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            close()
+            throw t
         }
     }
 
@@ -84,9 +88,18 @@ class DefinitionBindings(
     private fun bindNotifications() {
         definition.states.values.forEach { state ->
             val notify = state.notify ?: return@forEach
-            // Payload-type notifications belong to byte-stream (rfcomm) sessions; the validator
-            // already rejects them next to a gatt transport, so a stray one is ignored here.
-            if (notify.payloadTypes.isNotEmpty()) return@forEach
+            if (notify.matcher != null || notify.payloadTypes.isNotEmpty()) {
+                val io = sessionIo as? DefinitionSessionIo ?: return@forEach
+                val packetFlow = io.packets(notify.channel)
+                jobs += scope.launch {
+                    packetFlow.collect { packet ->
+                        if (!support.matchesNotification(packet, notify)) return@collect
+                        val value = support.decodeNotification(state, notify, packet.payload) ?: return@collect
+                        session.state.set(state.key, value, StateSource.NOTIFICATION)
+                    }
+                }
+                return@forEach
+            }
             val characteristic = characteristic(notify)
             jobs += scope.launch {
                 session.notifications(characteristic).collect { bytes ->
@@ -102,11 +115,6 @@ class DefinitionBindings(
         requireNotNull(notify.characteristic) { "GATT notify requires 'characteristic'" },
     )
 
-    private fun characteristic(transport: TransportDefinition): BleCharacteristic = characteristic(
-        transport.service,
-        requireNotNull(transport.characteristic) { "GATT transport requires 'characteristic'" },
-    )
-
     private fun characteristic(service: String, characteristic: String): BleCharacteristic {
         val serviceId = UUID.fromString(service)
         val characteristicId = UUID.fromString(characteristic)
@@ -115,6 +123,18 @@ class DefinitionBindings(
             ?.characteristics
             ?.firstOrNull { it.uuid == characteristicId }
             ?: throw IllegalArgumentException("Characteristic $characteristic is not available in service $service")
+    }
+
+    /** Legacy v1-v4 best-effort initialization, deliberately run only after Ready. */
+    fun startLegacyInitialization() {
+        val names = definition.protocol.initialize
+        if (names.isEmpty()) return
+        val io = sessionIo ?: return
+        jobs += scope.launch {
+            names.forEach { name ->
+                runCatching { io.request(SessionRequest(name)) }
+            }
+        }
     }
 
     private suspend fun executeTransaction(
@@ -127,9 +147,24 @@ class DefinitionBindings(
         val message = transaction.requestMessage?.let { name ->
             support.buildMessage(action, name, input)
         }
-        val result = requireNotNull(sessionIo) {
+        val io = requireNotNull(sessionIo) {
             "Definition '${definition.id}' has no controlled protocol I/O"
-        }.request(
+        }
+        if (!transaction.expectsResponse) {
+            io.send(
+                SessionRequest(
+                    endpoint = transactionName,
+                    packet = support.factory.encodePacket(transactionName, message),
+                ),
+            )
+            val value = support.resultValue(action, input)
+            if (action.resultState != null && value != null) {
+                session.state.set(action.resultState, value, StateSource.ACTION)
+            }
+            refresh(action, io)
+            return ActionResult.Success(value)
+        }
+        val result = io.request(
             SessionRequest(
                 endpoint = transactionName,
                 packet = support.factory.encodePacket(transactionName, message),
@@ -142,6 +177,7 @@ class DefinitionBindings(
                 if (action.resultState != null && value != null) {
                     session.state.set(action.resultState, value, StateSource.ACTION)
                 }
+                refresh(action, io)
                 ActionResult.Success(value)
             }
             is TransactionResult.Failure -> ActionResult.Failure(
@@ -150,6 +186,12 @@ class DefinitionBindings(
                     "Transaction '$transactionName' failed: ${result.error.message}",
                 ),
             )
+        }
+    }
+
+    private suspend fun refresh(action: ActionDefinition, io: SessionIo) {
+        action.refresh.forEach { name ->
+            runCatching { io.request(SessionRequest(name)) }
         }
     }
 }

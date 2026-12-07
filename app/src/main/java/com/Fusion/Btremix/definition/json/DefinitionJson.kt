@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.definition.json
 
+import com.Fusion.Btremix.definition.api.DEFAULT_TRANSPORT_CHANNEL
 import com.Fusion.Btremix.definition.api.DefinitionManifest
 import com.Fusion.Btremix.definition.api.DeviceMatchRule
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
@@ -25,7 +26,9 @@ import com.Fusion.Btremix.definition.api.MelodySupportDefinition
 import com.Fusion.Btremix.definition.api.NotifyDefinition
 import com.Fusion.Btremix.definition.api.StateDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
+import com.Fusion.Btremix.definition.api.TransportChannelDefinition
 import com.Fusion.Btremix.definition.api.TransportDefinition
+import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.definition.api.TriggerDefinition
 import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.UiSchema
@@ -204,15 +207,62 @@ object DefinitionJsonCodec {
         characteristic = obj.optionalString("characteristic"),
         withResponse = obj.optionalBoolean("withResponse") ?: true,
         type = when (val type = (obj.optionalString("type") ?: "gatt").lowercase()) {
-            "gatt" -> com.Fusion.Btremix.definition.api.TransportType.GATT
-            "rfcomm", "spp", "classic" -> com.Fusion.Btremix.definition.api.TransportType.RFCOMM
+            "gatt" -> TransportType.GATT
+            "rfcomm", "spp", "classic" -> TransportType.RFCOMM
             else -> throw DefinitionJsonException("protocol.transport.type", "must be 'gatt' or 'rfcomm', not '$type'")
         },
         bonded = obj.optionalBoolean("bonded") ?: true,
         fallbackServices = obj.optionalArray("fallbackServices")?.values?.mapIndexed { index, value ->
             value.string("protocol.transport.fallbackServices[$index]")
         } ?: emptyList(),
+        writeCharacteristic = obj.optionalString("writeCharacteristic"),
+        notifyCharacteristic = obj.optionalString("notifyCharacteristic"),
+        mtu = obj.optionalInt("mtu"),
+        maxWriteChunkBytes = obj.optionalInt("maxWriteChunkBytes"),
+        channels = obj.optionalObj("channels")?.values?.mapValues { (name, value) ->
+            parseTransportChannel(name, value.obj("protocol.transport.channels.$name"))
+        } ?: emptyMap(),
     )
+
+    private fun parseTransportChannel(name: String, obj: JsonValue.Object): TransportChannelDefinition {
+        val path = "protocol.transport.channels.$name"
+        val known = setOf(
+            "type",
+            "service",
+            "characteristic",
+            "writeCharacteristic",
+            "notifyCharacteristic",
+            "withResponse",
+            "mtu",
+            "maxWriteChunkBytes",
+            "bonded",
+            "fallbackServices",
+        )
+        obj.values.keys.firstOrNull { it !in known }?.let { unknown ->
+            throw DefinitionJsonException("$path.$unknown", "unknown transport channel field")
+        }
+        val type = obj.optionalString("type")?.let { raw ->
+            when (raw.lowercase()) {
+                "gatt" -> TransportType.GATT
+                "rfcomm", "spp", "classic" -> TransportType.RFCOMM
+                else -> throw DefinitionJsonException("$path.type", "must be 'gatt' or 'rfcomm', not '$raw'")
+            }
+        }
+        return TransportChannelDefinition(
+            type = type,
+            service = obj.optionalString("service"),
+            characteristic = obj.optionalString("characteristic"),
+            writeCharacteristic = obj.optionalString("writeCharacteristic"),
+            notifyCharacteristic = obj.optionalString("notifyCharacteristic"),
+            withResponse = obj.optionalBoolean("withResponse"),
+            mtu = obj.optionalInt("mtu"),
+            maxWriteChunkBytes = obj.optionalInt("maxWriteChunkBytes"),
+            bonded = obj.optionalBoolean("bonded"),
+            fallbackServices = obj.optionalArray("fallbackServices")?.values?.mapIndexed { index, value ->
+                value.string("$path.fallbackServices[$index]")
+            } ?: emptyList(),
+        )
+    }
 
     private fun parseFraming(obj: JsonValue.Object): com.Fusion.Btremix.definition.api.FramingDefinition {
         val codec = obj.requiredString("codec")
@@ -525,6 +575,7 @@ object DefinitionJsonCodec {
         matcher = obj.values["matcher"]?.let {
             parsePacketMatcher(it.obj("states.$stateKey.notify.matcher"), "states.$stateKey.notify.matcher")
         },
+        channel = obj.optionalString("channel") ?: DEFAULT_TRANSPORT_CHANNEL,
     )
 
     private fun parseStates(value: JsonValue): Map<String, StateDefinition> = when (value) {
@@ -600,7 +651,7 @@ object DefinitionJsonCodec {
 
     private fun parseTrigger(id: String, obj: JsonValue.Object, path: String): TriggerDefinition {
         if (id.isBlank()) throw DefinitionJsonException("$path.id", "must not be blank")
-        val known = setOf("id", "matcher", "program", "script", "action")
+        val known = setOf("id", "matcher", "program", "script", "action", "channel")
         obj.values.keys.firstOrNull { it !in known }?.let { unknown ->
             throw DefinitionJsonException("$path.$unknown", "unknown trigger field")
         }
@@ -623,6 +674,7 @@ object DefinitionJsonCodec {
             matcher = parsePacketMatcher(matcherValue.obj("$path.matcher"), "$path.matcher"),
             program = program,
             action = action,
+            channel = obj.optionalString("channel") ?: DEFAULT_TRANSPORT_CHANNEL,
         )
     }
 
@@ -846,6 +898,7 @@ object DefinitionJsonCodec {
         matcher = obj.values["matcher"]?.let {
             parsePacketMatcher(it.obj("protocol.transactions.$name.matcher"), "protocol.transactions.$name.matcher")
         },
+        channel = obj.optionalString("channel") ?: DEFAULT_TRANSPORT_CHANNEL,
     )
 
     private fun parsePacketMatcher(obj: JsonValue.Object, path: String): PacketMatcherSpec {

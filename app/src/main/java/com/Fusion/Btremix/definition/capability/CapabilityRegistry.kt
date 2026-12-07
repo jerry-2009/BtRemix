@@ -108,6 +108,16 @@ object CapabilityRegistry {
             minRuntimeApi = 1,
             parameterRule = "extension.execute references a registered manifest extension and declared entry",
         ),
+        "transport.gattStream" to CapabilityDescriptor(
+            id = "transport.gattStream",
+            minRuntimeApi = 1,
+            parameterRule = "GATT transport with protocol.framing reassembles split ATT packets via GattByteStream",
+        ),
+        "transport.gattSplitCharacteristics" to CapabilityDescriptor(
+            id = "transport.gattSplitCharacteristics",
+            minRuntimeApi = 1,
+            parameterRule = "GATT transport or channel declares separate writeCharacteristic and notifyCharacteristic",
+        ),
     )
 
     val names: Set<String> get() = capabilities.keys.toSet()
