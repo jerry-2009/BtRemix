@@ -155,8 +155,15 @@ private fun DeviceCenterShell(
                 onInitialRouteConsumed()
             }
             initialRoute != null && initialRoute.startsWith("devices/session/") -> {
-                navController.navigate(initialRoute) {
-                    launchSingleTop = true
+                val top = navController.currentBackStackEntry
+                val mac = initialRoute.substringBefore('?').substringAfterLast('/')
+                if (top?.destination?.route == Routes.DEVICE_SESSION &&
+                    top.arguments?.getString(Routes.DEVICE_SESSION_ARG) == mac
+                ) {
+                    top.savedStateHandle[Routes.SESSION_TAB] =
+                        initialRoute.substringAfter("?tab=", DevicePanelDeepLink.DEFAULT_TAB)
+                } else {
+                    navController.navigate(initialRoute)
                 }
                 onInitialRouteConsumed()
             }
@@ -287,9 +294,20 @@ private fun DeviceCenterShell(
 
                 composable(
                     route = Routes.DEVICE_SESSION,
-                    arguments = listOf(navArgument(Routes.DEVICE_SESSION_ARG) { type = NavType.StringType }),
+                    arguments = listOf(
+                        navArgument(Routes.DEVICE_SESSION_ARG) { type = NavType.StringType },
+                        navArgument(Routes.SESSION_TAB) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
                 ) { entry ->
                     val mac = entry.arguments?.getString(Routes.DEVICE_SESSION_ARG).orEmpty()
+                    val pendingTab by entry.savedStateHandle.getStateFlow<String?>(
+                        Routes.SESSION_TAB,
+                        entry.arguments?.getString(Routes.SESSION_TAB),
+                    ).collectAsState()
                     val sessionViewModel: SessionViewModel = viewModel()
                     val sessionState by sessionViewModel.state.collectAsState()
                     LaunchedEffect(mac) { if (mac.isNotBlank()) sessionViewModel.open(mac) }
@@ -300,6 +318,8 @@ private fun DeviceCenterShell(
                     BackHandler(enabled = true, onBack = leave)
                     DeviceSessionScreen(
                         state = sessionState,
+                        pendingTab = pendingTab,
+                        onTabRequest = { tab -> entry.savedStateHandle[Routes.SESSION_TAB] = tab },
                         developerMode = settings.developerMode,
                         onBack = leave,
                         onAction = sessionViewModel::execute,

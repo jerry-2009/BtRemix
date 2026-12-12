@@ -44,12 +44,13 @@ fun DefinitionDevicePage(
     modifier: Modifier = Modifier,
     onOpenLink: ((String) -> Unit)? = null,
     actionsEnabled: Boolean = true,
+    sectionModifier: (UiNode.Section) -> Modifier = { Modifier },
 ) {
     val stateValues = remember(state) { state.mapValues { (_, entry) -> entry.value } }
     Column(modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
         Text(definition.ui.title ?: definition.displayName, style = MaterialTheme.typography.headlineMedium)
         definition.ui.children.forEach { node ->
-            DefinitionNode(node, definition, state, stateValues, parentEnabled = actionsEnabled, onAction, onOpenLink)
+            DefinitionNode(node, definition, state, stateValues, actionsEnabled, onAction, onOpenLink, sectionModifier)
         }
     }
 }
@@ -63,21 +64,27 @@ private fun DefinitionNode(
     parentEnabled: Boolean,
     onAction: (DeviceAction) -> Unit,
     onOpenLink: ((String) -> Unit)?,
+    sectionModifier: (UiNode.Section) -> Modifier,
 ) {
     val gate = UiNodeGateEvaluator.evaluate(node, parentEnabled, definition, stateValues)
     if (!gate.visible) return
     val enabled = gate.enabled
     when (node) {
         is UiNode.Column -> Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-            node.children.forEach { DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink) }
+            node.children.forEach {
+                DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink, sectionModifier)
+            }
         }
         is UiNode.Section -> Surface(
+            modifier = sectionModifier(node),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.large,
         ) {
             Column(Modifier.padding(DcSpacing.md), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
                 Text(node.title, style = MaterialTheme.typography.titleMedium)
-                node.children.forEach { DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink) }
+                node.children.forEach {
+                    DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink, sectionModifier)
+                }
             }
         }
         is UiNode.Text -> Text(

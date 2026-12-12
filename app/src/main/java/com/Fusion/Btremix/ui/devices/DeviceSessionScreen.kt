@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.ui.devices
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,15 +8,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
 import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.ui.components.DcCard
@@ -26,6 +37,7 @@ import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusChip
 import com.Fusion.Btremix.ui.components.DcTopBar
 import com.Fusion.Btremix.ui.renderer.DefinitionDevicePage
+import com.Fusion.Btremix.ui.shell.DevicePanelDeepLink
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
 import com.Fusion.Btremix.ui.theme.statusColors
@@ -39,7 +51,30 @@ fun DeviceSessionScreen(
     onClearActionError: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingTab: String? = null,
+    onTabRequest: (String?) -> Unit = {},
 ) {
+    val scroll = rememberScrollState()
+    val requester = remember { BringIntoViewRequester() }
+    val context = LocalContext.current
+    val target = remember(pendingTab, state.definition, state.state) {
+        if (pendingTab == null || pendingTab == DevicePanelDeepLink.DEFAULT_TAB) null
+        else state.definition?.visibleSection(pendingTab, state.state.mapValues { it.value.value })
+    }
+    LaunchedEffect(pendingTab, state.opening, state.error, target) {
+        if (pendingTab == null || state.opening || state.error != null) return@LaunchedEffect
+        withFrameNanos { } // Wait for measurement, including cold starts with a newly attached definition.
+        if (target == null) {
+            scroll.scrollTo(0)
+            if (pendingTab != DevicePanelDeepLink.DEFAULT_TAB) {
+                Toast.makeText(context, "当前设备没有可见的目标分区，已返回概览", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            // Request a viewport-high rectangle so tall sections align at their title.
+            requester.bringIntoView(Rect(0f, 0f, 1f, scroll.viewportSize.toFloat()))
+        }
+        onTabRequest(null)
+    }
     Column(modifier.fillMaxWidth()) {
         DcTopBar(title = state.name ?: state.packageDisplayName ?: "设备会话", onBack = onBack)
         when {
@@ -49,7 +84,7 @@ fun DeviceSessionScreen(
             }
             else -> Column(
                 Modifier
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = DcSpacing.screenPadding),
                 verticalArrangement = Arrangement.spacedBy(DcSpacing.md),
             ) {
@@ -71,6 +106,12 @@ fun DeviceSessionScreen(
                         definition = definition,
                         state = state.state,
                         onAction = onAction,
+                        onOpenLink = { tab ->
+                            if (tab in DevicePanelDeepLink.ALLOWED_TABS) onTabRequest(tab)
+                        },
+                        sectionModifier = { section ->
+                            if (section === target) Modifier.bringIntoViewRequester(requester) else Modifier
+                        },
                     )
                 }
                 if (developerMode) {
@@ -169,4 +210,25 @@ private fun formatElapsed(seconds: Long): String {
     val minutes = (seconds % 3600) / 60
     val secs = seconds % 60
     return "%02d:%02d:%02d".format(hours, minutes, secs)
+}
+
+internal fun LoadedDeviceDefinition.visibleSection(
+    tab: String,
+    values: Map<String, StateValue>,
+): UiNode.Section? {
+    fun find(nodes: List<UiNode>): UiNode.Section? {
+        for (node in nodes) {
+            if (!UiNodeGateEvaluator.isVisible(node.visibleWhen, this, values)) continue
+            when (node) {
+                is UiNode.Section -> {
+                    if (node.linkTarget == tab) return node
+                    find(node.children)?.let { return it }
+                }
+                is UiNode.Column -> find(node.children)?.let { return it }
+                else -> Unit
+            }
+        }
+        return null
+    }
+    return find(ui.children)
 }

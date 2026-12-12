@@ -7,7 +7,7 @@ data class DevicePanelDeepLinkRequest(
     val mac: String,
     val tab: String,
 ) {
-    fun toRoute(): String = Routes.deviceSession(mac)
+    fun toRoute(): String = Routes.deviceSession(mac, tab)
 }
 
 object DevicePanelDeepLink {
@@ -40,10 +40,12 @@ object DevicePanelDeepLink {
         return DevicePanelDeepLinkRequest(mac = normalizedMac, tab = tab)
     }
 
+    private val MAC = Regex("""[0-9A-F]{2}([:-]?)[0-9A-F]{2}(?:\1[0-9A-F]{2}){4}""")
+
     fun normalizeMacOrNull(raw: String?): String? {
-        val hex = raw?.filter { it.isLetterOrDigit() }?.uppercase().orEmpty()
-        if (hex.length != 12) return null
-        if (hex.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        val value = raw?.trim()?.uppercase() ?: return null
+        if (!MAC.matches(value)) return null
+        val hex = value.replace(":", "").replace("-", "")
         return hex.chunked(2).joinToString(":")
     }
 }

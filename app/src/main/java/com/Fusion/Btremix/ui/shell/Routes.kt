@@ -28,8 +28,13 @@ object Routes {
     const val MELODY_DIAGNOSTICS = "settings/developer/melody"
 
     const val DEVICE_SESSION_ARG = "mac"
-    const val DEVICE_SESSION = "devices/session/{$DEVICE_SESSION_ARG}"
-    fun deviceSession(mac: String): String = "devices/session/$mac"
+    const val SESSION_TAB = "tab"
+    const val DEVICE_SESSION = "devices/session/{$DEVICE_SESSION_ARG}?tab={$SESSION_TAB}"
+
+    fun deviceSession(mac: String, tab: String = DevicePanelDeepLink.DEFAULT_TAB): String {
+        val route = "devices/session/$mac"
+        return if (tab == DevicePanelDeepLink.DEFAULT_TAB) route else "$route?tab=$tab"
+    }
 
     const val PACKAGE_DETAIL_ARG = "packageId"
     const val PACKAGE_DETAIL = "definitions/package/{$PACKAGE_DETAIL_ARG}"
