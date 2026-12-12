@@ -18,11 +18,12 @@ enum class MelodyPanelRowKind {
     VALUE,
     TEXT,
     PROGRESS,
-    BUTTON;
+    BUTTON,
+    LINK;
 
-    /** `true` for the kinds M4.4 wires to `IMelodyBridge.execute`; the rest stay read-only. */
+    /** `true` for the kinds M4.4 wires to `IMelodyBridge.execute` or deep links. */
     val interactive: Boolean
-        get() = this == SWITCH || this == SEGMENTED || this == SLIDER || this == BUTTON
+        get() = this == SWITCH || this == SEGMENTED || this == SLIDER || this == BUTTON || this == LINK
 
     /** The wire token the envelope carries (`function panel.group.rows[].kind`). */
     val wire: String get() = name.lowercase()
@@ -106,6 +107,8 @@ data class MelodyPanelRow(
     /** Display suffix for `Value` / `Progress` summaries (e.g. `%`). */
     val unit: String? = null,
     val unavailable: Boolean = false,
+    /** DeepLink tab target carried by [MelodyPanelRowKind.LINK] rows. */
+    val target: String? = null,
 )
 
 /**
@@ -123,6 +126,9 @@ data class MelodyPanelGroup(
     companion object {
         /** The fixed key of the inserted group; node rows are prefixed with the same namespace. */
         const val ADVANCED_KEY: String = "melody_bridge_advanced"
+
+        /** Upper bound on custom groups injected on the host detail screen (D3 Tier 2). */
+        const val MAX_GROUPS: Int = 3
 
         /**
          * The only page that may host [ADVANCED_KEY] (M4.5c on-device finding): the Melody detail

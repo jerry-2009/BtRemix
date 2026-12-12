@@ -2,7 +2,13 @@ package com.Fusion.Btremix.melody.projection
 
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.MelodyPanelDefinition
+import com.Fusion.Btremix.definition.api.MelodySectionPresentation
 import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.api.effectiveEnumValues
+import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
+import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.melody.api.MelodyDeepLinkContract
 import com.Fusion.Btremix.melody.api.MelodyPanelActionArgs
 import com.Fusion.Btremix.melody.api.MelodyPanelArg
 import com.Fusion.Btremix.melody.api.MelodyPanelGroup
@@ -26,13 +32,90 @@ import com.Fusion.Btremix.melody.api.MelodyPanelRowKind
  */
 object MelodyUiRouting {
 
-    fun advancedGroup(definition: LoadedDeviceDefinition, sectionTitle: String? = null): MelodyPanelGroup? {
-        val title = sectionTitle?.takeIf { it.isNotBlank() } ?: definition.manifest.displayName
-        val rows = ArrayList<MelodyPanelRow>()
+    fun advancedGroup(
+        definition: LoadedDeviceDefinition,
+        sectionTitle: String? = null,
+        liveState: Map<String, StateEntry> = emptyMap(),
+    ): MelodyPanelGroup? = advancedGroups(definition, sectionTitle, liveState).firstOrNull()
+
+    fun advancedGroups(
+        definition: LoadedDeviceDefinition,
+        sectionTitle: String? = null,
+        liveState: Map<String, StateEntry> = emptyMap(),
+    ): List<MelodyPanelGroup> {
+        val fallbackTitle = sectionTitle?.takeIf { it.isNotBlank() } ?: definition.manifest.displayName
+        val stateValues = if (liveState.isEmpty()) emptyMap() else liveState.mapValues { (_, entry) -> entry.value }
         val usedKeys = HashSet<String>()
-        walk(definition, definition.ui.children, rows, usedKeys)
-        if (rows.isEmpty()) return null
-        return MelodyPanelGroup(key = MelodyPanelGroup.ADVANCED_KEY, title = title, rows = rows)
+        val buckets = mutableListOf<Pair<String?, MutableList<MelodyPanelRow>>>()
+        var looseBucket: MutableList<MelodyPanelRow>? = null
+
+        fun ensureLooseBucket(): MutableList<MelodyPanelRow> =
+            looseBucket ?: mutableListOf<MelodyPanelRow>().also {
+                looseBucket = it
+                buckets += (null as String?) to it
+            }
+
+        definition.ui.children.forEach { top ->
+            val topEval = UiNodeGateEvaluator.evaluate(top, parentEnabled = true, definition = definition, stateValues = stateValues)
+            if (!topEval.visible) return@forEach
+            when (top) {
+                is UiNode.Section -> when (top.melodyPresentation) {
+                    MelodySectionPresentation.HIDDEN -> Unit
+                    MelodySectionPresentation.LINK -> {
+                        val row = linkRow(
+                            title = top.title,
+                            subtitleState = null,
+                            target = top.linkTarget ?: "device",
+                            id = top.id,
+                            unavailable = !topEval.enabled,
+                        )
+                        if (row != null) {
+                            ensureLooseBucket() += row.copy(key = uniqueKey(row.key, usedKeys))
+                        }
+                    }
+                    MelodySectionPresentation.INLINE -> {
+                        val sectionRows = mutableListOf<MelodyPanelRow>()
+                        walk(definition, top.children, sectionRows, usedKeys, stateValues, topEval.enabled)
+                        if (sectionRows.isNotEmpty()) {
+                            buckets += top.title.takeIf { it.isNotBlank() } to sectionRows
+                        }
+                    }
+                }
+                else -> {
+                    val out = ensureLooseBucket()
+                    walk(definition, listOf(top), out, usedKeys, stateValues, parentEnabled = true)
+                }
+            }
+        }
+
+        val nonEmpty = buckets.filter { it.second.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return emptyList()
+        if (nonEmpty.size == 1) {
+            return listOf(
+                MelodyPanelGroup(
+                    key = MelodyPanelGroup.ADVANCED_KEY,
+                    title = fallbackTitle,
+                    rows = nonEmpty.single().second,
+                ),
+            )
+        }
+
+        val result = mutableListOf<MelodyPanelGroup>()
+        val overflow = mutableListOf<MelodyPanelRow>()
+        nonEmpty.forEachIndexed { index, (bucketTitle, rows) ->
+            if (index < MelodyPanelGroup.MAX_GROUPS) {
+                val key = if (index == 0) MelodyPanelGroup.ADVANCED_KEY else "${MelodyPanelDefinition.CUSTOM_KEY_PREFIX}group_${index + 1}"
+                val title = bucketTitle ?: fallbackTitle
+                result += MelodyPanelGroup(key = key, title = title, rows = rows)
+            } else {
+                overflow += rows
+            }
+        }
+        if (overflow.isNotEmpty()) {
+            val last = result.removeAt(result.lastIndex)
+            result += last.copy(rows = last.rows + overflow)
+        }
+        return result
     }
 
     private fun walk(
@@ -40,30 +123,49 @@ object MelodyUiRouting {
         nodes: List<UiNode>,
         rows: MutableList<MelodyPanelRow>,
         usedKeys: MutableSet<String>,
+        stateValues: Map<String, StateValue>,
+        parentEnabled: Boolean,
     ) {
         for (node in nodes) {
+            val gate = UiNodeGateEvaluator.evaluate(node, parentEnabled, definition, stateValues)
+            if (!gate.visible) continue
+            val nodeEnabled = gate.enabled
             when (node) {
-                is UiNode.Column -> walk(definition, node.children, rows, usedKeys)
-                is UiNode.Section -> walk(definition, node.children, rows, usedKeys)
-                else -> rowOf(definition, node)?.let { row ->
+                is UiNode.Column -> walk(definition, node.children, rows, usedKeys, stateValues, nodeEnabled)
+                is UiNode.Section -> when (node.melodyPresentation) {
+                    MelodySectionPresentation.HIDDEN -> Unit
+                    MelodySectionPresentation.LINK -> {
+                        linkRow(node.title, null, node.linkTarget ?: "device", node.id, unavailable = !nodeEnabled)
+                            ?.let { row -> rows += row.copy(key = uniqueKey(row.key, usedKeys)) }
+                    }
+                    MelodySectionPresentation.INLINE ->
+                        walk(definition, node.children, rows, usedKeys, stateValues, nodeEnabled)
+                }
+                else -> rowOf(definition, node, nodeEnabled, gate.allowedOptions)?.let { row ->
                     rows += row.copy(key = uniqueKey(row.key, usedKeys))
                 }
             }
         }
     }
 
-    private fun rowOf(definition: LoadedDeviceDefinition, node: UiNode): MelodyPanelRow? = when (node) {
-        is UiNode.Switch -> rowOf(definition, MelodyPanelRowKind.SWITCH, node.id, node.state, node.action)
+    private fun rowOf(
+        definition: LoadedDeviceDefinition,
+        node: UiNode,
+        nodeEnabled: Boolean,
+        allowedOptions: List<String>,
+    ): MelodyPanelRow? = when (node) {
+        is UiNode.Switch -> rowOf(definition, MelodyPanelRowKind.SWITCH, node.id, node.state, node.action, extraUnavailable = !nodeEnabled)
         is UiNode.Segmented -> rowOf(
             definition,
             MelodyPanelRowKind.SEGMENTED,
             node.id,
             node.state,
             node.action,
-            options = node.options,
+            options = allowedOptions,
+            extraUnavailable = !nodeEnabled,
         )
-        is UiNode.Slider -> rowOf(definition, MelodyPanelRowKind.SLIDER, node.id, node.state, node.action)
-        is UiNode.Value -> rowOf(definition, MelodyPanelRowKind.VALUE, node.id, node.state, action = null)
+        is UiNode.Slider -> rowOf(definition, MelodyPanelRowKind.SLIDER, node.id, node.state, node.action, extraUnavailable = !nodeEnabled)
+        is UiNode.Value -> rowOf(definition, MelodyPanelRowKind.VALUE, node.id, node.state, action = null, extraUnavailable = !nodeEnabled)
         is UiNode.Text -> rowOf(
             definition,
             MelodyPanelRowKind.TEXT,
@@ -71,12 +173,11 @@ object MelodyUiRouting {
             node.state,
             action = null,
             title = node.text,
+            extraUnavailable = !nodeEnabled,
         )
-        is UiNode.Progress -> rowOf(definition, MelodyPanelRowKind.PROGRESS, node.id, node.state, action = null)
+        is UiNode.Progress -> rowOf(definition, MelodyPanelRowKind.PROGRESS, node.id, node.state, action = null, extraUnavailable = !nodeEnabled)
+        is UiNode.Link -> linkRow(node.title, node.subtitleState, node.target, node.id, unavailable = !nodeEnabled)
         is UiNode.Button -> {
-            // M4.4: the literal args must survive as typed values, so a scalar-only wire form is used.
-            // A structured arg (List/Map) has no wire form and greys the row out instead of firing half
-            // of an action.
             val typed = LinkedHashMap<String, MelodyPanelArg>(node.args.size)
             var argsOk = true
             for ((name, value) in node.args) {
@@ -95,11 +196,30 @@ object MelodyUiRouting {
                 action = node.action,
                 title = node.label,
                 args = if (argsOk) typed else emptyMap(),
-                extraUnavailable = !argsOk,
+                extraUnavailable = !argsOk || !nodeEnabled,
             )
         }
         // Containers never reach here: `walk` expands them in place.
         is UiNode.Column, is UiNode.Section -> null
+    }
+
+    private fun linkRow(
+        title: String,
+        subtitleState: String?,
+        target: String,
+        id: String?,
+        unavailable: Boolean,
+    ): MelodyPanelRow? {
+        val safeTarget = MelodyDeepLinkContract.sanitizeTarget(target) ?: return null
+        val resolvedTitle = title.takeIf { it.isNotBlank() } ?: return null
+        return MelodyPanelRow(
+            kind = MelodyPanelRowKind.LINK,
+            key = keyFor(id, subtitleState, safeTarget, resolvedTitle),
+            title = resolvedTitle,
+            state = subtitleState,
+            unavailable = unavailable,
+            target = safeTarget,
+        )
     }
 
     private fun rowOf(
@@ -126,7 +246,7 @@ object MelodyUiRouting {
             ?: action
             ?: return null
         val optionLabels = options.map { option ->
-            stateDefinition?.enumValues?.get(option)?.takeIf { it.isNotBlank() } ?: option
+            stateDefinition?.effectiveEnumValues(definition.enums)?.get(option)?.takeIf { it.isNotBlank() } ?: option
         }
         // M4.4: the execute argument name for the single-value kinds (`Switch`/`Segmented`/`Slider`).
         // Mirrors `DefinitionRenderer.actionParameter`: the action's first declared parameter, else

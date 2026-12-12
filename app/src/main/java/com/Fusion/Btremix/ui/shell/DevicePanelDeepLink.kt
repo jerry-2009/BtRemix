@@ -1,0 +1,49 @@
+package com.Fusion.Btremix.ui.shell
+
+import android.content.Intent
+
+/** Validated Tier-3 DeepLink target parsed cleanly inside `ui/shell` with zero `melody.*` coupling. */
+data class DevicePanelDeepLinkRequest(
+    val mac: String,
+    val tab: String,
+) {
+    fun toRoute(): String = Routes.deviceSession(mac)
+}
+
+object DevicePanelDeepLink {
+    const val ACTION_OPEN_DEVICE_PANEL: String = "com.Fusion.Btremix.action.OPEN_DEVICE_PANEL"
+    const val EXTRA_MAC: String = "extra_mac"
+    const val EXTRA_TAB: String = "extra_tab"
+    const val DEFAULT_TAB: String = "overview"
+
+    val ALLOWED_TABS: Set<String> = setOf("overview", "eq", "gestures", "multipoint", "device")
+
+    fun fromIntent(intent: Intent?): DevicePanelDeepLinkRequest? {
+        if (intent == null) return null
+        return parse(
+            action = intent.action,
+            rawMac = intent.getStringExtra(EXTRA_MAC),
+            rawTab = intent.getStringExtra(EXTRA_TAB),
+        )
+    }
+
+    fun parse(action: String?, rawMac: String?, rawTab: String?): DevicePanelDeepLinkRequest? {
+        if (action != ACTION_OPEN_DEVICE_PANEL) return null
+        val normalizedMac = normalizeMacOrNull(rawMac) ?: return null
+        val tab = if (rawTab.isNullOrBlank()) {
+            DEFAULT_TAB
+        } else {
+            val clean = rawTab.trim().lowercase()
+            if (clean !in ALLOWED_TABS) return null
+            clean
+        }
+        return DevicePanelDeepLinkRequest(mac = normalizedMac, tab = tab)
+    }
+
+    fun normalizeMacOrNull(raw: String?): String? {
+        val hex = raw?.filter { it.isLetterOrDigit() }?.uppercase().orEmpty()
+        if (hex.length != 12) return null
+        if (hex.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        return hex.chunked(2).joinToString(":")
+    }
+}

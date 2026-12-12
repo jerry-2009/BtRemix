@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -24,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
 import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.api.effectiveEnumValues
+import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateValue
@@ -37,27 +42,47 @@ fun DefinitionDevicePage(
     state: Map<String, StateEntry>,
     onAction: (DeviceAction) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLink: ((String) -> Unit)? = null,
 ) {
+    val stateValues = remember(state) { state.mapValues { (_, entry) -> entry.value } }
     Column(modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
         Text(definition.ui.title ?: definition.displayName, style = MaterialTheme.typography.headlineMedium)
-        definition.ui.children.forEach { node -> DefinitionNode(node, definition, state, onAction) }
+        definition.ui.children.forEach { node ->
+            DefinitionNode(node, definition, state, stateValues, parentEnabled = true, onAction, onOpenLink)
+        }
     }
 }
 
 @Composable
-private fun DefinitionNode(node: UiNode, definition: LoadedDeviceDefinition, state: Map<String, StateEntry>, onAction: (DeviceAction) -> Unit) {
+private fun DefinitionNode(
+    node: UiNode,
+    definition: LoadedDeviceDefinition,
+    state: Map<String, StateEntry>,
+    stateValues: Map<String, StateValue>,
+    parentEnabled: Boolean,
+    onAction: (DeviceAction) -> Unit,
+    onOpenLink: ((String) -> Unit)?,
+) {
+    val gate = UiNodeGateEvaluator.evaluate(node, parentEnabled, definition, stateValues)
+    if (!gate.visible) return
+    val enabled = gate.enabled
     when (node) {
-        is UiNode.Column -> Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) { node.children.forEach { DefinitionNode(it, definition, state, onAction) } }
+        is UiNode.Column -> Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+            node.children.forEach { DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink) }
+        }
         is UiNode.Section -> Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.large,
         ) {
             Column(Modifier.padding(DcSpacing.md), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
                 Text(node.title, style = MaterialTheme.typography.titleMedium)
-                node.children.forEach { DefinitionNode(it, definition, state, onAction) }
+                node.children.forEach { DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink) }
             }
         }
-        is UiNode.Text -> Text(node.text ?: node.state?.let { displayValue(state[it]?.value) }.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        is UiNode.Text -> Text(
+            node.text ?: node.state?.let { displayValue(state[it]?.value) }.orEmpty(),
+            color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+        )
         is UiNode.Value -> {
             val entry = state[node.state]
             val definitionState = definition.states[node.state]
@@ -77,7 +102,11 @@ private fun DefinitionNode(node: UiNode, definition: LoadedDeviceDefinition, sta
             val checked = (state[node.state]?.value as? StateValue.BooleanValue)?.value ?: false
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(definition.states[node.state]?.displayName ?: node.state)
-                Switch(checked = checked, onCheckedChange = { onAction(DeviceAction(node.action, mapOf(actionParameter(definition, node.action) to StateValue.BooleanValue(it)))) })
+                Switch(
+                    checked = checked,
+                    enabled = enabled,
+                    onCheckedChange = { onAction(DeviceAction(node.action, mapOf(actionParameter(definition, node.action) to StateValue.BooleanValue(it)))) },
+                )
             }
         }
         is UiNode.Slider -> {
@@ -94,6 +123,7 @@ private fun DefinitionNode(node: UiNode, definition: LoadedDeviceDefinition, sta
                 }
                 Slider(
                     value = local.coerceIn(range.start, range.endInclusive),
+                    enabled = enabled,
                     onValueChange = { dragging = true; local = it },
                     onValueChangeFinished = {
                         dragging = false
@@ -109,18 +139,24 @@ private fun DefinitionNode(node: UiNode, definition: LoadedDeviceDefinition, sta
                 )
             }
         }
-        is UiNode.Button -> Button(onClick = { onAction(DeviceAction(node.action, node.args)) }, modifier = Modifier.fillMaxWidth()) { Text(node.label) }
+        is UiNode.Button -> Button(
+            onClick = { onAction(DeviceAction(node.action, node.args)) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(node.label) }
         is UiNode.Segmented -> Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+            val effectiveOptions = gate.allowedOptions
             Text(
                 definition.states[node.state]?.displayName ?: node.state,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                node.options.forEach { option ->
+                effectiveOptions.forEach { option ->
                     val selected = (state[node.state]?.value as? StateValue.StringValue)?.value == option
                     Surface(
                         onClick = { onAction(DeviceAction(node.action, mapOf(actionParameter(definition, node.action) to StateValue.StringValue(option)))) },
+                        enabled = enabled,
                         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                         contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         shape = DcShapes.pill,
@@ -145,6 +181,35 @@ private fun DefinitionNode(node: UiNode, definition: LoadedDeviceDefinition, sta
                     )
                 }
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        is UiNode.Link -> Surface(
+            onClick = { onOpenLink?.invoke(node.target) },
+            enabled = enabled && onOpenLink != null,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(node.title, style = MaterialTheme.typography.bodyLarge)
+                    node.subtitleState?.let { sub ->
+                        Text(
+                            displayValue(state[sub]?.value),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

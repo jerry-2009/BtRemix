@@ -116,6 +116,11 @@ class ActivityRepository(
                 counter.incrementAndGet(), event.timestamp, ActivityKind.ERROR, "会话错误",
                 event.error.message, deviceId, deviceNames.value[deviceId],
             )
+            is DeviceEvent.DecodeDiagnostic -> ActivityEntry(
+                counter.incrementAndGet(), event.timestamp, ActivityKind.ERROR, "解码失败",
+                "${event.decoderId}${event.stateKey?.let { " -> $it" } ?: ""}: ${event.error}",
+                deviceId, deviceNames.value[deviceId],
+            )
             else -> return
         }
         extras.update { (it + entry).takeLast(max) }

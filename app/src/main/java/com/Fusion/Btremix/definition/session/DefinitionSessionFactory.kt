@@ -5,11 +5,21 @@ import com.Fusion.Btremix.core.bluetooth.api.BleCharacteristic
 import com.Fusion.Btremix.core.bluetooth.api.BleConnection
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.classic.api.RfcommConnection
+import com.Fusion.Btremix.core.classic.api.RfcommTarget
+import com.Fusion.Btremix.core.l2cap.api.L2capConnection
+import com.Fusion.Btremix.core.l2cap.api.L2capTarget
+import com.Fusion.Btremix.core.transport.api.ByteStream
+import com.Fusion.Btremix.core.transport.api.TransportState
 import com.Fusion.Btremix.definition.api.DEFAULT_TRANSPORT_CHANNEL
+import com.Fusion.Btremix.definition.api.DualLifecycleMode
+import com.Fusion.Btremix.definition.api.InitializationPhase
 import com.Fusion.Btremix.definition.api.InitializationStepDefinition
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.api.TransportChannelDefinition
 import com.Fusion.Btremix.definition.api.TransportDefinition
+import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.device.runtime.ActionResult
+import com.Fusion.Btremix.device.runtime.CompositeProtocolSession
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.DeviceRuntime
@@ -18,15 +28,21 @@ import com.Fusion.Btremix.device.runtime.InitializationDiagnostic
 import com.Fusion.Btremix.device.runtime.ProtocolSession
 import com.Fusion.Btremix.device.runtime.RuntimeError
 import com.Fusion.Btremix.device.runtime.StateSource
+import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.device.runtime.StreamDeviceSession
 import com.Fusion.Btremix.protocol.api.DefaultProtocolRuntime
+import com.Fusion.Btremix.protocol.api.PacketCodec
 import com.Fusion.Btremix.protocol.api.ProtocolRuntime
 import com.Fusion.Btremix.protocol.api.ProtocolTransport
+import com.Fusion.Btremix.protocol.api.SessionFrameTransformHolder
 import com.Fusion.Btremix.protocol.api.SessionIo
 import com.Fusion.Btremix.protocol.api.SessionRequest
+import com.Fusion.Btremix.protocol.api.SimplePacketCodec
 import com.Fusion.Btremix.protocol.api.StreamCodecRegistry
 import com.Fusion.Btremix.protocol.api.TogglingSequenceGenerator
 import com.Fusion.Btremix.protocol.api.TransactionResult
+import com.Fusion.Btremix.protocol.api.TransformingPacketCodec
+import com.Fusion.Btremix.protocol.extension.ExtensionValue
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.protocol.stream.StreamTransport
 import com.Fusion.Btremix.scripting.api.DefaultScriptDriver
@@ -39,8 +55,34 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
+
+/** Opened transport handle supplied to [DefinitionSessionFactory.openDual] for one channel. */
+sealed interface OpenedChannelTransport {
+    data class Gatt(val session: DeviceSession) : OpenedChannelTransport
+    data class Stream(
+        val stream: ByteStream,
+        val state: StateFlow<TransportState>,
+    ) : OpenedChannelTransport
+}
+
+/** Runtime overrides resolved from bootstrap state before opening the handoff primary channel. */
+data class DynamicChannelTarget(
+    val rfcommServiceUuid: UUID? = null,
+    val rfcommChannel: Int? = null,
+    val l2capPsm: Int? = null,
+)
+
+/** Opens one named channel for a `TransportType.DUAL` definition. */
+fun interface DualChannelConnector {
+    suspend fun open(
+        channelName: String,
+        channel: TransportChannelDefinition,
+        overrides: DynamicChannelTarget,
+    ): OpenedChannelTransport
+}
 
 /** Raised when a Definition could not be attached to an otherwise connected session. */
 class DefinitionSessionException(
@@ -77,6 +119,7 @@ class DefinitionSessionFactory(
         var triggers: TriggerRuntime? = null
         var sessionIo: DefinitionSessionIo? = null
         var protocolExtensions: ProtocolExtensionSession? = null
+        val transformHolder = SessionFrameTransformHolder()
         try {
             seedStates(session, definition)
             session.beginInitialization()
@@ -95,7 +138,7 @@ class DefinitionSessionFactory(
                         // Fail-open: keep default ATT MTU (23) when peer or stack rejects MTU negotiation.
                     }
                 }
-                val channels = buildGattChannels(session, definition, transport)
+                val channels = buildGattChannels(session, definition, transport, transformHolder)
                 sessionIo = DefinitionSessionIo(
                     definition = definition,
                     factory = definition.protocolFactory(),
@@ -105,7 +148,13 @@ class DefinitionSessionFactory(
                 )
             }
             protocolExtensions = sessionIo?.let { io ->
-                ProtocolExtensionSession(definition, extensionRegistry, io)
+                ProtocolExtensionSession(
+                    definition = definition,
+                    registry = extensionRegistry,
+                    sessionIo = io,
+                    deviceHints = deviceHintsFor(session.device),
+                    onFrameTransform = transformHolder::install,
+                )
             }
             val driver = session.bindScripts(definition, sessionIo, protocolExtensions)
             val gattBindings = DefinitionBindings(
@@ -130,12 +179,14 @@ class DefinitionSessionFactory(
                 triggers,
                 protocolExtensions,
                 sessionIo,
+                transformHolder,
             )
         } catch (cancelled: CancellationException) {
             triggers?.close()
             bindings?.close()
             protocolExtensions?.close()
             sessionIo?.close()
+            transformHolder.close()
             closeQuietly(session)
             throw cancelled
         } catch (error: Throwable) {
@@ -143,6 +194,7 @@ class DefinitionSessionFactory(
             bindings?.close()
             protocolExtensions?.close()
             sessionIo?.close()
+            transformHolder.close()
             closeQuietly(session)
             val runtimeError = (error as? RequiredInitializationException)?.error
                 ?: RuntimeError.DefinitionBindingFailed(
@@ -164,13 +216,222 @@ class DefinitionSessionFactory(
             ?: error("Definition '${definition.id}' has no protocol.framing")
         val codec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
             ?: error("Unknown framing codec '${framing.codec}'")
-        val session = StreamDeviceSession(device, connection, codec, clock, dispatcher)
-        return attachStream(session, definition)
+        val transformHolder = SessionFrameTransformHolder()
+        val session = StreamDeviceSession(
+            device = device,
+            connection = connection,
+            codec = codec,
+            clock = clock,
+            dispatcher = dispatcher,
+            reassembly = framing.reassembly,
+            transformHolder = transformHolder,
+        )
+        return attachStream(session, definition, transformHolder)
+    }
+
+    /** Opens an L2CAP CoC stream, wires JSON programs, then completes initialization. */
+    suspend fun openStream(
+        device: BleDevice,
+        connection: L2capConnection,
+        definition: LoadedDeviceDefinition,
+    ): ProtocolSession {
+        val framing = definition.protocol.framing
+            ?: error("Definition '${definition.id}' has no protocol.framing")
+        val codec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
+            ?: error("Unknown framing codec '${framing.codec}'")
+        val transformHolder = SessionFrameTransformHolder()
+        val session = StreamDeviceSession(
+            device = device,
+            connection = connection,
+            codec = codec,
+            clock = clock,
+            dispatcher = dispatcher,
+            reassembly = framing.reassembly,
+            transformHolder = transformHolder,
+        )
+        return attachStream(session, definition, transformHolder)
+    }
+
+    /** Opens a multi-transport `TransportType.DUAL` session (`CONCURRENT` or `HANDOFF`). */
+    suspend fun openDual(
+        device: BleDevice,
+        definition: LoadedDeviceDefinition,
+        connector: DualChannelConnector,
+    ): ProtocolSession {
+        val transport = requireNotNull(definition.protocol.transport) {
+            "Definition '${definition.id}' has no protocol.transport"
+        }
+        require(transport.type == TransportType.DUAL) {
+            "Definition '${definition.id}' transport type must be DUAL, got ${transport.type}"
+        }
+        val compositeSession = CompositeProtocolSession(device, clock, dispatcher)
+        var bindings: StreamDefinitionBindings? = null
+        var triggers: TriggerRuntime? = null
+        var sessionIo: DefinitionSessionIo? = null
+        var protocolExtensions: ProtocolExtensionSession? = null
+        val transformHolder = SessionFrameTransformHolder()
+        val ownedGattSessions = mutableSetOf<DeviceSession>()
+        try {
+            seedStates(compositeSession, definition)
+            compositeSession.initializeForBinding()
+            compositeSession.beginInitialization()
+
+            val io = DefinitionSessionIo(
+                definition = definition,
+                factory = definition.protocolFactory(),
+                declaredChannels = transport.channels.keys,
+                initialChannels = emptyMap(),
+                lifecycle = compositeSession.lifecycle,
+                dispatcher = dispatcher,
+            )
+            sessionIo = io
+            protocolExtensions = ProtocolExtensionSession(
+                definition = definition,
+                registry = extensionRegistry,
+                sessionIo = io,
+                deviceHints = deviceHintsFor(device),
+                onFrameTransform = transformHolder::install,
+            )
+            val driver = compositeSession.bindStreamScripts(definition, io, protocolExtensions)
+            val streamBindings = StreamDefinitionBindings(compositeSession, definition, io, dispatcher)
+            bindings = streamBindings
+            streamBindings.start()
+            val runtimeTriggers = TriggerRuntime(compositeSession, definition, io, driver)
+            triggers = runtimeTriggers
+            runtimeTriggers.start()
+
+            suspend fun openAndAttachChannel(
+                channelName: String,
+                channelDef: TransportChannelDefinition,
+                required: Boolean,
+                overrides: DynamicChannelTarget = DynamicChannelTarget(),
+            ) {
+                val opened = connector.open(channelName, channelDef, overrides)
+                val pipeline = try {
+                    buildDualChannelPipeline(
+                        channelName = channelName,
+                        channelDef = channelDef,
+                        opened = opened,
+                        transport = transport,
+                        definition = definition,
+                        transformHolder = transformHolder,
+                    )
+                } catch (error: Throwable) {
+                    when (opened) {
+                        is OpenedChannelTransport.Gatt -> {
+                            if (opened.session !in ownedGattSessions) {
+                                withContext(NonCancellable) { runCatching { opened.session.close() } }
+                            }
+                        }
+                        is OpenedChannelTransport.Stream -> {
+                            withContext(NonCancellable) { runCatching { opened.stream.close() } }
+                        }
+                    }
+                    throw error
+                }
+                when (opened) {
+                    is OpenedChannelTransport.Gatt -> {
+                        val owns = ownedGattSessions.add(opened.session)
+                        compositeSession.attachGattLeg(channelName, required, opened.session, ownsSession = owns)
+                    }
+                    is OpenedChannelTransport.Stream -> {
+                        compositeSession.attachStreamLeg(channelName, required, opened.state) {
+                            opened.stream.close()
+                        }
+                    }
+                }
+                io.attachChannel(channelName, pipeline)
+            }
+
+            val dualMode = transport.dualMode ?: DualLifecycleMode.CONCURRENT
+            when (dualMode) {
+                DualLifecycleMode.CONCURRENT -> {
+                    val requiredSet = transport.requiredChannels.ifEmpty { transport.channels.keys }
+                    transport.channels.forEach { (name, channelDef) ->
+                        openAndAttachChannel(name, channelDef, required = name in requiredSet)
+                    }
+                    runInitialization(
+                        compositeSession,
+                        definition,
+                        io,
+                        driver,
+                        definition.protocol.initialization,
+                    )
+                }
+                DualLifecycleMode.HANDOFF -> {
+                    val bootstrapName = requireNotNull(transport.bootstrapChannel) {
+                        "DUAL HANDOFF requires 'bootstrapChannel'"
+                    }
+                    val primaryName = requireNotNull(transport.primaryChannel) {
+                        "DUAL HANDOFF requires 'primaryChannel'"
+                    }
+                    val bootstrapDef = requireNotNull(transport.channels[bootstrapName]) {
+                        "Unknown bootstrapChannel '$bootstrapName'"
+                    }
+                    val primaryDef = requireNotNull(transport.channels[primaryName]) {
+                        "Unknown primaryChannel '$primaryName'"
+                    }
+
+                    openAndAttachChannel(bootstrapName, bootstrapDef, required = true)
+                    val bootstrapSteps = definition.protocol.initialization.filter {
+                        it.phase == InitializationPhase.BOOTSTRAP
+                    }
+                    runInitialization(compositeSession, definition, io, driver, bootstrapSteps)
+
+                    val overrides = resolveDynamicChannelTarget(compositeSession, primaryDef)
+                    openAndAttachChannel(primaryName, primaryDef, required = true, overrides = overrides)
+
+                    if (transport.closeBootstrapOnHandoff) {
+                        val sharedGattSession = (bootstrapDef.type == TransportType.GATT && primaryDef.type == TransportType.GATT)
+                        io.detachChannel(bootstrapName)
+                        compositeSession.detachLeg(bootstrapName, close = !sharedGattSession)
+                    }
+                    val primarySteps = definition.protocol.initialization.filter {
+                        it.phase == InitializationPhase.PRIMARY
+                    }
+                    runInitialization(compositeSession, definition, io, driver, primarySteps)
+                }
+            }
+
+            compositeSession.markReady()
+            streamBindings.startLegacyInitialization()
+            return BoundCompositeSession(
+                compositeSession,
+                streamBindings,
+                triggers,
+                protocolExtensions,
+                io,
+                transformHolder,
+            )
+        } catch (cancelled: CancellationException) {
+            triggers?.close()
+            bindings?.close()
+            protocolExtensions?.close()
+            sessionIo?.close()
+            transformHolder.close()
+            closeQuietly(compositeSession)
+            throw cancelled
+        } catch (error: Throwable) {
+            triggers?.close()
+            bindings?.close()
+            protocolExtensions?.close()
+            sessionIo?.close()
+            transformHolder.close()
+            closeQuietly(compositeSession)
+            val runtimeError = (error as? RequiredInitializationException)?.error
+                ?: RuntimeError.DefinitionBindingFailed(
+                    definitionId = definition.id,
+                    message = error.message ?: "Failed to attach dual definition '${definition.id}'",
+                    cause = error,
+                )
+            throw DefinitionSessionException(definition.id, runtimeError, error)
+        }
     }
 
     private suspend fun attachStream(
         session: StreamDeviceSession,
         definition: LoadedDeviceDefinition,
+        transformHolder: SessionFrameTransformHolder = SessionFrameTransformHolder(),
     ): ProtocolSession {
         var bindings: StreamDefinitionBindings? = null
         var triggers: TriggerRuntime? = null
@@ -180,24 +441,33 @@ class DefinitionSessionFactory(
             seedStates(session, definition)
             session.initializeForBinding()
             session.beginInitialization()
+            val factory = definition.protocolFactory()
+            val transformingEncoder = TransformingPacketCodec(factory.packetCodec, transformHolder)
             val protocolRuntime = DefaultProtocolRuntime(
                 transport = session.transport,
-                packetEncoder = definition.protocolFactory().packetCodec,
-                packetDecoder = definition.protocolFactory().packetCodec,
+                packetEncoder = transformingEncoder,
+                packetDecoder = factory.packetCodec,
                 sequenceGenerator = definition.protocol.framing?.sequence?.createGenerator()
                     ?: TogglingSequenceGenerator(),
             )
             val io = DefinitionSessionIo(
                 definition = definition,
-                factory = definition.protocolFactory(),
+                factory = factory,
                 runtime = protocolRuntime,
                 incoming = session.transport.frames(),
                 lifecycle = session.lifecycle,
                 writeRaw = session.transport::write,
                 dispatcher = dispatcher,
+                decodedPackets = session.transport.packets(),
             )
             sessionIo = io
-            protocolExtensions = ProtocolExtensionSession(definition, extensionRegistry, io)
+            protocolExtensions = ProtocolExtensionSession(
+                definition = definition,
+                registry = extensionRegistry,
+                sessionIo = io,
+                deviceHints = deviceHintsFor(session.device),
+                onFrameTransform = transformHolder::install,
+            )
             val driver = session.bindStreamScripts(definition, io, protocolExtensions)
             val streamBindings = StreamDefinitionBindings(session, definition, io, dispatcher)
             bindings = streamBindings
@@ -214,12 +484,14 @@ class DefinitionSessionFactory(
                 triggers,
                 protocolExtensions,
                 io,
+                transformHolder,
             )
         } catch (cancelled: CancellationException) {
             triggers?.close()
             bindings?.close()
             protocolExtensions?.close()
             sessionIo?.close()
+            transformHolder.close()
             closeQuietly(session)
             throw cancelled
         } catch (error: Throwable) {
@@ -227,6 +499,7 @@ class DefinitionSessionFactory(
             bindings?.close()
             protocolExtensions?.close()
             sessionIo?.close()
+            transformHolder.close()
             closeQuietly(session)
             val runtimeError = (error as? RequiredInitializationException)?.error
                 ?: RuntimeError.DefinitionBindingFailed(
@@ -243,8 +516,9 @@ class DefinitionSessionFactory(
         definition: LoadedDeviceDefinition,
         sessionIo: SessionIo?,
         driver: DefaultScriptDriver,
+        steps: List<InitializationStepDefinition> = definition.protocol.initialization,
     ) {
-        definition.protocol.initialization.forEachIndexed { index, step ->
+        steps.forEachIndexed { index, step ->
             val failure: Throwable? = try {
                 executeInitializationStep(session, definition, sessionIo, driver, step)
                 null
@@ -273,25 +547,28 @@ class DefinitionSessionFactory(
         driver: DefaultScriptDriver,
         step: InitializationStepDefinition,
     ) {
+        val stepTransaction = step.transaction
+        val stepAction = step.action
+        val stepProgram = step.program
         when {
-            step.transaction != null -> {
+            stepTransaction != null -> {
                 val result = requireNotNull(sessionIo) {
-                    "Initialization transaction '${step.transaction}' requires protocol.transport"
-                }.request(SessionRequest(step.transaction))
+                    "Initialization transaction '$stepTransaction' requires protocol.transport"
+                }.request(SessionRequest(stepTransaction))
                 if (result is TransactionResult.Failure) throw result.errorException()
             }
-            step.action != null -> {
-                val action = requireNotNull(definition.actions[step.action]) {
-                    "Unknown initialization action '${step.action}'"
+            stepAction != null -> {
+                val action = requireNotNull(definition.actions[stepAction]) {
+                    "Unknown initialization action '$stepAction'"
                 }
                 val program = requireNotNull(action.script) {
-                    "Initialization action '${step.action}' must use a JSON program"
+                    "Initialization action '$stepAction' must use a JSON program"
                 }
                 val result = driver.execute(program, DeviceAction(action.id))
                 if (result is ActionResult.Failure) throw result.errorException()
             }
-            step.program != null -> {
-                val result = driver.execute(step.program, DeviceAction("initialization"))
+            stepProgram != null -> {
+                val result = driver.execute(stepProgram, DeviceAction("initialization"))
                 if (result is ActionResult.Failure) throw result.errorException()
             }
         }
@@ -308,6 +585,7 @@ class DefinitionSessionFactory(
         session: DeviceSession,
         definition: LoadedDeviceDefinition,
         transport: TransportDefinition,
+        transformHolder: SessionFrameTransformHolder,
     ): Map<String, ChannelPipeline> {
         val pipelines = linkedMapOf<String, ChannelPipeline>()
         try {
@@ -323,6 +601,7 @@ class DefinitionSessionFactory(
                     notifyCharacteristic = defaultNotifyUuid,
                     withResponse = transport.withResponse,
                     maxWriteChunkBytes = transport.maxWriteChunkBytes,
+                    transformHolder = transformHolder,
                 )
             }
             transport.channels.forEach { (name, channel) ->
@@ -337,6 +616,7 @@ class DefinitionSessionFactory(
                     notifyCharacteristic = notifyUuid,
                     withResponse = channel.withResponse ?: transport.withResponse,
                     maxWriteChunkBytes = channel.maxWriteChunkBytes ?: transport.maxWriteChunkBytes,
+                    transformHolder = transformHolder,
                 )
             }
             return pipelines
@@ -355,6 +635,7 @@ class DefinitionSessionFactory(
         notifyCharacteristic: String?,
         withResponse: Boolean,
         maxWriteChunkBytes: Int?,
+        transformHolder: SessionFrameTransformHolder,
     ): ChannelPipeline {
         val writeChar = writeCharacteristic?.let { findCharacteristic(session, service, it) }
         val notifyChar = notifyCharacteristic?.let { findCharacteristic(session, service, it) }
@@ -362,6 +643,7 @@ class DefinitionSessionFactory(
             throw IllegalArgumentException("GATT channel '$channelName' requires at least one characteristic")
         }
         val factory = definition.protocolFactory()
+        val transformingCodec = TransformingPacketCodec(factory.packetCodec, transformHolder, channelName)
         val framing = definition.protocol.framing
         return if (framing != null) {
             val streamCodec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
@@ -383,10 +665,13 @@ class DefinitionSessionFactory(
                 stream = stream,
                 codec = streamCodec,
                 dispatcher = dispatcher,
+                reassembly = framing.reassembly,
+                transformHolder = transformHolder,
+                channelName = channelName,
             )
             val protocolRuntime = DefaultProtocolRuntime(
                 transport = streamTransport,
-                packetEncoder = factory.packetCodec,
+                packetEncoder = transformingCodec,
                 packetDecoder = factory.packetCodec,
                 sequenceGenerator = framing.sequence?.createGenerator() ?: TogglingSequenceGenerator(),
             )
@@ -396,6 +681,8 @@ class DefinitionSessionFactory(
                 writeRaw = streamTransport::write,
                 codec = factory.packetCodec,
                 closeTransport = streamTransport::close,
+                decodedPackets = streamTransport.packets(),
+                channelName = channelName,
             )
         } else {
             val protocolTransport = GattProtocolTransport(
@@ -406,8 +693,8 @@ class DefinitionSessionFactory(
             )
             val protocolRuntime = DefaultProtocolRuntime(
                 transport = protocolTransport,
-                packetEncoder = factory.packetCodec,
-                packetDecoder = factory.packetCodec,
+                packetEncoder = transformingCodec,
+                packetDecoder = transformingCodec,
             )
             ChannelPipeline(
                 runtime = protocolRuntime,
@@ -418,9 +705,184 @@ class DefinitionSessionFactory(
                     }
                     session.write(target, bytes, withResponse)
                 },
-                codec = factory.packetCodec,
+                codec = transformingCodec,
+                channelName = channelName,
             )
         }
+    }
+
+    private suspend fun buildDualChannelPipeline(
+        channelName: String,
+        channelDef: TransportChannelDefinition,
+        opened: OpenedChannelTransport,
+        transport: TransportDefinition,
+        definition: LoadedDeviceDefinition,
+        transformHolder: SessionFrameTransformHolder,
+    ): ChannelPipeline {
+        val factory = definition.protocolFactory()
+        val framing = channelDef.framing ?: definition.protocol.framing
+        return when (opened) {
+            is OpenedChannelTransport.Gatt -> {
+                channelDef.mtu?.let { requestedMtu ->
+                    try {
+                        opened.session.requestMtu(requestedMtu)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        // Fail-open on ATT MTU negotiation rejection.
+                    }
+                }
+                val service = channelDef.service ?: transport.service
+                val writeUuid = channelDef.writeCharacteristic ?: channelDef.characteristic
+                val notifyUuid = channelDef.notifyCharacteristic ?: channelDef.characteristic
+                val writeChar = writeUuid?.let { findCharacteristic(opened.session, service, it) }
+                val notifyChar = notifyUuid?.let { findCharacteristic(opened.session, service, it) }
+                if (writeChar == null && notifyChar == null) {
+                    throw IllegalArgumentException("GATT channel '$channelName' requires at least one characteristic")
+                }
+                val withResponse = channelDef.withResponse ?: transport.withResponse
+                val maxWriteChunkBytes = channelDef.maxWriteChunkBytes ?: transport.maxWriteChunkBytes
+                val channelFraming = channelDef.framing
+                if (channelFraming != null) {
+                    val streamCodec = StreamCodecRegistry.create(channelFraming.codec, channelFraming.toSpec())
+                        ?: error("Unknown framing codec '${channelFraming.codec}'")
+                    val transformingCodec = TransformingPacketCodec(streamCodec, transformHolder, channelName)
+                    val stream = GattByteStream(
+                        writeChunk = { chunk ->
+                            val target = requireNotNull(writeChar) {
+                                "GATT channel '$channelName' has no write characteristic"
+                            }
+                            opened.session.write(target, chunk, withResponse)
+                        },
+                        incoming = { notifyChar?.let(opened.session::notifications) ?: emptyFlow() },
+                        maxPayloadBytes = {
+                            val attPayload = (opened.session.mtu.value - GattByteStream.ATT_HEADER_BYTES).coerceAtLeast(1)
+                            maxWriteChunkBytes?.let { minOf(attPayload, it) } ?: attPayload
+                        },
+                    )
+                    val streamTransport = StreamTransport(
+                        stream = stream,
+                        codec = streamCodec,
+                        dispatcher = dispatcher,
+                        reassembly = channelFraming.reassembly,
+                        transformHolder = transformHolder,
+                        channelName = channelName,
+                    )
+                    val protocolRuntime = DefaultProtocolRuntime(
+                        transport = streamTransport,
+                        packetEncoder = transformingCodec,
+                        packetDecoder = streamCodec,
+                        sequenceGenerator = channelFraming.sequence?.createGenerator() ?: TogglingSequenceGenerator(),
+                    )
+                    ChannelPipeline(
+                        runtime = protocolRuntime,
+                        incoming = streamTransport.frames(),
+                        writeRaw = streamTransport::write,
+                        codec = streamCodec,
+                        closeTransport = streamTransport::close,
+                        decodedPackets = streamTransport.packets(),
+                        channelName = channelName,
+                    )
+                } else {
+                    val basePacketCodec: PacketCodec = SimplePacketCodec(definition.protocol.packet.includesSequence)
+                    val transformingCodec = TransformingPacketCodec(basePacketCodec, transformHolder, channelName)
+                    val protocolTransport = GattProtocolTransport(
+                        session = opened.session,
+                        writeCharacteristic = writeChar,
+                        notifyCharacteristic = notifyChar,
+                        withResponse = withResponse,
+                    )
+                    val protocolRuntime = DefaultProtocolRuntime(
+                        transport = protocolTransport,
+                        packetEncoder = transformingCodec,
+                        packetDecoder = transformingCodec,
+                    )
+                    ChannelPipeline(
+                        runtime = protocolRuntime,
+                        incoming = notifyChar?.let(opened.session::notifications) ?: emptyFlow(),
+                        writeRaw = { bytes ->
+                            val target = requireNotNull(writeChar) {
+                                "GATT channel '$channelName' has no write characteristic"
+                            }
+                            opened.session.write(target, bytes, withResponse)
+                        },
+                        codec = transformingCodec,
+                        channelName = channelName,
+                    )
+                }
+            }
+            is OpenedChannelTransport.Stream -> {
+                val resolvedFraming = framing
+                    ?: error("Stream channel '$channelName' has no framing configuration")
+                val streamCodec = StreamCodecRegistry.create(resolvedFraming.codec, resolvedFraming.toSpec())
+                    ?: error("Unknown framing codec '${resolvedFraming.codec}'")
+                val transformingCodec = TransformingPacketCodec(streamCodec, transformHolder, channelName)
+                val streamTransport = StreamTransport(
+                    stream = opened.stream,
+                    codec = streamCodec,
+                    dispatcher = dispatcher,
+                    reassembly = resolvedFraming.reassembly,
+                    transformHolder = transformHolder,
+                    channelName = channelName,
+                )
+                val protocolRuntime = DefaultProtocolRuntime(
+                    transport = streamTransport,
+                    packetEncoder = transformingCodec,
+                    packetDecoder = streamCodec,
+                    sequenceGenerator = resolvedFraming.sequence?.createGenerator() ?: TogglingSequenceGenerator(),
+                )
+                ChannelPipeline(
+                    runtime = protocolRuntime,
+                    incoming = streamTransport.frames(),
+                    writeRaw = streamTransport::write,
+                    codec = streamCodec,
+                    closeTransport = streamTransport::close,
+                    decodedPackets = streamTransport.packets(),
+                    channelName = channelName,
+                )
+            }
+        }
+    }
+
+    private fun deviceHintsFor(device: BleDevice): Map<String, ExtensionValue> = buildMap {
+        put("address", ExtensionValue.Text(device.address))
+        device.name?.let { put("name", ExtensionValue.Text(it)) }
+    }
+
+    private suspend fun resolveDynamicChannelTarget(
+        session: ProtocolSession,
+        channel: TransportChannelDefinition,
+    ): DynamicChannelTarget {
+        val serviceUuid = channel.dynamicServiceState?.let { stateKey ->
+            val raw = session.state.value(stateKey) as? StateValue.StringValue
+                ?: throw IllegalStateException("Bootstrap did not populate string state '$stateKey'")
+            runCatching { UUID.fromString(raw.value) }.getOrElse { error ->
+                throw IllegalStateException("Invalid UUID in state '$stateKey': '${raw.value}'", error)
+            }
+        }
+        val rfcommChannel = channel.dynamicChannelState?.let { stateKey ->
+            val raw = session.state.value(stateKey) as? StateValue.IntValue
+                ?: throw IllegalStateException("Bootstrap did not populate integer state '$stateKey'")
+            val ch = raw.value.toInt()
+            require(ch in RfcommTarget.MIN_CHANNEL..RfcommTarget.MAX_CHANNEL) {
+                "Dynamic RFCOMM channel in state '$stateKey' out of range (${RfcommTarget.MIN_CHANNEL}..${RfcommTarget.MAX_CHANNEL}): $ch"
+            }
+            ch
+        }
+        val l2capPsm = channel.dynamicPsmState?.let { stateKey ->
+            val raw = session.state.value(stateKey) as? StateValue.IntValue
+                ?: throw IllegalStateException("Bootstrap did not populate integer state '$stateKey'")
+            val psm = raw.value.toInt()
+            require(psm in L2capTarget.MIN_PSM..L2capTarget.MAX_PSM) {
+                "Dynamic L2CAP PSM in state '$stateKey' out of range (${L2capTarget.MIN_PSM}..${L2capTarget.MAX_PSM}): $psm"
+            }
+            psm
+        }
+        return DynamicChannelTarget(
+            rfcommServiceUuid = serviceUuid,
+            rfcommChannel = rfcommChannel,
+            l2capPsm = l2capPsm,
+        )
     }
 
     private fun findCharacteristic(
@@ -483,12 +945,14 @@ private class BoundDefinitionSession(
     private val triggers: TriggerRuntime?,
     private val protocolExtensions: ProtocolExtensionSession?,
     private val sessionIo: DefinitionSessionIo?,
+    private val transformHolder: SessionFrameTransformHolder,
 ) : DeviceSession by delegate {
     override suspend fun close() {
         triggers?.close()
         bindings.close()
         protocolExtensions?.close()
         sessionIo?.close()
+        transformHolder.close()
         delegate.close()
     }
 }
@@ -499,12 +963,32 @@ private class BoundStreamSession(
     private val triggers: TriggerRuntime?,
     private val protocolExtensions: ProtocolExtensionSession?,
     private val sessionIo: DefinitionSessionIo?,
+    private val transformHolder: SessionFrameTransformHolder,
 ) : ProtocolSession by delegate {
     override suspend fun close() {
         triggers?.close()
         bindings.close()
         protocolExtensions?.close()
         sessionIo?.close()
+        transformHolder.close()
+        delegate.close()
+    }
+}
+
+private class BoundCompositeSession(
+    private val delegate: CompositeProtocolSession,
+    private val bindings: StreamDefinitionBindings,
+    private val triggers: TriggerRuntime?,
+    private val protocolExtensions: ProtocolExtensionSession?,
+    private val sessionIo: DefinitionSessionIo?,
+    private val transformHolder: SessionFrameTransformHolder,
+) : ProtocolSession by delegate {
+    override suspend fun close() {
+        triggers?.close()
+        bindings.close()
+        protocolExtensions?.close()
+        sessionIo?.close()
+        transformHolder.close()
         delegate.close()
     }
 }

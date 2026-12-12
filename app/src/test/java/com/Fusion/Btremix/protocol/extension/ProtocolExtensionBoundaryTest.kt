@@ -57,7 +57,8 @@ class ProtocolExtensionBoundaryTest {
     ).flatMap(::kotlinFiles)
 
     private fun definitionMainFiles(): List<File> =
-        kotlinFiles(repositoryFile("app/src/main/java/com/Fusion/Btremix/definition"))
+        kotlinFiles(repositoryFile("app/src/main/java/com/Fusion/Btremix/definition")) +
+            kotlinFiles(repositoryFile("definition-core/src/main/kotlin/com/Fusion/Btremix/definition"))
 
     private fun kotlinFiles(root: File): List<File> =
         root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()

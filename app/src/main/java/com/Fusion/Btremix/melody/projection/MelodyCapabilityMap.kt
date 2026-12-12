@@ -5,11 +5,17 @@ import com.Fusion.Btremix.definition.api.MelodyAncDefinition
 import com.Fusion.Btremix.definition.api.MelodyAncStrengthDefinition
 import com.Fusion.Btremix.definition.api.MelodyAncStrengthLevel
 import com.Fusion.Btremix.definition.api.MelodyAncMode
+import com.Fusion.Btremix.definition.api.MelodyBindingsDefinition
 import com.Fusion.Btremix.definition.api.StateDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
 import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.UiSchema
+import com.Fusion.Btremix.definition.api.effectiveEnumValues
 import com.Fusion.Btremix.definition.json.JsonValue
+import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
+import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.melody.api.MelodyBindingsPolicy
 
 /**
  * One entry of the Definition-capability -> official `WhitelistConfigDTO$Function` switch table.
@@ -51,16 +57,9 @@ object MelodyCapabilityMap {
     /** Scalar capability switches a Definition can back today. */
     val rules: List<MelodyCapabilityRule> = listOf(
         MelodyCapabilityRule("batteryInfo") { definition -> SWITCH_ON.takeIf { providesBattery(definition) } },
-        // M4.1: the *only* switch that makes the host render the official 音质音效 group on a device
-        // that has no SDK session. The group's one usable row is「空间音频」, which is a phone-side
-        // Spatializer feature (M4-D2), so the honest Definition-side declaration is "I want the
-        // official sound group", not "my headset implements spatial audio". Everything else in the
-        // group stays off, so no row BtRemix cannot serve is rendered.
         MelodyCapabilityRule(SPATIAL_TYPES) { definition ->
             spatialTypesValue().takeIf { providesSpatialPanel(definition) }
         },
-        // M4.3b (D-7/D-11/D-12): the host's native `noise` group is gated solely by a non-empty
-        // `noiseReductionMode` table, whose protocol indices are the ANC mode projection contract.
         MelodyCapabilityRule(NOISE_REDUCTION_MODE) { definition ->
             ancPlan(definition).takeUnless { it.isEmpty }?.let(::noiseReductionModeValue)
         },
@@ -139,46 +138,90 @@ object MelodyCapabilityMap {
     fun overrides(
         definition: LoadedDeviceDefinition,
         enabledKeys: Set<String> = ENABLED_IN_M4,
+        liveState: Map<String, StateEntry> = emptyMap(),
     ): Map<String, JsonValue> = buildMap {
+        val dynamicAnc = ancPlan(definition, liveState)
         rules.forEach { rule ->
             if (rule.functionKey !in enabledKeys) return@forEach
-            rule.valueOf(definition)?.let { put(rule.functionKey, it) }
+            val value = when (rule.functionKey) {
+                NOISE_REDUCTION_MODE -> dynamicAnc.takeUnless { it.isEmpty }?.let(::noiseReductionModeValue)
+                NOISE_REDUCTION_UI_VERSION -> dynamicAnc.takeUnless { it.isEmpty }
+                    ?.let { JsonValue.NumberValue(it.uiVersion.toString()) }
+                else -> rule.valueOf(definition)
+            }
+            value?.let { put(rule.functionKey, it) }
         }
     }
 
-    /**
-     * The ANC mode table for [definition]: the `melody.anc` declaration when it carries a table,
-     * otherwise a table derived from the definition's ANC enum state by name convention
-     * (`off`/`anc`/`ambient`/`wind` -> `1`/`5`/`2`/`10`). Labels missing from the declaration fall
-     * back to the state's own `enumValues` display name (M4.3b D-12). The strength half (D-14) is the
-     * declared `melody.anc.strength`, else the `[min, midpoint, max]` derivation of the bounded
-     * integer ANC state.
-     */
-    fun ancPlan(definition: LoadedDeviceDefinition): MelodyAncPlan {
+    /** Resolves the D2 explicit binding contract with v4/v5 convention defaults. */
+    fun resolveBindings(definition: LoadedDeviceDefinition): MelodyBindingsPolicy {
+        val declared = definition.melody?.bindings
+        val anc = ancPlan(definition)
+        val ancStateKey = declared?.anc?.modeState ?: ancStateOf(definition, declared)?.key
+            ?: MelodyBindingsPolicy.DEFAULT_ANC_MODE_STATE
+        val levelStateKey = declared?.anc?.levelState ?: anc.strength?.state
+            ?: MelodyBindingsPolicy.DEFAULT_ANC_LEVEL_STATE
+        val levelAction = declared?.anc?.levelAction ?: anc.strength?.action
+        val levelParam = declared?.anc?.levelParam ?: anc.strengthParam
+        val caseKeys = buildList {
+            declared?.battery?.caseState?.let(::add)
+            MelodyBindingsPolicy.DEFAULT_BATTERY_CASE_KEYS.forEach { if (it !in this) add(it) }
+        }
+        val wearKeys = buildList {
+            declared?.wear?.bothInEar?.let(::add)
+            MelodyBindingsPolicy.DEFAULT_WEAR_KEYS.forEach { if (it !in this) add(it) }
+        }
+        return MelodyBindingsPolicy(
+            batteryLeft = declared?.battery?.left ?: MelodyBindingsPolicy.DEFAULT_BATTERY_LEFT,
+            batteryRight = declared?.battery?.right ?: MelodyBindingsPolicy.DEFAULT_BATTERY_RIGHT,
+            batteryCaseKeys = caseKeys,
+            batteryLeftCharging = declared?.battery?.leftCharging,
+            batteryRightCharging = declared?.battery?.rightCharging,
+            batteryCaseCharging = declared?.battery?.caseCharging,
+            ancModeState = ancStateKey,
+            ancModeAction = anc.modeAction,
+            ancModeParam = anc.modeParam,
+            ancLevelState = levelStateKey,
+            ancLevelAction = levelAction,
+            ancLevelParam = levelParam,
+            wearKeys = wearKeys,
+            nativeRoutedStates = declared?.nativeRoutedStates.orEmpty(),
+            nativeRoutedActions = declared?.nativeRoutedActions.orEmpty(),
+        )
+    }
+
+    fun ancPlan(
+        definition: LoadedDeviceDefinition,
+        liveState: Map<String, StateEntry> = emptyMap(),
+    ): MelodyAncPlan {
         val declared = definition.melody?.anc
+        val bindings = definition.melody?.bindings
         val uiVersion = declared?.uiVersion ?: MelodyAncDefinition.DEFAULT_UI_VERSION
         val declaredModes = declared?.modes.orEmpty()
-        val modes = if (declaredModes.isNotEmpty()) declaredModes else deriveAncModes(definition)
-        val state = ancStateOf(definition)
-        val strength = declared?.strength ?: deriveAncStrength(definition)
-        val modeAction = state?.key
-            ?.let { key -> uiNodeForState(definition.ui, key) }
-            ?.let(::actionOf)
+        val baseModes = if (declaredModes.isNotEmpty()) declaredModes else deriveAncModes(definition, bindings)
+        val snapshotValues: Map<String, StateValue> = if (liveState.isEmpty()) {
+            emptyMap()
+        } else {
+            liveState.mapValues { (_, entry) -> entry.value }
+        }
+        val modes = baseModes.filter { mode ->
+            UiNodeGateEvaluator.isVisible(mode.visibleWhen, definition, snapshotValues)
+        }
+        val state = ancStateOf(definition, bindings)
+        val strength = declared?.strength ?: deriveAncStrength(definition, bindings)
+        val modeAction = bindings?.anc?.modeAction
+            ?: state?.key?.let { key -> uiNodeForState(definition.ui, key) }?.let(::actionOf)
         return MelodyAncPlan(
             uiVersion = uiVersion,
             modes = modes.map { mode ->
-                mode.copy(label = mode.label ?: state?.enumValues?.get(mode.state))
+                mode.copy(label = mode.label ?: state?.effectiveEnumValues(definition.enums)?.get(mode.state))
             },
             strength = strength,
-            // M5.1 (D-18): the parent mode action is not part of the M4.3b node; it is derived here
-            // from the Definition's own `ui` (the row that reads the ANC mode state) and from the
-            // declared action's first parameter. Both are optional: a Definition with no such row
-            // simply cannot rewrite a parent-mode call, and the redirect fails open.
             modeAction = modeAction,
-            modeParam = modeAction
-                ?.let { action -> definition.actions[action]?.parameters?.firstOrNull()?.name },
-            strengthParam = strength?.action
-                ?.let { action -> definition.actions[action]?.parameters?.firstOrNull()?.name },
+            modeParam = bindings?.anc?.modeParam
+                ?: modeAction?.let { action -> definition.actions[action]?.parameters?.firstOrNull()?.name },
+            strengthParam = bindings?.anc?.levelParam
+                ?: strength?.action?.let { action -> definition.actions[action]?.parameters?.firstOrNull()?.name },
         )
     }
 
@@ -261,12 +304,28 @@ object MelodyCapabilityMap {
     }
 
     private fun stateDomainOf(definition: LoadedDeviceDefinition, key: String): MelodyUiDomain {
-        if (key.startsWith(BATTERY_NAMESPACE, ignoreCase = true)) return MelodyUiDomain.BATTERY
+        val bindings = definition.melody?.bindings
+        val battery = bindings?.battery
+        val isBoundBattery = key == battery?.left ||
+            key == battery?.right ||
+            key == battery?.caseState ||
+            key == battery?.leftCharging ||
+            key == battery?.rightCharging ||
+            key == battery?.caseCharging
+        if (isBoundBattery || key.startsWith(BATTERY_NAMESPACE, ignoreCase = true)) {
+            return MelodyUiDomain.BATTERY
+        }
+        val wear = bindings?.wear
+        if (key == wear?.bothInEar || key == wear?.leftInEar || key == wear?.rightInEar ||
+            key in bindings?.nativeRoutedStates.orEmpty()
+        ) {
+            return MelodyUiDomain.ANC_MODE
+        }
         val anc = ancPlan(definition)
         if (anc.isEmpty) return MelodyUiDomain.ADVANCED
         return when {
             key == ancStateKeyOf(definition) -> MelodyUiDomain.ANC_MODE
-            key == anc.strength?.state -> MelodyUiDomain.ANC_STRENGTH
+            key == bindings?.anc?.levelState || key == anc.strength?.state -> MelodyUiDomain.ANC_STRENGTH
             // Any other state the package keeps in the ANC namespace still belongs to the native group.
             key.substringBefore('.').equals(ANC_NAMESPACE, ignoreCase = true) -> MelodyUiDomain.ANC_MODE
             else -> MelodyUiDomain.ADVANCED
@@ -274,32 +333,33 @@ object MelodyCapabilityMap {
     }
 
     private fun actionDomainOf(definition: LoadedDeviceDefinition, id: String): MelodyUiDomain {
+        val bindings = definition.melody?.bindings
         if (id.startsWith(BATTERY_NAMESPACE, ignoreCase = true)) return MelodyUiDomain.BATTERY
+        if (id in bindings?.nativeRoutedActions.orEmpty()) return MelodyUiDomain.ANC_MODE
         val anc = ancPlan(definition)
         if (anc.isEmpty) return MelodyUiDomain.ADVANCED
+        if (id == bindings?.anc?.modeAction || id == anc.modeAction) return MelodyUiDomain.ANC_MODE
         definition.actions[id]?.resultState?.let { result ->
             val byState = stateDomainOf(definition, result)
             if (byState != MelodyUiDomain.ADVANCED) return byState
         }
-        if (id == anc.strength?.action) return MelodyUiDomain.ANC_STRENGTH
+        if (id == bindings?.anc?.levelAction || id == anc.strength?.action) return MelodyUiDomain.ANC_STRENGTH
         // `anc.refresh`-style actions (no result state, ANC namespace) are part of the native group.
         if (id.substringBefore('.').equals(ANC_NAMESPACE, ignoreCase = true)) return MelodyUiDomain.ANC_MODE
         return MelodyUiDomain.ADVANCED
     }
 
-    /**
-     * The Definition's ANC strength as a native「降噪效果」list (M4.3b D-15), derived only when the
-     * package did not declare `melody.anc.strength` explicitly. Conventional key `ancLevel` first,
-     * then any bounded integer state in the ANC domain whose name is not the mode state; the action is
-     * the one whose `resultState` is that state. The three derived positions are the host's
-     * Low / Moderate / High, standing for `[min, midpoint, max]` - for a 1..20 range that is
-     * `[1, 10, 20]`. A package that wants other anchors declares them in the Definition.
-     */
-    private fun deriveAncStrength(definition: LoadedDeviceDefinition): MelodyAncStrengthDefinition? {
-        val state = definition.states[LEVEL_STATE_KEY]?.takeIf { it.type == StateDefinitionType.INTEGER }
+    private fun deriveAncStrength(
+        definition: LoadedDeviceDefinition,
+        bindings: MelodyBindingsDefinition? = definition.melody?.bindings,
+    ): MelodyAncStrengthDefinition? {
+        val explicitKey = bindings?.anc?.levelState
+        val state = explicitKey?.let { definition.states[it] }
+            ?.takeIf { it.type == StateDefinitionType.INTEGER }
+            ?: definition.states[LEVEL_STATE_KEY]?.takeIf { it.type == StateDefinitionType.INTEGER }
             ?: definition.states.values.firstOrNull { candidate ->
                 candidate.type == StateDefinitionType.INTEGER &&
-                    candidate.key != ANC_STATE_KEY &&
+                    candidate.key != (bindings?.anc?.modeState ?: ANC_STATE_KEY) &&
                     candidate.key.contains("anc", ignoreCase = true) &&
                     candidate.min != null && candidate.max != null
             }
@@ -307,10 +367,12 @@ object MelodyCapabilityMap {
         val low = (state.min ?: return null).toInt()
         val high = (state.max ?: return null).toInt()
         if (high <= low) return null
-        val action = definition.actions.values.firstOrNull { it.resultState == state.key } ?: return null
+        val actionId = bindings?.anc?.levelAction
+            ?: definition.actions.values.firstOrNull { it.resultState == state.key }?.id
+            ?: return null
         return MelodyAncStrengthDefinition(
             state = state.key,
-            action = action.id,
+            action = actionId,
             levels = listOf(
                 MelodyAncStrengthLevel(LOW_MODE_TYPE, DERIVED_CHILD_INDEX_BASE, low),
                 MelodyAncStrengthLevel(MODERATE_MODE_TYPE, DERIVED_CHILD_INDEX_BASE + 1, (low + high) / 2),
@@ -352,34 +414,39 @@ object MelodyCapabilityMap {
         ),
     )
 
-    /** The definition's ANC enum state: the conventional `ancMode` key first, then any ANC-shaped enum. */
-    private fun ancStateOf(definition: LoadedDeviceDefinition): StateDefinition? {
+    /** The definition's ANC enum state: explicit binding first, else `ancMode`, else ANC-shaped enum. */
+    private fun ancStateOf(
+        definition: LoadedDeviceDefinition,
+        bindings: MelodyBindingsDefinition? = definition.melody?.bindings,
+    ): StateDefinition? {
+        bindings?.anc?.modeState?.let { key ->
+            definition.states[key]?.takeIf { it.type == StateDefinitionType.ENUM }?.let { return it }
+        }
         definition.states[ANC_STATE_KEY]?.takeIf { it.type == StateDefinitionType.ENUM }?.let { return it }
         return definition.states.values.firstOrNull { state ->
             state.type == StateDefinitionType.ENUM &&
-                state.enumValues.keys.any { it.lowercase() in MODE_TYPES }
+                state.effectiveEnumValues(definition.enums).keys.any { it.lowercase() in MODE_TYPES }
         }
     }
 
-    private fun deriveAncModes(definition: LoadedDeviceDefinition): List<MelodyAncMode> {
-        val state = ancStateOf(definition) ?: return emptyList()
-        return state.enumValues.entries.mapIndexedNotNull { index, (value, label) ->
+    private fun deriveAncModes(
+        definition: LoadedDeviceDefinition,
+        bindings: MelodyBindingsDefinition? = definition.melody?.bindings,
+    ): List<MelodyAncMode> {
+        val state = ancStateOf(definition, bindings) ?: return emptyList()
+        return state.effectiveEnumValues(definition.enums).entries.mapIndexedNotNull { index, (value, label) ->
             val modeType = MODE_TYPES[value.lowercase()] ?: return@mapIndexedNotNull null
-            // The protocol index is opaque to the host (it only compares it with the projected
-            // current index), so the enum order is a stable, collision-free choice.
             MelodyAncMode(modeType = modeType, protocolIndex = index, state = value, label = label)
         }
     }
 
-    /**
-     * True when the Definition declares a battery state, either through `manifest.capabilities`
-     * (`"battery"`) or through a `battery*` state key such as a package's `battery.left` /
-     * `battery.case`. The state-key fallback keeps hand-written packages honest even when they forget
-     * the capability list.
-     */
-    private fun providesBattery(definition: LoadedDeviceDefinition): Boolean =
-        definition.manifest.capabilities.any { it.equals("battery", ignoreCase = true) } ||
+    private fun providesBattery(definition: LoadedDeviceDefinition): Boolean {
+        val b = definition.melody?.bindings?.battery
+        val hasBoundBattery = b != null && listOfNotNull(b.left, b.right, b.caseState).any { it in definition.states }
+        return hasBoundBattery ||
+            definition.manifest.capabilities.any { it.equals("battery", ignoreCase = true) } ||
             definition.states.keys.any { it.startsWith("battery", ignoreCase = true) }
+    }
 
     /**
      * True when the Definition asks for the official sound group. The value is the shape observed on

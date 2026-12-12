@@ -149,9 +149,17 @@ private fun DeviceCenterShell(
     }
 
     LaunchedEffect(initialRoute) {
-        if (initialRoute == Routes.MELODY_PAGE) {
-            navController.navigate(Routes.MELODY_DIAGNOSTICS)
-            onInitialRouteConsumed()
+        when {
+            initialRoute == Routes.MELODY_PAGE -> {
+                navController.navigate(Routes.MELODY_DIAGNOSTICS)
+                onInitialRouteConsumed()
+            }
+            initialRoute != null && initialRoute.startsWith("devices/session/") -> {
+                navController.navigate(initialRoute) {
+                    launchSingleTop = true
+                }
+                onInitialRouteConsumed()
+            }
         }
     }
 

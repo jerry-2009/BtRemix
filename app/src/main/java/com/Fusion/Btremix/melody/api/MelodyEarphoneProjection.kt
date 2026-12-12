@@ -37,11 +37,14 @@ data class MelodyEarphoneBattery(
          * Reads the levels out of the decoded session state. `null` when none of the three is present,
          * which is the "no battery to project" case the caller must treat as "do not touch the host".
          */
-        fun ofStates(states: Map<String, WireValue>): MelodyEarphoneBattery? {
+        fun ofStates(
+            states: Map<String, WireValue>,
+            bindings: MelodyBindingsPolicy = MelodyBindingsPolicy.DEFAULT,
+        ): MelodyEarphoneBattery? {
             val battery = MelodyEarphoneBattery(
-                left = levelOf(states[STATE_LEFT]),
-                right = levelOf(states[STATE_RIGHT]),
-                box = STATE_BOX_KEYS.firstNotNullOfOrNull { key -> levelOf(states[key]) },
+                left = levelOf(states[bindings.batteryLeft]),
+                right = levelOf(states[bindings.batteryRight]),
+                box = bindings.batteryCaseKeys.firstNotNullOfOrNull { key -> levelOf(states[key]) },
             )
             return battery.takeUnless { it.isEmpty }
         }
@@ -54,17 +57,20 @@ data class MelodyEarphoneBattery(
          * silently yields `Text("")` for every state, which is exactly the bug that made the detail
          * header show "connected" with an empty battery area.
          */
-        fun ofSnapshot(snapshot: MelodySnapshot): MelodyEarphoneBattery? {
+        fun ofSnapshot(
+            snapshot: MelodySnapshot,
+            bindings: MelodyBindingsPolicy = MelodyBindingsPolicy.DEFAULT,
+        ): MelodyEarphoneBattery? {
             if (snapshot.state.isEmpty) return null
             val levels: MutableMap<String, WireValue> = HashMap()
             fun read(key: String) {
                 val entry = snapshot.state.getBundle(key) ?: return
                 levels[key] = MelodyBundleCodec.decodeEntry(entry).value
             }
-            read(STATE_LEFT)
-            read(STATE_RIGHT)
-            STATE_BOX_KEYS.forEach(::read)
-            return ofStates(levels)
+            read(bindings.batteryLeft)
+            read(bindings.batteryRight)
+            bindings.batteryCaseKeys.forEach(::read)
+            return ofStates(levels, bindings)
         }
 
         private fun levelOf(value: WireValue?): Int? = when (value) {
@@ -193,26 +199,46 @@ object MelodyAncStates {
     /** Conventional Definition state key of the ANC strength behind the host slider (M4.3b D-14). */
     const val LEVEL_STATE_KEY: String = "ancLevel"
 
-    fun ofSnapshot(snapshot: MelodySnapshot): String? {
+    fun ofSnapshot(
+        snapshot: MelodySnapshot,
+        stateKey: String = STATE_KEY,
+    ): String? {
         if (snapshot.state.isEmpty) return null
-        val entry = snapshot.state.getBundle(STATE_KEY) ?: return null
-        return when (val value = MelodyBundleCodec.decodeEntry(entry).value) {
-            is WireValue.Text -> value.value.takeIf { it.isNotBlank() }
-            is WireValue.Int32 -> value.value.toString()
-            is WireValue.Int64 -> value.value.toString()
-            else -> null
-        }
+        val entry = snapshot.state.getBundle(stateKey) ?: return null
+        return decodeModeValue(MelodyBundleCodec.decodeEntry(entry).value)
+    }
+
+    fun ofStates(
+        states: Map<String, WireValue>,
+        stateKey: String = STATE_KEY,
+    ): String? = states[stateKey]?.let(::decodeModeValue)
+
+    private fun decodeModeValue(value: WireValue): String? = when (value) {
+        is WireValue.Text -> value.value.takeIf { it.isNotBlank() }
+        is WireValue.Int32 -> value.value.toString()
+        is WireValue.Int64 -> value.value.toString()
+        else -> null
     }
 
     /** The live ANC strength state (`ancLevel` by convention), or `null` when absent (M4.3b D-14). */
-    fun levelOfSnapshot(snapshot: MelodySnapshot): Int? {
+    fun levelOfSnapshot(
+        snapshot: MelodySnapshot,
+        stateKey: String = LEVEL_STATE_KEY,
+    ): Int? {
         if (snapshot.state.isEmpty) return null
-        val entry = snapshot.state.getBundle(LEVEL_STATE_KEY) ?: return null
-        return when (val value = MelodyBundleCodec.decodeEntry(entry).value) {
-            is WireValue.Int32 -> value.value
-            is WireValue.Int64 -> value.value.toInt()
-            is WireValue.Text -> value.value.trim().toIntOrNull()
-            else -> null
-        }
+        val entry = snapshot.state.getBundle(stateKey) ?: return null
+        return decodeLevelValue(MelodyBundleCodec.decodeEntry(entry).value)
+    }
+
+    fun levelOfStates(
+        states: Map<String, WireValue>,
+        stateKey: String = LEVEL_STATE_KEY,
+    ): Int? = states[stateKey]?.let(::decodeLevelValue)
+
+    private fun decodeLevelValue(value: WireValue): Int? = when (value) {
+        is WireValue.Int32 -> value.value
+        is WireValue.Int64 -> value.value.toInt()
+        is WireValue.Text -> value.value.trim().toIntOrNull()
+        else -> null
     }
 }

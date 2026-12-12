@@ -3,11 +3,17 @@ package com.Fusion.Btremix.device.session
 import com.Fusion.Btremix.core.bluetooth.BleRepository
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.classic.api.RfcommManager
+import com.Fusion.Btremix.core.l2cap.api.L2capManager
+import com.Fusion.Btremix.core.l2cap.api.UnsupportedL2capManager
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.TransportType
-import com.Fusion.Btremix.definition.api.rfcommServiceCandidates
+import com.Fusion.Btremix.definition.api.l2capTarget
+import com.Fusion.Btremix.definition.api.rfcommTargets
 import com.Fusion.Btremix.definition.packages.DevicePackageRegistry
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
+import com.Fusion.Btremix.definition.session.DualChannelConnector
+import com.Fusion.Btremix.definition.session.OpenedChannelTransport
+import com.Fusion.Btremix.device.registry.DeviceIdentityCache
 import com.Fusion.Btremix.device.runtime.DeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
 import com.Fusion.Btremix.device.runtime.ProtocolSession
@@ -16,9 +22,10 @@ import com.Fusion.Btremix.device.runtime.ProtocolSession
  * The single place that turns "a device the user tapped" into a live [ProtocolSession].
  *
  * Both the BLE Explorer and the Device Center need the same rules: SPP definitions open an RFCOMM
- * socket, BLE definitions attach to a GATT connection, and a definition-less device gets one chance
- * at connect-time service matching before it is handed to the UI. Keeping this out of the ViewModels
- * also guarantees the [SessionRegistry] is the only owner of live sessions (D-UI-3).
+ * socket, L2CAP definitions open an L2CAP CoC socket, DUAL definitions coordinate multi-leg
+ * channels, BLE definitions attach to a GATT connection, and a definition-less device gets one
+ * chance at connect-time service matching before it is handed to the UI. Keeping this out of the
+ * ViewModels also guarantees the [SessionRegistry] is the only owner of live sessions (D-UI-3).
  */
 class DeviceSessionOpener(
     private val ble: BleRepository,
@@ -26,6 +33,8 @@ class DeviceSessionOpener(
     private val runtime: DeviceRuntime,
     private val sessionFactory: DefinitionSessionFactory,
     private val packages: DevicePackageRegistry,
+    private val l2cap: L2capManager = UnsupportedL2capManager,
+    private val identityCache: DeviceIdentityCache? = null,
 ) {
     /**
      * Acquires the shared session for the device identified by [mac], opening it on first use.
@@ -60,21 +69,70 @@ class DeviceSessionOpener(
 
     private suspend fun open(device: BleDevice, definition: LoadedDeviceDefinition?): ProtocolSession {
         val transport = definition?.protocol?.transport
-        if (transport != null && transport.type == TransportType.RFCOMM) {
-            val connection = rfcomm.connect(device.address, transport.rfcommServiceCandidates())
-            return sessionFactory.openStream(device, connection, definition)
+        if (transport != null) {
+            when (transport.type) {
+                TransportType.RFCOMM -> {
+                    val connection = rfcomm.connectTargets(device.address, transport.rfcommTargets())
+                    return sessionFactory.openStream(device, connection, definition)
+                }
+                TransportType.L2CAP -> {
+                    val connection = l2cap.connect(device.address, transport.l2capTarget())
+                    return sessionFactory.openStream(device, connection, definition)
+                }
+                TransportType.DUAL -> {
+                    var sharedGattSession: DeviceSession? = null
+                    val connector = DualChannelConnector { _, channel, overrides ->
+                        when (requireNotNull(channel.type)) {
+                            TransportType.GATT -> {
+                                val gatt = sharedGattSession ?: run {
+                                    val bleConnection = ble.connect(device)
+                                    runtime.openForDefinitionBinding(device, bleConnection).also { opened ->
+                                        identityCache?.probeBleDeviceInformation(device.address, opened)
+                                        sharedGattSession = opened
+                                    }
+                                }
+                                OpenedChannelTransport.Gatt(gatt)
+                            }
+                            TransportType.RFCOMM -> {
+                                val targets = channel.rfcommTargets(
+                                    parentService = transport.service,
+                                    dynamicServiceUuid = overrides.rfcommServiceUuid,
+                                    dynamicChannel = overrides.rfcommChannel,
+                                )
+                                val conn = rfcomm.connectTargets(device.address, targets)
+                                OpenedChannelTransport.Stream(conn, conn.state)
+                            }
+                            TransportType.L2CAP -> {
+                                val conn = l2cap.connect(device.address, channel.l2capTarget(overrides.l2capPsm))
+                                OpenedChannelTransport.Stream(conn, conn.state)
+                            }
+                            TransportType.DUAL -> error("Nested dual transport channels are not supported")
+                        }
+                    }
+                    return sessionFactory.openDual(device, definition, connector)
+                }
+                TransportType.GATT -> Unit
+            }
         }
         val connection = ble.connect(device)
-        if (definition != null) return sessionFactory.open(device, connection, definition)
+        if (definition != null) {
+            return sessionFactory.open(device, connection, definition).also { opened ->
+                identityCache?.probeBleDeviceInformation(device.address, opened)
+            }
+        }
         // Only the advertised name/address was known at scan time; give service matching a chance.
         val plain = runtime.open(device, connection)
+        identityCache?.probeBleDeviceInformation(device.address, plain)
         val gattMatch = packages.match(plain.services.value)
         return gattMatch?.let { sessionFactory.attach(plain, it.devicePackage.definition) } ?: plain
     }
 
-    /** True when the definition drives an RFCOMM (SPP) link rather than GATT. */
+    /** True when the definition drives a streaming or multi-transport link rather than pure GATT. */
     fun isStreaming(definition: LoadedDeviceDefinition?): Boolean =
-        definition?.protocol?.transport?.type == TransportType.RFCOMM
+        when (definition?.protocol?.transport?.type) {
+            TransportType.RFCOMM, TransportType.L2CAP, TransportType.DUAL -> true
+            else -> false
+        }
 
     /** The GATT view of a session, or `null` for byte-stream sessions. */
     fun gattSession(session: ProtocolSession): DeviceSession? = session as? DeviceSession

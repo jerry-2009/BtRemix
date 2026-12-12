@@ -32,9 +32,8 @@ class MelodyProjectionBuilderTest {
         val envelope = parse(builder.build(device))
         val whitelist = envelope.getValue("whitelist").asObject()
 
-        // M4.4 -> v2 (panel row parameters), M5.1 -> v3 (ANC redirect mapping), and the
-        // MAC-derived product identity -> v4.
-        assertEquals(4.0, requireNotNull(envelope.getValue("version").asNumber()), 0.0)
+        // M4.4 -> v2, M5.1 -> v3, MAC identity -> v4, D2/D3 bindings & groups & LINK -> v5.
+        assertEquals(MelodyProjectionBuilder.ENVELOPE_VERSION.toDouble(), requireNotNull(envelope.getValue("version").asNumber()), 0.0)
         assertEquals("14:3F:A6:02:5F:B0", envelope.getValue("mac").asString())
         val definitionNode = envelope.getValue("definition").asObject()
         assertEquals("sony.wf1000xm3", definitionNode.getValue("id").asString())

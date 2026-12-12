@@ -7,6 +7,8 @@ import com.Fusion.Btremix.definition.api.MelodySupportDefinition
 import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
+import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.melody.api.MelodyBindingsPolicy
 import com.Fusion.Btremix.melody.api.MelodyPanelGroup
 import com.Fusion.Btremix.melody.api.MelodyPanelRow
 import com.Fusion.Btremix.melody.config.MelodyManagedDevice
@@ -80,10 +82,17 @@ class MelodyProjectionBuilder(
     private val capabilityOverrides: Map<String, JsonValue> = emptyMap(),
 ) {
 
-    fun build(device: MelodyManagedDevice, instanceProductId: String? = null): String =
-        project(device, instanceProductId).json
+    fun build(
+        device: MelodyManagedDevice,
+        instanceProductId: String? = null,
+        liveState: Map<String, StateEntry> = emptyMap(),
+    ): String = project(device, instanceProductId, liveState).json
 
-    fun project(device: MelodyManagedDevice, instanceProductId: String? = null): MelodyProjection {
+    fun project(
+        device: MelodyManagedDevice,
+        instanceProductId: String? = null,
+        liveState: Map<String, StateEntry> = emptyMap(),
+    ): MelodyProjection {
         val declaredPath =
             device.melody.support.templateWhitelist ?: MelodySupportDefinition.DEFAULT_TEMPLATE_WHITELIST
         val declared = readTemplate(declaredPath)
@@ -99,8 +108,9 @@ class MelodyProjectionBuilder(
             else -> MelodyTemplateUse.MINIMAL
         }
         val whitelist = template
-            ?.let { applyTemplate(it, device, instanceProductId) }
-            ?: minimalWhitelist(device, instanceProductId)
+            ?.let { applyTemplate(it, device, instanceProductId, liveState) }
+            ?: minimalWhitelist(device, instanceProductId, liveState)
+        val resolvedBindings = MelodyCapabilityMap.resolveBindings(device.definition)
         val envelope = JsonValue.Object(
             linkedMapOf(
                 "version" to JsonValue.NumberValue(ENVELOPE_VERSION.toString()),
@@ -109,22 +119,16 @@ class MelodyProjectionBuilder(
                     linkedMapOf<String, JsonValue>(
                         "id" to JsonValue.StringValue(device.definition.manifest.id),
                         "version" to JsonValue.StringValue(device.definition.manifest.version),
-                        // M3.4: the DeviceInfo side needs the integer form factor and the transport
-                        // switch; both belong to us, so they travel in our own node instead of being
-                        // smuggled into the official WhitelistConfigDTO shape.
                         "productType" to JsonValue.NumberValue(device.melody.support.productType.toString()),
                         "suppressTransport" to JsonValue.BooleanValue(device.melody.support.suppressMelodyTransport),
                     ).apply {
-                        // M5.4 D-21: the optional host version range travels with the envelope, because
-                        // the host-side gate runs per managed device (the range belongs to the dcpkg).
                         device.melody.support.hostVersions?.let { put("hostVersions", JsonValue.StringValue(it)) }
                     },
                 ),
+                "bindings" to bindingsJson(resolvedBindings),
                 "whitelist" to whitelist,
-                "panel" to panel(device),
-                // M4.3b D-12: the single source of truth for the native ANC table, the UI version and
-                // the `getNoiseReductionModeIndex` projection (sibling of `definition` / `panel`).
-                "anc" to anc(device),
+                "panel" to panel(device, liveState),
+                "anc" to anc(device, liveState),
             ),
         )
         return MelodyProjection(json = JsonWriter.write(envelope), templateUse = templateUse)
@@ -147,13 +151,14 @@ class MelodyProjectionBuilder(
         template: JsonValue.Object,
         device: MelodyManagedDevice,
         instanceProductId: String?,
+        liveState: Map<String, StateEntry>,
     ): JsonValue.Object {
         val fields = LinkedHashMap(template.values)
         val templateId = (template.values["id"] as? JsonValue.StringValue)?.value
         applyIdentity(fields, device, instanceProductId, templateId)
         (template.values["function"] as? JsonValue.Object)?.let { function ->
             val switchable = LinkedHashMap(function.values)
-            functionOverrides(device).forEach { (key, value) ->
+            functionOverrides(device, liveState).forEach { (key, value) ->
                 switchable[key] = value
             }
             fields["function"] = JsonValue.Object(switchable)
@@ -161,27 +166,22 @@ class MelodyProjectionBuilder(
         return JsonValue.Object(fields)
     }
 
-    /**
-     * The capability writes for [device]: the rule table first, then the M4.1 debug override. The
-     * override intentionally wins, so one experiment round can contradict the shipped rules.
-     */
-    private fun functionOverrides(device: MelodyManagedDevice): Map<String, JsonValue> =
+    private fun functionOverrides(
+        device: MelodyManagedDevice,
+        liveState: Map<String, StateEntry>,
+    ): Map<String, JsonValue> =
         if (capabilityOverrides.isEmpty()) {
-            MelodyCapabilityMap.overrides(device.definition, enabledCapabilities)
+            MelodyCapabilityMap.overrides(device.definition, enabledCapabilities, liveState)
         } else {
             LinkedHashMap<String, JsonValue>()
-                .apply { putAll(MelodyCapabilityMap.overrides(device.definition, enabledCapabilities)) }
+                .apply { putAll(MelodyCapabilityMap.overrides(device.definition, enabledCapabilities, liveState)) }
                 .apply { putAll(capabilityOverrides) }
         }
 
-    /**
-     * Spec §5.4 item 4 fallback: keep the top-level `WhitelistConfigDTO` shape the host expects, but
-     * leave `function` at the structural parameters we know (`batteryRadix`) instead of inventing the
-     * 135-key capability table. The caller logs the degradation, so the gap is never silent.
-     */
     private fun minimalWhitelist(
         device: MelodyManagedDevice,
         instanceProductId: String?,
+        liveState: Map<String, StateEntry>,
     ): JsonValue.Object {
         val fields = linkedMapOf<String, JsonValue>(
             "brand" to JsonValue.NullValue,
@@ -189,7 +189,7 @@ class MelodyProjectionBuilder(
             "children" to JsonValue.NullValue,
             "coreFrom" to JsonValue.NumberValue("0"),
             "defaultColor" to JsonValue.NumberValue("-1"),
-            "function" to JsonValue.Object(minimalFunction(device)),
+            "function" to JsonValue.Object(minimalFunction(device, liveState)),
             "fuzzyMatchName" to JsonValue.BooleanValue(false),
             "id" to JsonValue.NullValue,
             "minRssi" to JsonValue.NumberValue("50"),
@@ -209,9 +209,12 @@ class MelodyProjectionBuilder(
     }
 
     /** The structural parameters that stay valid even without the capability table (`batteryRadix`). */
-    private fun minimalFunction(device: MelodyManagedDevice): Map<String, JsonValue> {
+    private fun minimalFunction(
+        device: MelodyManagedDevice,
+        liveState: Map<String, StateEntry>,
+    ): Map<String, JsonValue> {
         val function = linkedMapOf<String, JsonValue>("batteryRadix" to JsonValue.NumberValue("10"))
-        functionOverrides(device).forEach { (key, value) ->
+        functionOverrides(device, liveState).forEach { (key, value) ->
             function[key] = value
         }
         return function
@@ -253,7 +256,10 @@ class MelodyProjectionBuilder(
         return normalized.toLongOrNull()?.let(MelodyProductId::toHexId) ?: templateId
     }
 
-    private fun panel(device: MelodyManagedDevice): JsonValue.Object {
+    private fun panel(
+        device: MelodyManagedDevice,
+        liveState: Map<String, StateEntry>,
+    ): JsonValue.Object {
         val panel = device.melody.panel
         val sectionTitle = panel.sectionTitle ?: device.definition.manifest.displayName
         val fields = linkedMapOf<String, JsonValue>(
@@ -262,13 +268,52 @@ class MelodyProjectionBuilder(
             "hideKeys" to strings(panel.hideKeys),
             "greyKeys" to strings(panel.greyKeys),
         )
-        // M4.3c D-8: the self-built「高级功能」group, routed from the Definition's `ui` tree. Omitted
-        // when every node belongs to a host-native domain, which keeps a fully-native Definition's
-        // envelope shape unchanged.
-        MelodyUiRouting.advancedGroup(device.definition, sectionTitle)?.let { group ->
-            fields["group"] = panelGroup(group)
+        val groups = MelodyUiRouting.advancedGroups(device.definition, sectionTitle, liveState)
+        if (groups.isNotEmpty()) {
+            fields["group"] = panelGroup(groups.first())
+            fields["groups"] = JsonValue.Array(groups.map(::panelGroup))
         }
         return JsonValue.Object(fields)
+    }
+
+    private fun bindingsJson(bindings: MelodyBindingsPolicy): JsonValue.Object {
+        val battery = linkedMapOf<String, JsonValue>(
+            "left" to JsonValue.StringValue(bindings.batteryLeft),
+            "right" to JsonValue.StringValue(bindings.batteryRight),
+            "case" to JsonValue.StringValue(bindings.batteryCaseKeys.first()),
+            "caseKeys" to strings(bindings.batteryCaseKeys),
+        ).apply {
+            bindings.batteryLeftCharging?.let { put("leftCharging", JsonValue.StringValue(it)) }
+            bindings.batteryRightCharging?.let { put("rightCharging", JsonValue.StringValue(it)) }
+            bindings.batteryCaseCharging?.let { put("caseCharging", JsonValue.StringValue(it)) }
+        }
+        val anc = linkedMapOf<String, JsonValue>(
+            "modeState" to JsonValue.StringValue(bindings.ancModeState),
+            "levelState" to JsonValue.StringValue(bindings.ancLevelState),
+        ).apply {
+            bindings.ancModeAction?.let { put("modeAction", JsonValue.StringValue(it)) }
+            bindings.ancModeParam?.let { put("modeParam", JsonValue.StringValue(it)) }
+            bindings.ancLevelAction?.let { put("levelAction", JsonValue.StringValue(it)) }
+            bindings.ancLevelParam?.let { put("levelParam", JsonValue.StringValue(it)) }
+        }
+        val wear = linkedMapOf<String, JsonValue>(
+            "bothInEar" to JsonValue.StringValue(bindings.wearKeys.first()),
+            "keys" to strings(bindings.wearKeys),
+        )
+        return JsonValue.Object(
+            linkedMapOf<String, JsonValue>(
+                "battery" to JsonValue.Object(battery),
+                "anc" to JsonValue.Object(anc),
+                "wear" to JsonValue.Object(wear),
+            ).apply {
+                if (bindings.nativeRoutedStates.isNotEmpty()) {
+                    put("nativeRoutedStates", strings(bindings.nativeRoutedStates.sorted()))
+                }
+                if (bindings.nativeRoutedActions.isNotEmpty()) {
+                    put("nativeRoutedActions", strings(bindings.nativeRoutedActions.sorted()))
+                }
+            },
+        )
     }
 
     /** Serialises the routed「高级功能」group into the envelope `panel.group` node (M4.3c). */
@@ -313,6 +358,7 @@ class MelodyProjectionBuilder(
         row.max?.let { fields["max"] = JsonValue.NumberValue(formatNumber(it)) }
         row.step?.let { fields["step"] = JsonValue.NumberValue(formatNumber(it)) }
         row.unit?.let { fields["unit"] = JsonValue.StringValue(it) }
+        row.target?.let { fields["target"] = JsonValue.StringValue(it) }
         if (row.unavailable) fields["unavailable"] = JsonValue.BooleanValue(true)
         return JsonValue.Object(fields)
     }
@@ -322,8 +368,11 @@ class MelodyProjectionBuilder(
         if (value % 1.0 == 0.0 && value.isFinite()) value.toLong().toString() else value.toString()
 
     /** The `melody.anc` node, resolved to the concrete table the host will render (M4.3b D-12). */
-    private fun anc(device: MelodyManagedDevice): JsonValue.Object {
-        val plan = MelodyCapabilityMap.ancPlan(device.definition)
+    private fun anc(
+        device: MelodyManagedDevice,
+        liveState: Map<String, StateEntry>,
+    ): JsonValue.Object {
+        val plan = MelodyCapabilityMap.ancPlan(device.definition, liveState)
         val fields = linkedMapOf<String, JsonValue>(
             "uiVersion" to JsonValue.NumberValue(plan.uiVersion.toString()),
             "modes" to JsonValue.Array(plan.modes.map(::ancMode)),
@@ -385,8 +434,8 @@ class MelodyProjectionBuilder(
          * which the M5 redirect needs. A persisted v2 envelope would silently fail the redirect
          * (`unmapped`) until a re-pull, so the version gate is what makes the new fields land.
          */
-        // v4 adds the MAC-derived whitelist/product identity fallback. Bump this whenever an old
-        // persisted envelope could remain structurally valid but semantically unusable.
-        const val ENVELOPE_VERSION: Int = 4
+        // v5 introduces top-level `bindings`, dynamic feature-gated envelopes, `panel.groups[]`,
+        // and `LINK` rows for safe DeepLink routing.
+        const val ENVELOPE_VERSION: Int = 5
     }
 }

@@ -26,6 +26,7 @@ class AndroidDeviceDiscoverySource(
     private val ble: BleRepository,
     private val scope: CoroutineScope,
     private val refreshIntervalMs: Long = 30_000L,
+    private val identityCache: DeviceIdentityCache? = null,
 ) : DeviceDiscoverySource {
 
     private val mutableDevices = MutableStateFlow<List<DiscoveredDevice>>(emptyList())
@@ -57,12 +58,16 @@ class AndroidDeviceDiscoverySource(
         if (scanJob != null) return
         scanJob = scope.launch {
             ble.scan().catch { }.collect { result ->
+                if (result.serviceUuids.isNotEmpty()) {
+                    identityCache?.recordServiceUuids(result.device.address, result.serviceUuids)
+                }
                 val device = DiscoveredDevice(
                     mac = result.device.address,
                     name = result.device.name,
                     kind = DeviceDiscoveryKind.BLE_SCAN,
                     rssi = result.rssi,
                     serviceUuids = result.serviceUuids,
+                    deviceId = identityCache?.deviceId(result.device.address),
                 )
                 bleResults.update { it + (device.key to device) }
             }
@@ -78,12 +83,15 @@ class AndroidDeviceDiscoverySource(
 
     private suspend fun refreshClassic() {
         val bonded = runCatching { rfcomm.bondedDevices() }.getOrDefault(emptyList())
-        val classic = bonded.map { device ->
+        val classic = bonded.map { raw ->
+            val device = identityCache?.enrich(raw) ?: raw
             DiscoveredDevice(
                 mac = device.address,
                 name = device.name,
                 kind = DeviceDiscoveryKind.BONDED_CLASSIC,
                 bonded = device.bonded,
+                serviceUuids = device.serviceUuids,
+                deviceId = device.deviceId,
             )
         }
         mutableDevices.value = merge(classic, bleResults.value.values.toList())

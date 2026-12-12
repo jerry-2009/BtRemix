@@ -306,11 +306,13 @@ private fun MonitorView(
 
 @Composable
 private fun MonitorRow(entry: MonitorEntry, debugger: ProtocolDebugger) {
+    val isDiagnostic = entry.direction == MonitorDirection.DIAGNOSTIC
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 "${entry.timestamp.atZone(ZoneId.systemDefault()).format(LOG_TIME)}  ${entry.direction.name}",
                 style = MaterialTheme.typography.labelMedium,
+                color = if (isDiagnostic) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 entry.characteristicUuid.toString(),
@@ -320,22 +322,33 @@ private fun MonitorRow(entry: MonitorEntry, debugger: ProtocolDebugger) {
             )
         }
         Text(entry.payload.toHex(), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-        entry.detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        val decode = debugger.decode(entry.payload)
-        if (decode.error != null) {
-            Text("decode: ${decode.error}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-        } else {
+        entry.detail?.let {
             Text(
-                "cmd ${decode.commandLabel}${decode.sequence?.let { " · seq $it" } ?: ""} · ${decode.messageName}: " +
-                    decode.fields.joinToString(", ") { "${it.name}=${it.value}" },
+                it,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (isDiagnostic) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (!isDiagnostic) {
+            val decode = debugger.decode(entry.payload)
+            if (decode.error != null) {
+                Text("decode: ${decode.error}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                Text(
+                    "cmd ${decode.commandLabel}${decode.sequence?.let { " · seq $it" } ?: ""} · ${decode.messageName}: " +
+                        decode.fields.joinToString(", ") { "${it.name}=${it.value}" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }
 
 private fun MonitorEntry.describe(debugger: ProtocolDebugger): String {
+    if (direction == MonitorDirection.DIAGNOSTIC) {
+        return "$timestamp ${direction.name} ${detail.orEmpty()} ${payload.toHex()}"
+    }
     val decode = debugger.decode(payload)
     val decoded = if (decode.error != null) decode.error else "${decode.messageName}: " +
         decode.fields.joinToString(", ") { "${it.name}=${it.value}" }

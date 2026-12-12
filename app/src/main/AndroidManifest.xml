@@ -47,6 +47,12 @@
 
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
+            <!-- Explicit Tier-3 DeepLink from injected Melody panel LINK rows (D3). -->
+            <intent-filter>
+                <action android:name="com.Fusion.Btremix.action.OPEN_DEVICE_PANEL" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- Declared in M0; the AIDL binder and session wiring are implemented in M2. -->

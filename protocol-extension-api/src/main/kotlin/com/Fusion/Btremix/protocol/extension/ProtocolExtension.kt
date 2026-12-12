@@ -25,8 +25,12 @@ interface ProtocolExtension {
     /** Stable, vendor-neutral or vendor-isolated identifier referenced by a Definition manifest. */
     val id: String
 
-    /** API contract implemented by this extension. Version 1 is [CURRENT_API_VERSION]. */
+    /** API contract implemented by this extension. */
     val apiVersion: Int
+
+    /** All API contract versions supported by this extension implementation. */
+    val supportedApiVersions: Set<Int>
+        get() = setOf(apiVersion)
 
     /** Entries this extension implements. Definitions may not invent arbitrary entry names. */
     val entries: Set<String>
@@ -35,8 +39,63 @@ interface ProtocolExtension {
     fun create(runtime: ExtensionRuntime): ProtocolExtensionInstance
 
     companion object {
-        const val CURRENT_API_VERSION: Int = 1
+        const val API_VERSION_1: Int = 1
+        const val API_VERSION_2: Int = 2
+        const val CURRENT_API_VERSION: Int = API_VERSION_2
     }
+}
+
+/** Structured, vendor-neutral values passed between packages and first-party extensions. */
+sealed interface ExtensionValue {
+    data class Bool(val value: Boolean) : ExtensionValue
+    data class Int64(val value: Long) : ExtensionValue
+    data class Float64(val value: Double) : ExtensionValue
+    data class Text(val value: String) : ExtensionValue
+    data class Bytes(val value: ByteArray) : ExtensionValue {
+        override fun equals(other: Any?): Boolean = other is Bytes && value.contentEquals(other.value)
+        override fun hashCode(): Int = value.contentHashCode()
+    }
+    data class ListVal(val value: List<ExtensionValue>) : ExtensionValue
+    data class MapVal(val value: Map<String, ExtensionValue>) : ExtensionValue
+}
+
+/** Selects where a [SessionFrameTransform] operates relative to framing. */
+enum class TransformScope {
+    PACKET_PAYLOAD,
+    ENCRYPTED_SPAN,
+}
+
+/** Defensive-copy context passed to [SessionFrameTransform] hooks. */
+data class FrameTransformContext(
+    val channel: String,
+    val command: Int,
+    val sequence: Int?,
+    val headers: Map<String, Int>,
+    val bytes: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean = other is FrameTransformContext &&
+        channel == other.channel &&
+        command == other.command &&
+        sequence == other.sequence &&
+        headers == other.headers &&
+        bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int {
+        var result = channel.hashCode()
+        result = 31 * result + command
+        result = 31 * result + (sequence ?: 0)
+        result = 31 * result + headers.hashCode()
+        result = 31 * result + bytes.contentHashCode()
+        return result
+    }
+}
+
+/** Session-scoped frame cipher/transform installed by a v2 extension invocation. */
+interface SessionFrameTransform : AutoCloseable {
+    val scope: TransformScope get() = TransformScope.PACKET_PAYLOAD
+    fun onOutbound(context: FrameTransformContext): ByteArray? = null
+    fun onInbound(context: FrameTransformContext): ByteArray? = null
+    override fun close() = Unit
 }
 
 /**
@@ -47,6 +106,8 @@ interface ProtocolExtension {
  */
 data class ExtensionRuntime(
     val apiVersion: Int = ProtocolExtension.CURRENT_API_VERSION,
+    val config: Map<String, ExtensionValue> = emptyMap(),
+    val deviceHints: Map<String, ExtensionValue> = emptyMap(),
 )
 
 /** One execution artifact owned by a host session. */
@@ -69,12 +130,24 @@ interface ProtocolExtensionInstance : AutoCloseable {
 
 /** Bounded result of one extension invocation. */
 sealed interface ExtensionResult {
-    /** Optional transformed bytes returned to the JSON program. */
-    data class Success(val output: ByteArray = byteArrayOf()) : ExtensionResult {
+    /** Optional transformed bytes, structured values, and session cipher returned to the host. */
+    data class Success(
+        val output: ByteArray = byteArrayOf(),
+        val values: Map<String, ExtensionValue> = emptyMap(),
+        val frameTransform: SessionFrameTransform? = null,
+    ) : ExtensionResult {
         override fun equals(other: Any?): Boolean =
-            other is Success && output.contentEquals(other.output)
+            other is Success &&
+                output.contentEquals(other.output) &&
+                values == other.values &&
+                frameTransform == other.frameTransform
 
-        override fun hashCode(): Int = output.contentHashCode()
+        override fun hashCode(): Int {
+            var result = output.contentHashCode()
+            result = 31 * result + values.hashCode()
+            result = 31 * result + (frameTransform?.hashCode() ?: 0)
+            return result
+        }
     }
 
     /** Describable failure; the host converts this to a session-visible runtime error. */
@@ -82,6 +155,8 @@ sealed interface ExtensionResult {
         val code: String,
         val message: String,
         val cause: Throwable? = null,
+        val errorCode: Int? = null,
+        val details: Map<String, ExtensionValue> = emptyMap(),
     ) : ExtensionResult {
         init {
             require(code.isNotBlank()) { "Extension failure code must not be blank" }

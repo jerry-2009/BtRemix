@@ -212,6 +212,37 @@ class MelodyEarphoneProjectionTest {
         )
     }
 
+    @Test
+    fun customBindings_extractsBatteryAndAncFromArbitraryStateKeys() {
+        val customBindings = MelodyBindingsPolicy(
+            batteryLeft = "earL",
+            batteryRight = "earR",
+            batteryCaseKeys = listOf("casePct"),
+            ancModeState = "noiseControl",
+            ancLevelState = "noiseLevel",
+        )
+        val rawValues = mapOf(
+            "earL" to WireValue.Int32(75),
+            "earR" to WireValue.Int32(80),
+            "casePct" to WireValue.Int32(95),
+            "noiseControl" to WireValue.Text("anc"),
+            "noiseLevel" to WireValue.Int32(20),
+        )
+        val battery = MelodyEarphoneBattery.ofStates(rawValues, customBindings)
+        assertEquals(MelodyEarphoneBattery(left = 75, right = 80, box = 95), battery)
+        val ancMode = MelodyAncStates.ofStates(rawValues, customBindings.ancModeState)
+        val ancLevel = MelodyAncStates.levelOfStates(rawValues, customBindings.ancLevelState)
+        val projection = MelodyEarphoneProjection.from(
+            MelodyLifecycleWire.READY,
+            battery,
+            ancMode = ancMode,
+            ancModes = ANC_MODES,
+            ancLevel = ancLevel,
+            ancStrength = STRENGTH,
+        )
+        assertEquals(12, projection.noiseModeIndex)
+    }
+
     private fun projectionFor(level: Int?): MelodyEarphoneProjection =
         MelodyEarphoneProjection.from(
             MelodyLifecycleWire.READY,

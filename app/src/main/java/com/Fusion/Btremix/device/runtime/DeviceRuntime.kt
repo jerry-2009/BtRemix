@@ -88,6 +88,14 @@ interface ProtocolSession {
 
     suspend fun reportError(error: RuntimeError) = Unit
 
+    suspend fun emitDecodeDiagnostic(
+        decoderId: String,
+        stateKey: String?,
+        error: String,
+        payloadPreview: ByteArray,
+        failureCount: Long = 1,
+    ) = Unit
+
     suspend fun close()
 }
 
@@ -246,6 +254,26 @@ private class DeviceSessionImpl(
 
     override suspend fun reportError(error: RuntimeError) {
         eventBus.emit(DeviceEvent.Error(device.id, now(), error))
+    }
+
+    override suspend fun emitDecodeDiagnostic(
+        decoderId: String,
+        stateKey: String?,
+        error: String,
+        payloadPreview: ByteArray,
+        failureCount: Long,
+    ) {
+        eventBus.emit(
+            DeviceEvent.DecodeDiagnostic(
+                deviceId = device.id,
+                timestamp = now(),
+                decoderId = decoderId,
+                stateKey = stateKey,
+                error = error,
+                payloadPreview = payloadPreview.clone(),
+                failureCount = failureCount,
+            ),
+        )
     }
 
     override fun registerAction(id: String, handler: DeviceActionHandler) {

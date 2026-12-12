@@ -36,7 +36,7 @@ class ProtocolExtensionRegistryTest {
             ProtocolExtensionRegistry(listOf(extension(" ")))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            ProtocolExtensionRegistry(listOf(extension("test.future", apiVersion = 2)))
+            ProtocolExtensionRegistry(listOf(extension("test.future", apiVersion = ProtocolExtension.CURRENT_API_VERSION + 1)))
         }
     }
 

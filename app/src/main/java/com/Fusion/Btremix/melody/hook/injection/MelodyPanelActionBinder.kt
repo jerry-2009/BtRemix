@@ -2,6 +2,7 @@ package com.Fusion.Btremix.melody.hook.injection
 
 import android.content.Context
 import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.melody.api.MelodyDeepLinkContract
 import com.Fusion.Btremix.melody.api.MelodyPanelActionArgs
 import com.Fusion.Btremix.melody.api.MelodyBridgeResult
 import com.Fusion.Btremix.melody.api.MelodyPanelRow
@@ -61,6 +62,11 @@ internal fun interface MelodyPanelSliderPresenter {
     ): Boolean
 }
 
+/** Launches the BtRemix subpage for a Tier-3 [MelodyPanelRowKind.LINK] row; `false` triggers fail-open logging. */
+internal fun interface MelodyPanelLinkLauncher {
+    fun launch(context: Context?, mac: String, target: String): Boolean
+}
+
 /**
  * Sends one「高级功能」row's execute call to the bridge (M4.4, `HANDOFF_MELODY_M4_PLAN.md` §3 M4.4,
  * spec §7.4). The write path is exactly the Compose renderer's: `argName -> StateValue` ->
@@ -81,6 +87,7 @@ internal object MelodyPanelActionBinder {
         sliderPresenter: MelodyPanelSliderPresenter,
         loader: ClassLoader,
         log: MelodyGroupLog,
+        linkLauncher: MelodyPanelLinkLauncher? = null,
     ): MelodyRowClickBinder {
         // Per screen + MAC: one row cannot be in flight twice while its value is still settling.
         val inFlight = ConcurrentHashMap<String, Long>()
@@ -98,6 +105,7 @@ internal object MelodyPanelActionBinder {
                 inFlight = inFlight,
                 loader = loader,
                 log = log,
+                linkLauncher = linkLauncher,
             )
         }
     }
@@ -123,6 +131,7 @@ internal object MelodyPanelActionBinder {
         inFlight: MutableMap<String, Long>,
         loader: ClassLoader,
         log: MelodyGroupLog,
+        linkLauncher: MelodyPanelLinkLauncher? = null,
     ): Boolean {
         // M6: the popup-menu row (COUIMenuPreference) installs its own item-view click helper that
         // opens the native ColorOS popup, so the `setOnPreferenceClickListener` proxy below would
@@ -148,6 +157,7 @@ internal object MelodyPanelActionBinder {
                         sliderPresenter = sliderPresenter,
                         inFlight = inFlight,
                         log = log,
+                        linkLauncher = linkLauncher,
                     )
                     true
                 }
@@ -259,8 +269,35 @@ internal object MelodyPanelActionBinder {
         sliderPresenter: MelodyPanelSliderPresenter,
         inFlight: MutableMap<String, Long>,
         log: MelodyGroupLog,
+        linkLauncher: MelodyPanelLinkLauncher?,
     ) {
         if (row.unavailable) return
+        if (row.kind == MelodyPanelRowKind.LINK) {
+            val liveMac = runCatching { currentMac() }.getOrNull()
+            if (liveMac != mac) {
+                log.event(
+                    "melody.panel.link_failed",
+                    listOf("mac" to mac, "key" to row.key, "reason" to "mac_mismatch", "live" to liveMac),
+                )
+                return
+            }
+            val safeTarget = MelodyDeepLinkContract.sanitizeTarget(row.target)
+            if (safeTarget == null) {
+                log.event(
+                    "melody.panel.link_failed",
+                    listOf("mac" to mac, "key" to row.key, "reason" to "invalid_target", "target" to row.target),
+                )
+                return
+            }
+            val launched = runCatching { linkLauncher?.launch(context, mac, safeTarget) ?: false }.getOrDefault(false)
+            if (!launched) {
+                log.event(
+                    "melody.panel.link_failed",
+                    listOf("mac" to mac, "key" to row.key, "reason" to "launch_failed", "target" to safeTarget),
+                )
+            }
+            return
+        }
         val action = row.action?.takeIf { it.isNotBlank() } ?: run {
             fail(mac, row, "no_action", log)
             return

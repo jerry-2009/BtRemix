@@ -19,9 +19,15 @@ class ProtocolExtensionRegistry(initial: Iterable<ProtocolExtension> = emptyList
         val id = extension.id.trim()
         require(id.isNotEmpty()) { "Protocol extension id must not be blank" }
         require(id == extension.id) { "Protocol extension id must not contain surrounding whitespace" }
-        require(extension.apiVersion in 1..ProtocolExtension.CURRENT_API_VERSION) {
-            "Protocol extension '$id' uses unsupported apiVersion ${extension.apiVersion}; " +
+        require(extension.supportedApiVersions.isNotEmpty()) {
+            "Protocol extension '$id' must support at least one API version"
+        }
+        require(extension.supportedApiVersions.all { it in 1..ProtocolExtension.CURRENT_API_VERSION }) {
+            "Protocol extension '$id' supports unsupported API versions ${extension.supportedApiVersions}; " +
                 "supported 1..${ProtocolExtension.CURRENT_API_VERSION}"
+        }
+        require(extension.apiVersion in extension.supportedApiVersions) {
+            "Protocol extension '$id' apiVersion ${extension.apiVersion} is not in supportedApiVersions ${extension.supportedApiVersions}"
         }
         require(extension.entries.isNotEmpty()) { "Protocol extension '$id' must declare at least one entry" }
         require(extension.entries.all { it.isNotBlank() && it == it.trim() }) {

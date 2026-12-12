@@ -10,6 +10,8 @@ import com.Fusion.Btremix.core.classic.android.AndroidClassicConnectionMonitor
 import com.Fusion.Btremix.core.classic.android.AndroidRfcommManager
 import com.Fusion.Btremix.core.classic.api.ClassicConnectionMonitor
 import com.Fusion.Btremix.core.classic.api.RfcommManager
+import com.Fusion.Btremix.core.l2cap.android.AndroidL2capManager
+import com.Fusion.Btremix.core.l2cap.api.L2capManager
 import com.Fusion.Btremix.core.hook.ModuleStatusRepository
 import com.Fusion.Btremix.core.logging.InMemoryLogger
 import com.Fusion.Btremix.core.settings.SettingsRepository
@@ -27,6 +29,7 @@ import com.Fusion.Btremix.device.registry.AndroidDeviceArtworkProvider
 import com.Fusion.Btremix.device.registry.AndroidDeviceDiscoverySource
 import com.Fusion.Btremix.device.registry.DeviceArtworkProvider
 import com.Fusion.Btremix.device.registry.DeviceDiscoverySource
+import com.Fusion.Btremix.device.registry.DeviceIdentityCache
 import com.Fusion.Btremix.device.registry.DeviceRegistry
 import com.Fusion.Btremix.device.registry.batteryPercentOf
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
@@ -127,8 +130,16 @@ class BtRemixApplication : Application() {
     /** BLE transport, repository-scoped so logs and connection state outlive one screen. */
     val bleRepository: BleRepository by lazy { BleRepository(AndroidBleManager(this), logger) }
 
+    /** Persistent MAC-keyed cache of BLE DIS PnP Device IDs and discovered service UUIDs. */
+    val deviceIdentityCache: DeviceIdentityCache by lazy {
+        DeviceIdentityCache(File(filesDir, "device-identity-cache.json"))
+    }
+
     /** Classic Bluetooth (RFCOMM/SPP) transport backend. */
-    val rfcomm: RfcommManager by lazy { AndroidRfcommManager(this) }
+    val rfcomm: RfcommManager by lazy { AndroidRfcommManager(this, deviceIdentityCache) }
+
+    /** L2CAP CoC transport backend. */
+    val l2cap: L2capManager by lazy { AndroidL2capManager(this) }
 
     /** Device runtime and the Definition->session wiring layer, reused for every session. */
     val deviceRuntime: DeviceRuntime by lazy { DefaultDeviceRuntime() }
@@ -167,11 +178,15 @@ class BtRemixApplication : Application() {
             runtime = deviceRuntime,
             sessionFactory = sessionFactory,
             packages = packages.registry,
+            l2cap = l2cap,
+            identityCache = deviceIdentityCache,
         )
     }
 
     /** Bonded classic + optional BLE scan discovery feeding the Devices page. */
-    val deviceDiscovery: DeviceDiscoverySource by lazy { AndroidDeviceDiscoverySource(rfcomm, bleRepository, scope) }
+    val deviceDiscovery: DeviceDiscoverySource by lazy {
+        AndroidDeviceDiscoverySource(rfcomm, bleRepository, scope, identityCache = deviceIdentityCache)
+    }
 
     /** `DevicePackage × discovered instance → DeviceEntry` for the Devices page. */
     val deviceRegistry: DeviceRegistry by lazy {
@@ -212,6 +227,7 @@ class BtRemixApplication : Application() {
             onManagedChanged = { macs ->
                 bridgeLog.event("melody.managed.refresh", "count" to macs.size, "macs" to macs.joinToString(","))
             },
+            identityCache = deviceIdentityCache,
         )
     }
 

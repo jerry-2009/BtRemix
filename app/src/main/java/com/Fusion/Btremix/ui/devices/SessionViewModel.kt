@@ -56,6 +56,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         runtime = app.deviceRuntime,
         sessionFactory = app.sessionFactory,
         packages = app.packages.registry,
+        l2cap = app.l2cap,
+        identityCache = app.deviceIdentityCache,
     )
 
     private val mutableState = MutableStateFlow(SessionUiState())
@@ -201,6 +203,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             is DeviceEvent.ActionFailed -> "动作失败 ${event.action.id}: ${event.error.message}"
             is DeviceEvent.StateChanged -> "状态 ${event.key} 更新"
             is DeviceEvent.Error -> "错误 ${event.error.message}"
+            is DeviceEvent.DecodeDiagnostic -> "诊断 ${event.decoderId}: ${event.error}"
             else -> null
         } ?: return
         mutableState.update { it.copy(recentEvents = (listOf(line) + it.recentEvents).take(EVENT_LIMIT)) }

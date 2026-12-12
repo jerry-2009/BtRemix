@@ -14,6 +14,7 @@ import com.Fusion.Btremix.melody.api.MelodyBridgeResult
 import com.Fusion.Btremix.melody.api.MelodyBundleCodec
 import com.Fusion.Btremix.melody.api.MelodyAncStates
 import com.Fusion.Btremix.melody.api.MelodyAncPolicy
+import com.Fusion.Btremix.melody.api.MelodyBindingsPolicy
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoIdentity
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
 import com.Fusion.Btremix.melody.api.MelodyDevicePolicy
@@ -97,6 +98,9 @@ internal class MelodyBridgeClient(
      * node is cached as [MelodyAncPolicy.NONE] so an ANC-less device does not re-parse per getter.
      */
     private val ancs = ConcurrentHashMap<String, MelodyAncPolicy>()
+
+    /** The envelope's resolved `bindings` contract per MAC (D2 / ENVELOPE_VERSION 5). */
+    private val bindings = ConcurrentHashMap<String, MelodyBindingsPolicy>()
 
     /**
      * The header projection per MAC (M4.3a), keyed to the exact snapshot it was built from. The
@@ -219,16 +223,19 @@ internal class MelodyBridgeClient(
         override fun onSnapshot(mac: String?, snapshot: MelodySnapshot?) {
             if (snapshot == null) return
             val key = MelodyMac.normalize(mac ?: snapshot.mac)
-            val ancMode = MelodyAncStates.ofSnapshot(snapshot)
-            val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot)
+            val bound = bindingsFast(key)
+            val rawValues = MelodyStateTexts.rawValuesOfSnapshot(snapshot)
+            val ancMode = MelodyAncStates.ofSnapshot(snapshot, bound.ancModeState)
+            val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState)
             cache.recordSnapshot(
                 key,
                 snapshot.lifecycle,
                 snapshot.stateKeys,
-                MelodyEarphoneBattery.ofSnapshot(snapshot),
+                MelodyEarphoneBattery.ofSnapshot(snapshot, bound),
                 ancMode,
                 ancLevel,
                 MelodyStateTexts.ofSnapshot(snapshot),
+                rawValues,
             )
             // M4.4: let the panel react to this push instead of waiting for its own 1 Hz tick.
             snapshotListeners.notifySnapshot(key)
@@ -253,6 +260,7 @@ internal class MelodyBridgeClient(
             policies.clear()
             panels.clear()
             ancs.clear()
+            bindings.clear()
             earphones.clear()
             icons.clear()
             headerSkips.clear()
@@ -372,16 +380,18 @@ internal class MelodyBridgeClient(
             )
             return null
         }
-        val ancMode = MelodyAncStates.ofSnapshot(snapshot)
-        val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot)
+        val bound = bindingsFast(key)
+        val ancMode = MelodyAncStates.ofSnapshot(snapshot, bound.ancModeState)
+        val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState)
         cache.recordSnapshot(
             key,
             snapshot.lifecycle,
             snapshot.stateKeys,
-            MelodyEarphoneBattery.ofSnapshot(snapshot),
+            MelodyEarphoneBattery.ofSnapshot(snapshot, bound),
             ancMode,
             ancLevel,
             MelodyStateTexts.ofSnapshot(snapshot),
+            MelodyStateTexts.rawValuesOfSnapshot(snapshot),
         )
         snapshotListeners.notifySnapshot(key)
         log.event(
@@ -412,6 +422,7 @@ internal class MelodyBridgeClient(
         policies.remove(key)
         panels.remove(key)
         ancs.remove(key)
+        bindings.remove(key)
         earphones.remove(key)
         headerSkips.remove(key)
         return json
@@ -477,7 +488,7 @@ internal class MelodyBridgeClient(
     fun wearState(mac: String): Boolean? {
         val key = MelodyMac.normalize(mac)
         val snapshot = call("snapshot", PROVIDER_CALL_TIMEOUT_MS) { bridge -> bridge.snapshot(key) } ?: return null
-        return wearOf(snapshot)
+        return wearOf(snapshot, bindingsFast(key))
     }
 
     /**
@@ -530,17 +541,32 @@ internal class MelodyBridgeClient(
             return noteHeaderSkip(key, "no_envelope")
         }
         val anc = ancFast(key)
+        val bound = bindingsFast(key)
+        val rawValues = cached.rawValues
+        val battery = if (rawValues.isNotEmpty()) MelodyEarphoneBattery.ofStates(rawValues, bound) else cached.battery
+        val ancMode = if (rawValues.isNotEmpty()) MelodyAncStates.ofStates(rawValues, bound.ancModeState) else cached.ancMode
+        val ancLevel = if (rawValues.isNotEmpty()) MelodyAncStates.levelOfStates(rawValues, bound.ancLevelState) else cached.ancLevel
         val projection = MelodyEarphoneProjection.from(
             cached.lifecycle,
-            cached.battery,
-            cached.ancMode,
+            battery,
+            ancMode,
             anc.modes,
-            cached.ancLevel,
+            ancLevel,
             anc.strength,
         )
         earphones[key] = cached to projection
         headerSkips.remove(key)
         return projection
+    }
+
+    /** Cached `bindings` contract for [mac] (v5+ envelopes, falling back to conventions). */
+    fun bindingsFast(mac: String): MelodyBindingsPolicy {
+        val key = MelodyMac.normalize(mac)
+        bindings[key]?.let { return it }
+        val envelope = projectionFast(key) ?: return MelodyBindingsPolicy.DEFAULT
+        val parsed = MelodyProviderMerge.bindingsOf(envelope)
+        bindings[key] = parsed
+        return parsed
     }
 
     /**
@@ -569,12 +595,17 @@ internal class MelodyBridgeClient(
         val cached = cache.snapshot(key) ?: return null
         val anc = ancFast(key)
         if (anc.isEmpty) return null
+        val bound = bindingsFast(key)
+        val rawValues = cached.rawValues
+        val battery = if (rawValues.isNotEmpty()) MelodyEarphoneBattery.ofStates(rawValues, bound) else cached.battery
+        val ancMode = if (rawValues.isNotEmpty()) MelodyAncStates.ofStates(rawValues, bound.ancModeState) else cached.ancMode
+        val ancLevel = if (rawValues.isNotEmpty()) MelodyAncStates.levelOfStates(rawValues, bound.ancLevelState) else cached.ancLevel
         return MelodyEarphoneProjection.from(
             cached.lifecycle,
-            cached.battery,
-            cached.ancMode,
+            battery,
+            ancMode,
             anc.modes,
-            cached.ancLevel,
+            ancLevel,
             anc.strength,
         ).noiseModeIndex
     }
@@ -597,14 +628,16 @@ internal class MelodyBridgeClient(
         val payload = runCatching {
             calls.submit(Callable { bridge.snapshot(mac) }).get(PROVIDER_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         }.getOrNull() ?: return null
+        val bound = bindingsFast(mac)
         val recorded = cache.recordSnapshot(
             mac,
             payload.lifecycle,
             payload.stateKeys,
-            MelodyEarphoneBattery.ofSnapshot(payload),
-            MelodyAncStates.ofSnapshot(payload),
-            MelodyAncStates.levelOfSnapshot(payload),
+            MelodyEarphoneBattery.ofSnapshot(payload, bound),
+            MelodyAncStates.ofSnapshot(payload, bound.ancModeState),
+            MelodyAncStates.levelOfSnapshot(payload, bound.ancLevelState),
             MelodyStateTexts.ofSnapshot(payload),
+            MelodyStateTexts.rawValuesOfSnapshot(payload),
         )
         snapshotListeners.notifySnapshot(mac)
         return recorded
@@ -893,10 +926,15 @@ internal class MelodyBridgeClient(
         }
     }
 
-    /** `bothInEar` / `inEar` boolean from a session snapshot; `null` when the device has no such state. */
-    private fun wearOf(snapshot: MelodySnapshot): Boolean? {
-        val key = snapshot.state.keySet()
-            .firstOrNull { name -> WEAR_KEYS.any { it.equals(name, ignoreCase = true) } }
+    /** Bound wear boolean from a session snapshot; `null` when the device declares no matching state. */
+    private fun wearOf(
+        snapshot: MelodySnapshot,
+        bindings: MelodyBindingsPolicy = MelodyBindingsPolicy.DEFAULT,
+    ): Boolean? {
+        val key = bindings.wearKeys.firstOrNull { candidate ->
+            snapshot.state.containsKey(candidate)
+        } ?: snapshot.state.keySet()
+            .firstOrNull { name -> bindings.wearKeys.any { it.equals(name, ignoreCase = true) } }
             ?: return null
         // `state` maps a state name to the **entry** bundle (`{value, ts, src, q}`), not to the raw
         // value bundle - decoding the entry itself silently yields `Text("")` and loses every state.
@@ -937,8 +975,8 @@ internal class MelodyBridgeClient(
          */
         const val ICON_CALL_TIMEOUT_MS = 400L
 
-        /** Session state keys a Definition may use for "both earbuds are in". */
-        val WEAR_KEYS = listOf("bothInEar", "inEar")
+        /** Session state keys a Definition may use for "both earbuds are in" (fallback convention). */
+        val WEAR_KEYS = MelodyBindingsPolicy.DEFAULT_WEAR_KEYS
 
         /** Only reachable when a (malformed) envelope omitted `sectionTitle`; M4.3 uses it as the group title. */
         const val DEFAULT_PANEL_TITLE = "BtRemix"

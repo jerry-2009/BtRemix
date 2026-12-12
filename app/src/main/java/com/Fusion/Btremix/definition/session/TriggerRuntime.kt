@@ -44,9 +44,11 @@ internal class TriggerRuntime(
     private suspend fun execute(trigger: TriggerDefinition) {
         if (closed.get()) return
         val action = DeviceAction("trigger.${trigger.id}")
+        val program = trigger.program
+        val triggerAction = trigger.action
         val result = when {
-            trigger.program != null -> driver.execute(trigger.program, action)
-            trigger.action != null -> session.execute(DeviceAction(trigger.action))
+            program != null -> driver.execute(program, action)
+            triggerAction != null -> session.execute(DeviceAction(triggerAction))
             else -> ActionResult.Failure(
                 RuntimeError.ScriptFailed(trigger.id, "Trigger has no execution source"),
             )

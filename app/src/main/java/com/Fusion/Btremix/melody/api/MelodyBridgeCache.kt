@@ -39,6 +39,8 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
          */
         val values: Map<String, String> = emptyMap(),
         val updatedAtMs: Long,
+        /** Raw wire values retained so custom `bindings` survive snapshots arriving before envelopes. */
+        val rawValues: Map<String, WireValue> = emptyMap(),
     )
 
     data class CachedSupport(
@@ -74,6 +76,7 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
         ancMode: String? = null,
         ancLevel: Int? = null,
         values: Map<String, String> = emptyMap(),
+        rawValues: Map<String, WireValue> = emptyMap(),
     ): CachedSnapshot {
         val key = MelodyMac.normalize(mac)
         val entry = CachedSnapshot(
@@ -85,6 +88,7 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
             ancLevel = ancLevel,
             values = values,
             updatedAtMs = clock(),
+            rawValues = rawValues,
         )
         snapshots[key] = entry
         return entry

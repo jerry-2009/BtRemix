@@ -79,7 +79,7 @@ internal object MelodyPanelGroupApplier {
      * fails to expose a child we just added, this stops the 1 Hz re-apply from inserting a fresh copy -
      * the category is only reused while `getParent` positively confirms it is still attached.
      */
-    private val groups = WeakHashMap<Any, Any>()
+    private val groups = WeakHashMap<Any, MutableMap<String, Any>>()
 
     /** Last per-row diagnostic fingerprint, so the 1 Hz re-apply logs only on a real change. */
     private val lastItemFingerprint = ConcurrentHashMap<String, String>()
@@ -106,84 +106,113 @@ internal object MelodyPanelGroupApplier {
         log: MelodyGroupLog,
         clickBinder: MelodyRowClickBinder? = null,
     ): Boolean {
-        // M4.5c: the self-built card belongs to the detail page. On every other relevant page we take
-        // the same path as "the policy dropped the group": insert nothing, hide a card left behind by
-        // an earlier pass, and say why once per screen.
-        val group = policy.group
+        val effectiveGroups = policy.effectiveGroups.take(MelodyPanelGroup.MAX_GROUPS)
         val roots = runCatching { PreferenceTree.childrenOf(screen) }.getOrDefault(emptyList())
-        val existing = roots.firstOrNull { keyOf(it) == MelodyPanelGroup.ADVANCED_KEY }
-            ?: groups[screen]?.takeIf { strictlyAttachedTo(it, screen) }
-
-        if (group != null && !MelodyPanelGroup.allowsAdvancedGroup(screenId)) {
-            if (existing != null && !isVisible(existing)) return false
-            if (existing != null) {
-                setVisible(existing, false)
-                rows.remove(existing)
-                groups.remove(screen)
+        val existingByKey = LinkedHashMap<String, Any>().apply {
+            roots.forEach { node ->
+                val key = keyOf(node)
+                if (MelodyPanelGroup.isCustomKey(key)) put(key, node)
             }
-            noteFailure(screenId, "screen_not_allowed", log, mac)
-            return existing != null
+            groups[screen]?.forEach { (key, cat) ->
+                if (key !in this && strictlyAttachedTo(cat, screen)) put(key, cat)
+            }
         }
 
-        if (group == null || group.isEmpty) {
-            // A policy that dropped its group (e.g. new dcpkg) must not leave a stale card behind; a
-            // hidden row is the same fail-open write M4.2 uses, and the host rebuild drops it anyway.
-            if (existing != null && !isVisible(existing)) return false
-            if (existing != null) setVisible(existing, false)
-            if (existing != null) {
-                rows.remove(existing)
-                groups.remove(screen)
-            }
-            logGroup(screenId, mac, rows = 0, log, reason = "none")
-            return existing != null
-        }
-
-        val category = existing ?: createGroup(screenId, screen, roots, context, loader, log)
-            ?: run {
-                noteFailure(screenId, "add_refused", log, mac)
-                return false
-            }
-        groups[screen] = category
-
-        clearFailure(screenId)
-        setVisible(category, true)
-        if (currentTitle(category) != group.title) setTitle(category, group.title)
-
-        var changed = existing == null
-        val wanted = group.rows.map { it.key }.toSet()
-        group.rows.forEachIndexed { index, row ->
-            var builtHere = false
-            var addedHere = false
-            val preference = findRow(category, row.key) ?: buildRow(screenId, category, context, row, loader, log)?.also { built ->
-                builtHere = true
-                addedHere = addPreference(category, built)
-                if (addedHere) changed = true
-            }
-            if (preference != null) {
-                rememberRow(category, row.key, preference)
-                val filled = fillRow(preference, row, index, stateText)
-                // M4.4: interactive rows get the click link; read-only rows stay inert. Fail-open -
-                // a bind failure only logs (`melody.panel.click reason=...`).
-                if (row.kind.interactive && clickBinder != null && boundRows[preference] !== row) {
-                    val attached = runCatching {
-                        clickBinder.bind(preference, row, contextOf(preference) ?: context)
-                    }.getOrDefault(false)
-                    if (attached) boundRows[preference] = row
+        if (effectiveGroups.isNotEmpty() && !MelodyPanelGroup.allowsAdvancedGroup(screenId)) {
+            var hidAny = false
+            existingByKey.values.forEach { cat ->
+                if (isVisible(cat)) {
+                    setVisible(cat, false)
+                    rows.remove(cat)
+                    hidAny = true
                 }
-                logItem(screenId, mac, row, preference, builtHere, addedHere, filled, log)
-            } else {
-                logItem(screenId, mac, row, null, built = false, added = false, filled = null, log = log)
+            }
+            if (hidAny) groups.remove(screen)
+            noteFailure(screenId, "screen_not_allowed", log, mac)
+            return hidAny
+        }
+
+        if (effectiveGroups.isEmpty()) {
+            var hidAny = false
+            existingByKey.values.forEach { cat ->
+                if (isVisible(cat)) {
+                    setVisible(cat, false)
+                    rows.remove(cat)
+                    hidAny = true
+                }
+            }
+            if (hidAny) groups.remove(screen)
+            logGroup(screenId, mac, rows = 0, log, reason = "none")
+            return hidAny
+        }
+
+        val wantedGroupKeys = effectiveGroups.map { it.key }.toSet()
+        var changed = false
+        existingByKey.forEach { (key, cat) ->
+            if (key !in wantedGroupKeys && isVisible(cat)) {
+                setVisible(cat, false)
+                rows.remove(cat)
+                changed = true
             }
         }
-        // Rows that disappeared from the policy are hidden rather than removed (the host may rebuild).
-        for (child in runCatching { PreferenceTree.childrenOf(category) }.getOrDefault(emptyList())) {
-            val key = keyOf(child)
-            if (key.isNotEmpty() && key.startsWith(MelodyPanelDefinition.CUSTOM_KEY_PREFIX) && key !in wanted) {
-                setVisible(child, false)
+
+        val screenGroups = groups.getOrPut(screen) { LinkedHashMap() }
+        var totalRows = 0
+        effectiveGroups.forEachIndexed { groupIndex, group ->
+            if (group.isEmpty) return@forEachIndexed
+            val existing = existingByKey[group.key]
+            val category = existing ?: createGroup(
+                screenId = screenId,
+                screen = screen,
+                roots = roots,
+                groupKey = group.key,
+                orderOffset = groupIndex + 1,
+                context = context,
+                loader = loader,
+                log = log,
+            ) ?: run {
+                if (groupIndex == 0) noteFailure(screenId, "add_refused", log, mac)
+                return@forEachIndexed
             }
+            screenGroups[group.key] = category
+            clearFailure(screenId)
+            setVisible(category, true)
+            if (currentTitle(category) != group.title) setTitle(category, group.title)
+            if (existing == null) changed = true
+
+            val wanted = group.rows.map { it.key }.toSet()
+            group.rows.forEachIndexed { index, row ->
+                var builtHere = false
+                var addedHere = false
+                val preference = findRow(category, row.key) ?: buildRow(screenId, category, context, row, loader, log)?.also { built ->
+                    builtHere = true
+                    addedHere = addPreference(category, built)
+                    if (addedHere) changed = true
+                }
+                if (preference != null) {
+                    rememberRow(category, row.key, preference)
+                    val filled = fillRow(preference, row, index, stateText)
+                    if (row.kind.interactive && clickBinder != null && boundRows[preference] !== row) {
+                        val attached = runCatching {
+                            clickBinder.bind(preference, row, contextOf(preference) ?: context)
+                        }.getOrDefault(false)
+                        if (attached) boundRows[preference] = row
+                    }
+                    logItem(screenId, mac, row, preference, builtHere, addedHere, filled, log)
+                } else {
+                    logItem(screenId, mac, row, null, built = false, added = false, filled = null, log = log)
+                }
+            }
+            for (child in runCatching { PreferenceTree.childrenOf(category) }.getOrDefault(emptyList())) {
+                val key = keyOf(child)
+                if (key.isNotEmpty() && key.startsWith(MelodyPanelDefinition.CUSTOM_KEY_PREFIX) && key !in wanted) {
+                    setVisible(child, false)
+                }
+            }
+            notifyChanged(category)
+            totalRows += group.rows.size
         }
-        notifyChanged(category)
-        logGroup(screenId, mac, rows = group.rows.size, log)
+        logGroup(screenId, mac, rows = totalRows, log)
         return changed
     }
 
@@ -193,6 +222,8 @@ internal object MelodyPanelGroupApplier {
         screenId: String,
         screen: Any,
         roots: List<Any>,
+        groupKey: String,
+        orderOffset: Int,
         context: Context?,
         loader: ClassLoader,
         log: MelodyGroupLog,
@@ -201,15 +232,11 @@ internal object MelodyPanelGroupApplier {
             ?: return null
         val themed = contextOf(screen) ?: context
         val category = construct(cls, themed) ?: return null
-        setKey(category, MelodyPanelGroup.ADVANCED_KEY)
+        setKey(category, groupKey)
         val sound = roots.firstOrNull { keyOf(it) == SOUND_GROUP_KEY }
-        val order = orderOf(sound)?.plus(1)
-            ?: (roots.mapNotNull(::orderOf).maxOrNull()?.plus(1) ?: 0)
+        val order = orderOf(sound)?.plus(orderOffset)
+            ?: (roots.mapNotNull(::orderOf).maxOrNull()?.plus(orderOffset) ?: 0)
         setOrder(category, order)
-        // Same white-card look as the official groups: clone the layout ids of a sibling row so the
-        // COUI inflation path is identical. Purely cosmetic - a failure leaves the default layout.
-        // Prefer a sibling category (`sound`) so the new card clones the white-card layout; fall back to
-        // a plain row if no group enumerates.
         val template = sound
             ?: roots.firstOrNull { PreferenceTree.isGroup(it) }
             ?: roots.firstOrNull { !PreferenceTree.isGroup(it) }
@@ -219,7 +246,7 @@ internal object MelodyPanelGroupApplier {
                 "melody.panel.group",
                 listOf(
                     "screen" to screenId,
-                    "key" to MelodyPanelGroup.ADVANCED_KEY,
+                    "key" to groupKey,
                     "reason" to "insert_refused",
                 ),
             )
@@ -229,7 +256,7 @@ internal object MelodyPanelGroupApplier {
             "melody.panel.group.create",
             listOf(
                 "screen" to screenId,
-                "key" to MelodyPanelGroup.ADVANCED_KEY,
+                "key" to groupKey,
                 "cls" to cls.name,
                 "order" to order,
                 "template" to template?.javaClass?.name,
@@ -301,15 +328,13 @@ internal object MelodyPanelGroupApplier {
         setTitle(preference, row.title)
         // Clone the layout only from a sibling of the *same* class: a plain row's layout has no switch
         // widget, so copying it onto a `COUISwitchPreference` would hide the switch (measured symptom).
-        val template = if (row.kind == MelodyPanelRowKind.SEGMENTED) {
-            // Native「降噪效果」look (M4.4 follow-up): the current value sits on the right of a jump row,
-            // so the layout/arrow are taken from a host row that already renders that style.
+        val template = if (row.kind == MelodyPanelRowKind.SEGMENTED || row.kind == MelodyPanelRowKind.LINK) {
             jumpTemplate(rootOf(category), preference.javaClass)
         } else {
             rootTemplateOf(category, preference.javaClass)
         }
         copyLayoutResources(template, preference)
-        if (row.kind == MelodyPanelRowKind.SEGMENTED) copyJump(template, preference)
+        if (row.kind == MelodyPanelRowKind.SEGMENTED || row.kind == MelodyPanelRowKind.LINK) copyJump(template, preference)
     }
 
     /**
@@ -340,7 +365,7 @@ internal object MelodyPanelGroupApplier {
         // M4.4 fallback for a choice row: the jump preference is the same row style as the host's
         //「降噪效果」row and is a real `Preference`. M6 prefers `COUIMenuPreference` (see buildMenuRow)
         // and only lands here when that class or its entry setters are unavailable.
-        MelodyPanelRowKind.SEGMENTED ->
+        MelodyPanelRowKind.SEGMENTED, MelodyPanelRowKind.LINK ->
             Reflect.loadClass(JUMP_CLASS, loader) ?: Reflect.loadClass(ROW_CLASS, loader)
         else -> Reflect.loadClass(ROW_CLASS, loader)
     }
@@ -438,18 +463,15 @@ internal object MelodyPanelGroupApplier {
             MelodyPanelRowKind.VALUE, MelodyPanelRowKind.PROGRESS -> withUnit(value, row.unit)
             MelodyPanelRowKind.TEXT -> if (row.state != null) value else null
             MelodyPanelRowKind.BUTTON -> null
+            MelodyPanelRowKind.LINK -> if (row.state != null) value else null
         }
         var valueChanged = false
-        if (row.kind == MelodyPanelRowKind.SEGMENTED) {
-            // The native jump layout shows the current value on the right (`setAssignment`), which is
-            // where the host's own「降噪效果」row puts it.
+        if (row.kind == MelodyPanelRowKind.SEGMENTED || row.kind == MelodyPanelRowKind.LINK) {
             if (summary != null && currentAssignment(preference) != summary) {
                 setAssignment(preference, summary)
                 valueChanged = true
             }
-            // M6: keep the popup's checked entry in sync with the live value, so opening it marks the
-            // preset the device is actually on. No-op for the M4.4 jump-row fallback.
-            if (value != null) applyMenuValue(preference, value)
+            if (row.kind == MelodyPanelRowKind.SEGMENTED && value != null) applyMenuValue(preference, value)
         } else if (summary != null && currentSummary(preference) != summary) {
             setSummary(preference, summary)
             valueChanged = true

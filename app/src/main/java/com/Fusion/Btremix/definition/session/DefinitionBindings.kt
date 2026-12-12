@@ -45,10 +45,14 @@ class DefinitionBindings(
     private val support = DeclarativeProtocolSupport(definition) { key -> session.state.value(key) }
     private var closed = false
 
+    val decodeDiagnostics: DecodeDiagnosticsRecorder
+        get() = support.diagnostics
+
     fun start() {
         try {
             bindActions()
             bindNotifications()
+            bindInboundDecoders()
             jobs += scope.launch {
                 session.lifecycle.collect { lifecycle ->
                     when (lifecycle) {
@@ -94,8 +98,7 @@ class DefinitionBindings(
                 jobs += scope.launch {
                     packetFlow.collect { packet ->
                         if (!support.matchesNotification(packet, notify)) return@collect
-                        val value = support.decodeNotification(state, notify, packet.payload) ?: return@collect
-                        session.state.set(state.key, value, StateSource.NOTIFICATION)
+                        support.processNotification(session, state, notify, packet.payload)
                     }
                 }
                 return@forEach
@@ -103,8 +106,20 @@ class DefinitionBindings(
             val characteristic = characteristic(notify)
             jobs += scope.launch {
                 session.notifications(characteristic).collect { bytes ->
-                    val value = support.decodeNotification(state, notify, bytes) ?: return@collect
-                    session.state.set(state.key, value, StateSource.NOTIFICATION)
+                    support.processNotification(session, state, notify, bytes)
+                }
+            }
+        }
+    }
+
+    private fun bindInboundDecoders() {
+        val io = sessionIo as? DefinitionSessionIo ?: return
+        definition.protocol.inboundDecoders.values.forEach { decoder ->
+            val packetFlow = io.packets(decoder.channel)
+            jobs += scope.launch {
+                packetFlow.collect { packet ->
+                    if (!support.matchesInboundDecoder(packet, decoder)) return@collect
+                    support.processInboundDecoder(session, decoder, packet.payload)
                 }
             }
         }
@@ -145,7 +160,7 @@ class DefinitionBindings(
         val transaction = definition.protocol.transactions[transactionName]
             ?: return ActionResult.Failure(RuntimeError.ActionNotFound("${action.id}:$transactionName"))
         val message = transaction.requestMessage?.let { name ->
-            support.buildMessage(action, name, input)
+            support.buildMessage(action, transaction, name, input)
         }
         val io = requireNotNull(sessionIo) {
             "Definition '${definition.id}' has no controlled protocol I/O"
@@ -158,8 +173,9 @@ class DefinitionBindings(
                 ),
             )
             val value = support.resultValue(action, input)
-            if (action.resultState != null && value != null) {
-                session.state.set(action.resultState, value, StateSource.ACTION)
+            val targetState = action.resultState
+            if (targetState != null && value != null) {
+                session.state.set(targetState, value, StateSource.ACTION)
             }
             refresh(action, io)
             return ActionResult.Success(value)
@@ -173,9 +189,21 @@ class DefinitionBindings(
         )
         return when (result) {
             is TransactionResult.Success -> {
-                val value = support.resultValue(action, input)
-                if (action.resultState != null && value != null) {
-                    session.state.set(action.resultState, value, StateSource.ACTION)
+                val extraVariables = try {
+                    support.buildResponseVariables(transaction, result.response.payload)
+                } catch (error: Throwable) {
+                    return ActionResult.Failure(
+                        RuntimeError.ActionFailed(
+                            action.id,
+                            "Failed to decode responseMessage '${transaction.responseMessage}': ${error.message}",
+                            error,
+                        ),
+                    )
+                }
+                val value = support.resultValue(action, input, extraVariables)
+                val targetState = action.resultState
+                if (targetState != null && value != null) {
+                    session.state.set(targetState, value, StateSource.ACTION)
                 }
                 refresh(action, io)
                 ActionResult.Success(value)

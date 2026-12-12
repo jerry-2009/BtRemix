@@ -47,6 +47,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":definition-core"))
     implementation(project(":protocol-extension-api"))
     implementation(project(":vendor:testbed"))
     implementation(project(":vendor:xiaomi"))
@@ -70,6 +71,7 @@ dependencies {
     // Host (com.oplus.melody) class lookup for R8-renamed anchors; used from M1 onwards.
     implementation(libs.dexkit)
     testImplementation(libs.junit)
+    testImplementation(project(":tools:btxc"))
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

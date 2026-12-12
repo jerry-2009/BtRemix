@@ -10,6 +10,7 @@ import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.ProtocolSession
 import com.Fusion.Btremix.definition.api.MelodyProductId
+import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.session.SessionRegistry
 import com.Fusion.Btremix.melody.api.MelodyBridgeResult
 import com.Fusion.Btremix.melody.api.MelodyBundleCodec
@@ -25,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -65,6 +67,8 @@ internal class MelodyBridgeBinder(
 
     private val listeners = RemoteCallbackList<IMelodyBridgeListener>()
     private val watchers = ConcurrentHashMap<String, Job>()
+    private val gatingDebounceJobs = ConcurrentHashMap<String, Job>()
+    private val gatingTracker = MelodyGatingTracker()
 
     /**
      * `RemoteCallbackList` refuses *overlapping* broadcasts ("beginBroadcast() called while already in a
@@ -152,7 +156,8 @@ internal class MelodyBridgeBinder(
             log.event("melody.projection.miss", "mac" to key, "stage" to "m3")
             return null
         }
-        val result = runCatching { projection.project(device) }.getOrElse {
+        val liveState = sessions.find(key)?.state?.entries?.value.orEmpty()
+        val result = runCatching { projection.project(device, liveState = liveState) }.getOrElse {
             log.warn("melody.projection.failed", it)
             return null
         }
@@ -309,6 +314,8 @@ internal class MelodyBridgeBinder(
         definitionJob.cancel()
         watchers.values.forEach(Job::cancel)
         watchers.clear()
+        gatingDebounceJobs.values.forEach(Job::cancel)
+        gatingDebounceJobs.clear()
         listeners.kill()
         scope.cancel()
     }
@@ -352,7 +359,11 @@ internal class MelodyBridgeBinder(
     private fun syncWatchers(macs: List<String>) {
         if (closed) return
         val live = macs.toSet()
-        watchers.keys.filterNot { it in live }.forEach { mac -> watchers.remove(mac)?.cancel() }
+        watchers.keys.filterNot { it in live }.forEach { mac ->
+            watchers.remove(mac)?.cancel()
+            gatingDebounceJobs.remove(mac)?.cancel()
+            gatingTracker.forget(mac)
+        }
         var attached = false
         macs.forEach { mac ->
             if (watchers.containsKey(mac)) return@forEach
@@ -364,8 +375,35 @@ internal class MelodyBridgeBinder(
     }
 
     private suspend fun watch(mac: String, session: ProtocolSession) = coroutineScope {
-        launch { session.lifecycle.collect { push(mac) } }
-        launch { session.state.entries.collect { push(mac) } }
+        launch {
+            session.lifecycle.collect { lifecycle ->
+                push(mac)
+                checkGatingTransition(mac, lifecycle, session)
+            }
+        }
+        launch {
+            session.state.entries.collect { entries ->
+                push(mac)
+                val values = entries.mapValues { (_, e) -> e.value }
+                checkGatingTransition(mac, session.lifecycle.value, session, values)
+            }
+        }
+    }
+
+    private fun checkGatingTransition(
+        mac: String,
+        lifecycle: DeviceLifecycleState,
+        session: ProtocolSession,
+        values: Map<String, com.Fusion.Btremix.device.runtime.StateValue> = session.state.entries.value.mapValues { (_, e) -> e.value },
+    ) {
+        if (closed) return
+        val definition = registry.support(mac)?.definition
+        if (!gatingTracker.shouldReproject(mac, definition, lifecycle, values)) return
+        gatingDebounceJobs.remove(mac)?.cancel()
+        gatingDebounceJobs[mac] = scope.launch {
+            delay(GATING_REPROJECT_DEBOUNCE_MS)
+            if (!closed) broadcastSupportChanged()
+        }
     }
 
     private fun push(mac: String) {
@@ -403,5 +441,6 @@ internal class MelodyBridgeBinder(
 
     private companion object {
         const val DOORBELL_REQUEST_MIN_INTERVAL_MS = 1_000L
+        const val GATING_REPROJECT_DEBOUNCE_MS = 150L
     }
 }

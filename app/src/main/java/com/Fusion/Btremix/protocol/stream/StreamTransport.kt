@@ -2,8 +2,11 @@ package com.Fusion.Btremix.protocol.stream
 
 import com.Fusion.Btremix.core.transport.api.ByteStream
 import com.Fusion.Btremix.protocol.api.Packet
-import com.Fusion.Btremix.protocol.api.ProtocolTransport
+import com.Fusion.Btremix.protocol.api.PacketProtocolTransport
+import com.Fusion.Btremix.protocol.api.ReassemblySpec
+import com.Fusion.Btremix.protocol.api.SessionFrameTransformHolder
 import com.Fusion.Btremix.protocol.api.StreamCodec
+import com.Fusion.Btremix.protocol.extension.TransformScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +16,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,12 +49,17 @@ class StreamTransport(
     private val codec: StreamCodec,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val onBadFrame: ((BadFrameDiagnostic) -> Unit)? = null,
-) : ProtocolTransport {
+    reassembly: ReassemblySpec? = null,
+    private val transformHolder: SessionFrameTransformHolder? = null,
+    private val channelName: String = "default",
+) : PacketProtocolTransport {
     private val writeMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val framesImpl = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
+    private val packetsImpl = MutableSharedFlow<Packet>(extraBufferCapacity = 64)
     private val badFramesImpl = MutableSharedFlow<BadFrameDiagnostic>(extraBufferCapacity = 64)
     private val accumulator = codec.accumulator()
+    private val reassembler = reassembly?.let(::PacketReassembler)
     private val badFrames = AtomicLong()
 
     init {
@@ -67,8 +74,8 @@ class StreamTransport(
 
     val badFrameCount: Long get() = badFrames.get()
 
-    /** Complete wire frames decoded into [Packet]s. */
-    fun packets(): Flow<Packet> = frames().map { frame -> codec.decode(frame) }
+    /** Complete wire frames decoded (and optionally reassembled) into [Packet]s. */
+    override fun packets(): Flow<Packet> = packetsImpl.asSharedFlow()
 
     override fun notifications(): Flow<ByteArray> = frames()
 
@@ -79,6 +86,7 @@ class StreamTransport(
     suspend fun close() {
         scope.cancel()
         accumulator.reset()
+        reassembler?.reset()
         stream.close()
     }
 
@@ -88,8 +96,23 @@ class StreamTransport(
             accumulator.feed(chunk).forEach(candidates::addLast)
             while (candidates.isNotEmpty()) {
                 val frame = candidates.removeFirst()
-                val packet = try {
-                    codec.decode(frame)
+                val activeTransform = transformHolder?.transform
+                val frameForDecode = if (activeTransform?.scope == TransformScope.ENCRYPTED_SPAN) {
+                    try {
+                        transformHolder.applyInboundSpan(channelName, frame)
+                    } catch (error: Throwable) {
+                        badFrames.incrementAndGet()
+                        val diagnostic = BadFrameDiagnostic(frame.clone(), error)
+                        runCatching { onBadFrame?.invoke(diagnostic) }
+                        badFramesImpl.emit(diagnostic)
+                        accumulator.reject(frame).forEach(candidates::addLast)
+                        continue
+                    }
+                } else {
+                    frame
+                }
+                val rawPacket = try {
+                    codec.decode(frameForDecode)
                 } catch (error: Throwable) {
                     badFrames.incrementAndGet()
                     val diagnostic = BadFrameDiagnostic(frame.clone(), error)
@@ -98,8 +121,35 @@ class StreamTransport(
                     accumulator.reject(frame).forEach(candidates::addLast)
                     continue
                 }
-                codec.automaticReplies(packet).forEach { reply -> write(codec.encode(reply)) }
+                codec.automaticReplies(rawPacket).forEach { reply -> write(codec.encode(reply)) }
+                val packet = if (activeTransform?.scope == TransformScope.PACKET_PAYLOAD) {
+                    try {
+                        transformHolder.applyInboundPayload(channelName, rawPacket)
+                    } catch (error: Throwable) {
+                        badFrames.incrementAndGet()
+                        val diagnostic = BadFrameDiagnostic(frame.clone(), error)
+                        runCatching { onBadFrame?.invoke(diagnostic) }
+                        badFramesImpl.emit(diagnostic)
+                        continue
+                    }
+                } else {
+                    rawPacket
+                }
                 framesImpl.emit(frame.clone())
+                if (reassembler == null) {
+                    packetsImpl.emit(packet)
+                } else {
+                    when (val outcome = reassembler.offer(packet)) {
+                        is ReassemblyOutcome.Complete -> packetsImpl.emit(outcome.packet)
+                        ReassemblyOutcome.Pending -> Unit
+                        is ReassemblyOutcome.Dropped -> {
+                            badFrames.incrementAndGet()
+                            val diagnostic = BadFrameDiagnostic(frame.clone(), IllegalStateException(outcome.reason))
+                            runCatching { onBadFrame?.invoke(diagnostic) }
+                            badFramesImpl.emit(diagnostic)
+                        }
+                    }
+                }
             }
         }
     }

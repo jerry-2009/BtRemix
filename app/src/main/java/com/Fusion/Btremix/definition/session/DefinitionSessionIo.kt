@@ -13,6 +13,7 @@ import com.Fusion.Btremix.protocol.api.SessionRequest
 import com.Fusion.Btremix.protocol.api.SessionSubscription
 import com.Fusion.Btremix.protocol.api.TransactionResult
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
@@ -23,8 +24,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -37,10 +41,17 @@ internal class ChannelPipeline(
     val writeRaw: suspend (ByteArray) -> Unit,
     codec: PacketCodec,
     private val closeTransport: suspend () -> Unit = {},
+    decodedPackets: Flow<Packet>? = null,
+    channelName: String = DEFAULT_TRANSPORT_CHANNEL,
 ) {
     val writeMutex = Mutex()
-    val packets: Flow<Packet> = incoming.mapNotNull { bytes ->
+    private val basePackets: Flow<Packet> = decodedPackets ?: incoming.mapNotNull { bytes ->
         runCatching { codec.decode(bytes) }.getOrNull()
+    }
+    val packets: Flow<Packet> = if (channelName == DEFAULT_TRANSPORT_CHANNEL) {
+        basePackets
+    } else {
+        basePackets.map { packet -> if (packet.channel == channelName) packet else packet.copy(channel = channelName) }
     }
 
     suspend fun close() {
@@ -54,14 +65,39 @@ internal class ChannelPipeline(
  * Both adapters converge here after resolving their native endpoint (a characteristic or the raw
  * stream). Framing and transaction matching stay in the protocol runtime; script callers only see
  * logical transaction names and decoded packets.
+ *
+ * Declared channels may be attached lazily or detached during `DUAL` handoff while keeping packet
+ * subscriptions intact via per-channel [ChannelSlot] flows.
  */
 internal class DefinitionSessionIo(
     private val definition: LoadedDeviceDefinition,
     private val factory: DefinitionProtocolFactory,
-    private val channels: Map<String, ChannelPipeline>,
+    declaredChannels: Set<String>,
+    initialChannels: Map<String, ChannelPipeline>,
     lifecycle: Flow<DeviceLifecycleState>,
     dispatcher: CoroutineDispatcher,
 ) : SessionIo {
+    private class ChannelSlot {
+        val packetsFlow = MutableSharedFlow<Packet>(extraBufferCapacity = 64)
+        @Volatile var pipeline: ChannelPipeline? = null
+        @Volatile var forwardJob: Job? = null
+    }
+
+    constructor(
+        definition: LoadedDeviceDefinition,
+        factory: DefinitionProtocolFactory,
+        channels: Map<String, ChannelPipeline>,
+        lifecycle: Flow<DeviceLifecycleState>,
+        dispatcher: CoroutineDispatcher,
+    ) : this(
+        definition = definition,
+        factory = factory,
+        declaredChannels = channels.keys,
+        initialChannels = channels,
+        lifecycle = lifecycle,
+        dispatcher = dispatcher,
+    )
+
     constructor(
         definition: LoadedDeviceDefinition,
         factory: DefinitionProtocolFactory,
@@ -70,15 +106,18 @@ internal class DefinitionSessionIo(
         lifecycle: Flow<DeviceLifecycleState>,
         writeRaw: suspend (ByteArray) -> Unit,
         dispatcher: CoroutineDispatcher,
+        decodedPackets: Flow<Packet>? = null,
     ) : this(
         definition = definition,
         factory = factory,
-        channels = mapOf(
+        declaredChannels = setOf(DEFAULT_TRANSPORT_CHANNEL),
+        initialChannels = mapOf(
             DEFAULT_TRANSPORT_CHANNEL to ChannelPipeline(
                 runtime = runtime,
                 incoming = incoming,
                 writeRaw = writeRaw,
                 codec = factory.packetCodec,
+                decodedPackets = decodedPackets,
             ),
         ),
         lifecycle = lifecycle,
@@ -88,12 +127,20 @@ internal class DefinitionSessionIo(
     private val scope = CoroutineScope(
         SupervisorJob() + dispatcher + CoroutineName("DefinitionSessionIo:${definition.id}"),
     )
+    private val slots = ConcurrentHashMap<String, ChannelSlot>().apply {
+        (declaredChannels + initialChannels.keys).forEach { name ->
+            put(name, ChannelSlot())
+        }
+    }
     private val jobs = Collections.synchronizedList(mutableListOf<Job>())
     private val closed = AtomicBoolean(false)
 
     override val endpoints: Set<String> = definition.protocol.transactions.keys.toSet()
 
     init {
+        initialChannels.forEach { (name, pipeline) ->
+            attachChannel(name, pipeline)
+        }
         scope.launch {
             lifecycle.collect { state ->
                 when (state) {
@@ -107,13 +154,38 @@ internal class DefinitionSessionIo(
         }
     }
 
+    internal fun attachChannel(name: String, pipeline: ChannelPipeline) {
+        if (closed.get()) return
+        val slot = slots.computeIfAbsent(name) { ChannelSlot() }
+        slot.forwardJob?.cancel()
+        slot.pipeline = pipeline
+        slot.forwardJob = scope.launch {
+            pipeline.packets.collect { packet ->
+                slot.packetsFlow.emit(packet)
+            }
+        }
+    }
+
+    internal suspend fun detachChannel(name: String) {
+        val slot = slots[name] ?: return
+        val previous = slot.pipeline
+        slot.pipeline = null
+        slot.forwardJob?.cancel()
+        slot.forwardJob = null
+        previous?.close()
+    }
+
     internal fun packets(channel: String = DEFAULT_TRANSPORT_CHANNEL): Flow<Packet> =
-        pipeline(channel).packets
+        slot(channel).packetsFlow.asSharedFlow()
 
     override suspend fun send(bytes: ByteArray) {
+        send(bytes, DEFAULT_TRANSPORT_CHANNEL)
+    }
+
+    override suspend fun send(bytes: ByteArray, channel: String) {
         checkOpen()
         validateSize(bytes)
-        val pipe = pipeline(DEFAULT_TRANSPORT_CHANNEL)
+        val pipe = activePipeline(channel)
         pipe.writeMutex.withLock { pipe.writeRaw(bytes.clone()) }
     }
 
@@ -123,7 +195,7 @@ internal class DefinitionSessionIo(
             ?: throw IllegalArgumentException(
                 "Unknown session endpoint '${request.endpoint}'; declared ${endpoints.sorted()}",
             )
-        val pipe = pipeline(transaction.channel)
+        val pipe = activePipeline(transaction.channel)
         val declared = request.packet?.let { packet ->
             factory.transactionForPacket(request.endpoint, packet)
         } ?: factory.transaction(request.endpoint)
@@ -138,7 +210,7 @@ internal class DefinitionSessionIo(
             ?: throw IllegalArgumentException(
                 "Unknown session endpoint '${request.endpoint}'; declared ${endpoints.sorted()}",
             )
-        val pipe = pipeline(transaction.channel)
+        val pipe = activePipeline(transaction.channel)
         val declared = request.packet?.let { packet ->
             factory.transactionForPacket(request.endpoint, packet)
         } ?: factory.transaction(request.endpoint)
@@ -158,9 +230,9 @@ internal class DefinitionSessionIo(
         require(!matcher.matchRequestSequence) {
             "waitFor cannot reference a request sequence"
         }
-        val pipe = pipeline(channel)
+        val flow = packets(channel)
         return withTimeout(timeout) {
-            pipe.packets.first { packet -> matcher.matches(packet, requestSequence = null) }
+            flow.first { packet -> matcher.matches(packet, requestSequence = null) }
         }
     }
 
@@ -178,10 +250,10 @@ internal class DefinitionSessionIo(
         require(!matcher.matchRequestSequence) {
             "onFrame cannot reference a request sequence"
         }
-        val pipe = pipeline(channel)
+        val flow = packets(channel)
         val cancelled = AtomicBoolean(false)
         val job = scope.launch {
-            pipe.packets.collect { packet ->
+            flow.collect { packet ->
                 if (cancelled.get()) return@collect
                 if (!matcher.matches(packet, requestSequence = null)) return@collect
                 try {
@@ -208,14 +280,27 @@ internal class DefinitionSessionIo(
             jobs.forEach(Job::cancel)
             jobs.clear()
         }
+        val toClose = slots.values.mapNotNull { slot ->
+            slot.forwardJob?.cancel()
+            slot.forwardJob = null
+            val p = slot.pipeline
+            slot.pipeline = null
+            p
+        }
         scope.cancel()
-        channels.values.forEach { it.close() }
+        toClose.forEach { it.close() }
     }
 
-    private fun pipeline(channel: String): ChannelPipeline = channels[channel]
+    private fun slot(channel: String): ChannelSlot = slots[channel]
         ?: throw IllegalArgumentException(
-            "Unknown transport channel '$channel'; declared ${channels.keys.sorted()}",
+            "Unknown transport channel '$channel'; declared ${slots.keys.sorted()}",
         )
+
+    private fun activePipeline(channel: String): ChannelPipeline {
+        val slot = slot(channel)
+        return slot.pipeline
+            ?: throw IllegalStateException("Transport channel '$channel' is not active")
+    }
 
     private fun checkOpen() {
         check(!closed.get()) { "Session I/O is closed" }

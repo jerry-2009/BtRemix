@@ -5,8 +5,8 @@ import com.Fusion.Btremix.protocol.api.MessageCodec
 import java.time.Instant
 import java.util.UUID
 
-/** Direction of one captured GATT operation. */
-enum class MonitorDirection { READ, WRITE, NOTIFY }
+/** Direction of one captured GATT operation or runtime diagnostic. */
+enum class MonitorDirection { READ, WRITE, NOTIFY, DIAGNOSTIC }
 
 /**
  * One GATT operation recorded during a session. Payloads are copied so the monitor never aliases
@@ -34,6 +34,7 @@ data class MonitorEntry(
         return direction.name.lowercase().contains(needle) ||
             characteristicUuid.toString().contains(needle) ||
             serviceUuid.toString().contains(needle) ||
+            (detail?.lowercase()?.contains(needle) == true) ||
             payload.toHex().lowercase().contains(needle)
     }
 }

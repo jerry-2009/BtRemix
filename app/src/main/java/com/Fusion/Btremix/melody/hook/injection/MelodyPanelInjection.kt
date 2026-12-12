@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import com.Fusion.Btremix.BuildConfig
+import com.Fusion.Btremix.melody.api.MelodyDeepLinkContract
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.api.MelodyBridgeResult
 import com.Fusion.Btremix.melody.api.MelodyPanelApplyResult
@@ -500,6 +501,18 @@ internal class MelodyPanelInjection(
                     sliderPresenter = picker,
                     loader = loader,
                     log = MelodyGroupLog { name, fields -> log.event(name, *fields.toTypedArray()) },
+                    linkLauncher = MelodyPanelLinkLauncher { ctx, targetMac, targetTab ->
+                        val launcherContext = ctx ?: appContext ?: return@MelodyPanelLinkLauncher false
+                        val deepLink = Intent(MelodyDeepLinkContract.ACTION_OPEN_DEVICE_PANEL)
+                            .setPackage(MelodyDeepLinkContract.TARGET_PACKAGE)
+                            .putExtra(MelodyDeepLinkContract.EXTRA_MAC, targetMac)
+                            .putExtra(MelodyDeepLinkContract.EXTRA_TAB, targetTab)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching {
+                            launcherContext.startActivity(deepLink)
+                            true
+                        }.getOrDefault(false)
+                    },
                 ),
             )
         }.onFailure { log.warn("melody.panel.group_failed", it) }

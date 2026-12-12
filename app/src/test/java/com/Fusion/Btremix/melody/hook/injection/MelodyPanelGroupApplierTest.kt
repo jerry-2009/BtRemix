@@ -26,6 +26,50 @@ import org.junit.Test
 class MelodyPanelGroupApplierTest {
 
     @Test
+    fun apply_supportsMultipleGroupsAndLinkRows_andHidesDroppedGroup() {
+        val screen = FakeScreen()
+        val sound = screen.addGroup("sound", order = 5)
+        screen.addRow("pref_jump_donor", layout = LAYOUT_RES)
+
+        val multiPolicy = MelodyPanelPolicy(
+            sectionTitle = "高级功能",
+            groups = listOf(
+                MelodyPanelGroup(
+                    key = MelodyPanelGroup.ADVANCED_KEY,
+                    title = "Sound",
+                    rows = listOf(upscalingRow()),
+                ),
+                MelodyPanelGroup(
+                    key = "melody_bridge_group_2",
+                    title = "Shortcuts",
+                    rows = listOf(
+                        MelodyPanelRow(
+                            kind = MelodyPanelRowKind.LINK,
+                            key = "melody_bridge_eq_link",
+                            title = "10-Band EQ",
+                            state = "eqPreset",
+                            target = "eq",
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(apply(screen, multiPolicy, stateText = { state -> if (state == "eqPreset") "Vocal" else "true" }))
+        val categories = screen.children().filterIsInstance<COUIPreferenceCategory>()
+        assertEquals(listOf(MelodyPanelGroup.ADVANCED_KEY, "melody_bridge_group_2"), categories.map { it.getKey() })
+        assertEquals(6, categories[0].getOrder())
+        assertEquals(7, categories[1].getOrder())
+        val linkPref = categories[1].children().filterIsInstance<COUIPreference>().single()
+        assertEquals("10-Band EQ", linkPref.getTitle())
+        assertEquals("Vocal", linkPref.getAssignment())
+
+        // Shrinking back to single group hides group 2 cleanly
+        apply(screen, policy(upscalingRow()), stateText = { "true" })
+        assertTrue(categories[0].isVisible())
+        assertFalse(categories[1].isVisible())
+    }
+
+    @Test
     fun apply_insertsTheGroupAfterSoundAndFillsTheRows() {
         val screen = FakeScreen()
         val sound = screen.addGroup("sound", order = 5)

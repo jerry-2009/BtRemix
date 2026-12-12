@@ -17,13 +17,16 @@ class FakeByteStream : ByteStream {
     val writes = mutableListOf<ByteArray>()
     var closed = false
         private set
+    var onWrite: suspend (ByteArray) -> Unit = {}
 
     val subscriptionCount: StateFlow<Int> get() = input.subscriptionCount
 
     override fun incoming(): Flow<ByteArray> = input.asSharedFlow()
 
     override suspend fun write(bytes: ByteArray) {
-        writes += bytes.clone()
+        val copy = bytes.clone()
+        writes += copy
+        onWrite(copy)
     }
 
     override suspend fun close() {

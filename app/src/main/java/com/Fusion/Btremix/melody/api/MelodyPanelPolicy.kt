@@ -31,9 +31,15 @@ data class MelodyPanelPolicy(
      */
     val group: MelodyPanelGroup? = null,
     val missingReason: String? = null,
+    /** Ordered list of custom Tier-2 groups (`panel.groups[]`, D3). Falls back to [group]. */
+    val groups: List<MelodyPanelGroup> = listOfNotNull(group),
 ) {
     /** True when the envelope carried a usable `panel` node; false for the inert/degraded policy. */
     val present: Boolean get() = missingReason == null
+
+    /** Ordered non-empty groups carried by this policy (`groups[]` preferred, else legacy `group`). */
+    val effectiveGroups: List<MelodyPanelGroup>
+        get() = if (groups.isNotEmpty()) groups else listOfNotNull(group)
 
     companion object {
         /** Degradation reasons, kept as constants so logs, hooks and tests share one spelling. */

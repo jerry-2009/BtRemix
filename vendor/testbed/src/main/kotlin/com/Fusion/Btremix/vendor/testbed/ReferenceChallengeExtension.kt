@@ -15,7 +15,7 @@ import com.Fusion.Btremix.protocol.extension.ProtocolExtensionInstance
  */
 class ReferenceChallengeExtension : ProtocolExtension {
     override val id: String = ID
-    override val apiVersion: Int = ProtocolExtension.CURRENT_API_VERSION
+    override val apiVersion: Int = ProtocolExtension.API_VERSION_1
     override val entries: Set<String> = setOf(ENTRY)
 
     override fun create(runtime: ExtensionRuntime): ProtocolExtensionInstance =

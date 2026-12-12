@@ -21,6 +21,17 @@ object MelodyStateTexts {
         return out
     }
 
+    /** Decodes every snapshot entry's scalar/raw [WireValue] for deferred binding lookups. */
+    fun rawValuesOfSnapshot(snapshot: MelodySnapshot): Map<String, WireValue> {
+        if (snapshot.state.isEmpty) return emptyMap()
+        val out = LinkedHashMap<String, WireValue>()
+        for (key in snapshot.state.keySet()) {
+            val entry = snapshot.state.getBundle(key) ?: continue
+            out[key] = MelodyBundleCodec.decodeEntry(entry).value
+        }
+        return out
+    }
+
     /** The display form of one wire value, or `null` when it is not a scalar. */
     fun textOf(value: WireValue): String? = when (value) {
         is WireValue.Bool -> value.value.toString()

@@ -200,15 +200,16 @@ class SamplePackageTest {
         assertEquals("segmented", framing.codec)
         assertEquals(SequenceFunction.INCREMENT, requireNotNull(framing.sequence).function)
         assertEquals(SequenceStart.Fixed(0), requireNotNull(framing.sequence).start)
-        assertEquals(3, requireNotNull(framing.segmented).request.segments.first().width)
-        assertEquals(0xEF, framing.segmented.request.segments.last().constant?.single()?.toInt()?.and(0xff))
+        val segmented = requireNotNull(framing.segmented)
+        assertEquals(3, segmented.request.segments.first().width)
+        assertEquals(0xEF, segmented.request.segments.last().constant?.single()?.toInt()?.and(0xff))
         assertArrayEquals(
             byteArrayOf(0xC7.toByte()),
-            framing.segmented.request.segments[1].constantAlternatives.single(),
+            segmented.request.segments[1].constantAlternatives.single(),
         )
         assertArrayEquals(
             byteArrayOf(0x04),
-            framing.segmented.response.segments[1].constant,
+            segmented.response.segments[1].constant,
         )
 
         assertTrue("RCSP over SPP does not inject AF00 authentication", definition.manifest.extensions.isEmpty())
@@ -295,6 +296,7 @@ class SamplePackageTest {
         is UiNode.Button -> "button"
         is UiNode.Segmented -> "segmented"
         is UiNode.Progress -> "progress"
+        is UiNode.Link -> "link"
     }
 
     private fun samplePackageFiles(): List<File> = CANDIDATES

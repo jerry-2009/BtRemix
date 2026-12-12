@@ -7,6 +7,7 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.MelodySectionDefinition
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
 import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.device.registry.DeviceIdentityCache
 import com.Fusion.Btremix.melody.api.MelodyMac
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,6 +57,7 @@ class MelodySupportRegistry(
     private val packages: StateFlow<List<DevicePackage>>,
     private val rfcomm: RfcommManager,
     private val scope: CoroutineScope,
+    private val identityCache: DeviceIdentityCache? = null,
     /** Called after the managed set changes; the app wires this to the structured bridge log. */
     private val onManagedChanged: (List<String>) -> Unit = {},
 ) {
@@ -131,7 +133,8 @@ class MelodySupportRegistry(
             .map { it.definition }
             .filter { it.melody != null }
         val next = LinkedHashMap<String, MelodyManagedDevice>()
-        bonded.filter { it.bonded }.forEach { device ->
+        bonded.filter { it.bonded }.forEach { rawDevice ->
+            val device = identityCache?.enrich(rawDevice) ?: rawDevice
             val matched = definitions.asSequence()
                 .mapNotNull { definition ->
                     DefinitionMatcher.rank(definition, DeviceMatchInput.Classic(device))

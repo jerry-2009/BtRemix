@@ -1,9 +1,13 @@
 package com.Fusion.Btremix.device.runtime
 
-import com.Fusion.Btremix.core.classic.api.RfcommConnection
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
+import com.Fusion.Btremix.core.classic.api.RfcommConnection
+import com.Fusion.Btremix.core.l2cap.api.L2capConnection
+import com.Fusion.Btremix.core.transport.api.ByteStream
 import com.Fusion.Btremix.core.transport.api.TransportState
 import com.Fusion.Btremix.protocol.api.Packet
+import com.Fusion.Btremix.protocol.api.ReassemblySpec
+import com.Fusion.Btremix.protocol.api.SessionFrameTransformHolder
 import com.Fusion.Btremix.protocol.api.StreamCodec
 import com.Fusion.Btremix.protocol.stream.StreamTransport
 import java.time.Clock
@@ -37,11 +41,34 @@ import kotlinx.coroutines.sync.withLock
  */
 class StreamDeviceSession(
     override val device: BleDevice,
-    private val connection: RfcommConnection,
+    private val stream: ByteStream,
+    private val transportState: StateFlow<TransportState>,
     private val codec: StreamCodec,
     private val clock: Clock = Clock.systemUTC(),
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    reassembly: ReassemblySpec? = null,
+    transformHolder: SessionFrameTransformHolder? = null,
 ) : ProtocolSession {
+    constructor(
+        device: BleDevice,
+        connection: RfcommConnection,
+        codec: StreamCodec,
+        clock: Clock = Clock.systemUTC(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        reassembly: ReassemblySpec? = null,
+        transformHolder: SessionFrameTransformHolder? = null,
+    ) : this(device, connection, connection.state, codec, clock, dispatcher, reassembly, transformHolder)
+
+    constructor(
+        device: BleDevice,
+        connection: L2capConnection,
+        codec: StreamCodec,
+        clock: Clock = Clock.systemUTC(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        reassembly: ReassemblySpec? = null,
+        transformHolder: SessionFrameTransformHolder? = null,
+    ) : this(device, connection, connection.state, codec, clock, dispatcher, reassembly, transformHolder)
+
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val eventBus = EventBus(clock)
     private val stateImpl = InMemoryStateStore(clock)
@@ -52,7 +79,13 @@ class StreamDeviceSession(
     private var connectionMonitor: Job? = null
     @Volatile private var closed = false
 
-    val transport: StreamTransport = StreamTransport(connection, codec, dispatcher)
+    val transport: StreamTransport = StreamTransport(
+        stream = stream,
+        codec = codec,
+        dispatcher = dispatcher,
+        reassembly = reassembly,
+        transformHolder = transformHolder,
+    )
 
     override val lifecycle: StateFlow<DeviceLifecycleState> = lifecycleImpl.asStateFlow()
     override val state: StateStore = stateImpl
@@ -92,7 +125,7 @@ class StreamDeviceSession(
         transition(DeviceLifecycleState.Connected)
         transition(DeviceLifecycleState.Initializing)
         connectionMonitor = scope.launch {
-            connection.state
+            transportState
                 .filter { it is TransportState.Disconnected || it is TransportState.Error }
                 .collectLatest { state ->
                     if (!closed) {
@@ -135,6 +168,26 @@ class StreamDeviceSession(
 
     override suspend fun reportError(error: RuntimeError) {
         eventBus.emit(DeviceEvent.Error(device.id, now(), error))
+    }
+
+    override suspend fun emitDecodeDiagnostic(
+        decoderId: String,
+        stateKey: String?,
+        error: String,
+        payloadPreview: ByteArray,
+        failureCount: Long,
+    ) {
+        eventBus.emit(
+            DeviceEvent.DecodeDiagnostic(
+                deviceId = device.id,
+                timestamp = now(),
+                decoderId = decoderId,
+                stateKey = stateKey,
+                error = error,
+                payloadPreview = payloadPreview.clone(),
+                failureCount = failureCount,
+            ),
+        )
     }
 
     override fun registerAction(id: String, handler: DeviceActionHandler) {

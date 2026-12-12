@@ -333,6 +333,8 @@ object MelodyProviderMerge {
             ?: return MelodyPanelPolicy.missing(sectionTitle, MelodyPanelPolicy.FIELD_HIDE_KEYS)
         val greyKeys = panelKeySet(panel, "greyKeys")
             ?: return MelodyPanelPolicy.missing(sectionTitle, MelodyPanelPolicy.FIELD_GREY_KEYS)
+        val legacyGroup = panelGroupOf(panel.values["group"])
+        val parsedGroups = panelGroupsOf(panel.values["groups"], fallbackGroup = legacyGroup)
         return MelodyPanelPolicy(
             sectionTitle = sectionTitle,
             hideSections = hideSections,
@@ -340,8 +342,60 @@ object MelodyProviderMerge {
             greyKeys = greyKeys,
             // M4.3c: the self-built「高级功能」group. It is an additive node, so a malformed one only
             // drops the group (nothing is inserted); the hide/grey policy above stays in force.
-            group = panelGroupOf(panel.values["group"]),
+            group = parsedGroups.firstOrNull() ?: legacyGroup,
+            groups = parsedGroups,
         )
+    }
+
+    /** Parses the envelope's optional top-level `bindings` contract (v5+), falling back to [MelodyBindingsPolicy.DEFAULT]. */
+    fun bindingsOf(envelopeJson: String?): MelodyBindingsPolicy {
+        val envelope = envelopeJson
+            ?.let { runCatching { JsonParser.parse(it) as? JsonValue.Object }.getOrNull() }
+            ?: return MelodyBindingsPolicy.DEFAULT
+        val obj = envelope.values["bindings"] as? JsonValue.Object
+            ?: return MelodyBindingsPolicy.DEFAULT
+        val battery = obj.values["battery"] as? JsonValue.Object
+        val anc = obj.values["anc"] as? JsonValue.Object
+        val wear = obj.values["wear"] as? JsonValue.Object
+        val caseKeys = buildList {
+            stringField(battery ?: JsonValue.Object(emptyMap()), "case")?.let(::add)
+            if (battery != null) {
+                stringList(battery.values["caseKeys"]).forEach { key ->
+                    if (key.isNotBlank() && key !in this) add(key)
+                }
+            }
+        }.ifEmpty { MelodyBindingsPolicy.DEFAULT_BATTERY_CASE_KEYS }
+        val wearKeys = buildList {
+            if (wear != null) {
+                stringField(wear, "bothInEar")?.let(::add)
+                stringList(wear.values["keys"]).forEach { key ->
+                    if (key.isNotBlank() && key !in this) add(key)
+                }
+            }
+        }.ifEmpty { MelodyBindingsPolicy.DEFAULT_WEAR_KEYS }
+        return MelodyBindingsPolicy(
+            batteryLeft = battery?.let { stringField(it, "left") } ?: MelodyBindingsPolicy.DEFAULT_BATTERY_LEFT,
+            batteryRight = battery?.let { stringField(it, "right") } ?: MelodyBindingsPolicy.DEFAULT_BATTERY_RIGHT,
+            batteryCaseKeys = caseKeys,
+            batteryLeftCharging = battery?.let { stringField(it, "leftCharging") },
+            batteryRightCharging = battery?.let { stringField(it, "rightCharging") },
+            batteryCaseCharging = battery?.let { stringField(it, "caseCharging") },
+            ancModeState = anc?.let { stringField(it, "modeState") } ?: MelodyBindingsPolicy.DEFAULT_ANC_MODE_STATE,
+            ancModeAction = anc?.let { stringField(it, "modeAction") },
+            ancModeParam = anc?.let { stringField(it, "modeParam") },
+            ancLevelState = anc?.let { stringField(it, "levelState") } ?: MelodyBindingsPolicy.DEFAULT_ANC_LEVEL_STATE,
+            ancLevelAction = anc?.let { stringField(it, "levelAction") },
+            ancLevelParam = anc?.let { stringField(it, "levelParam") },
+            wearKeys = wearKeys,
+            nativeRoutedStates = stringList(obj.values["nativeRoutedStates"]).toSet(),
+            nativeRoutedActions = stringList(obj.values["nativeRoutedActions"]).toSet(),
+        )
+    }
+
+    private fun panelGroupsOf(value: JsonValue?, fallbackGroup: MelodyPanelGroup?): List<MelodyPanelGroup> {
+        val array = value as? JsonValue.Array ?: return listOfNotNull(fallbackGroup)
+        val parsed = array.values.mapNotNull(::panelGroupOf).take(MelodyPanelGroup.MAX_GROUPS)
+        return if (parsed.isNotEmpty()) parsed else listOfNotNull(fallbackGroup)
     }
 
     /**
@@ -377,6 +431,12 @@ object MelodyProviderMerge {
         val argsNode = obj.values["args"]
         val args = panelArgsOf(argsNode)
         val argsMalformed = argsNode != null && args == null
+        val rawTarget = stringField(obj, "target")
+        val target = if (kind == MelodyPanelRowKind.LINK) {
+            MelodyDeepLinkContract.sanitizeTarget(rawTarget) ?: return null
+        } else {
+            null
+        }
         return MelodyPanelRow(
             kind = kind,
             key = key,
@@ -393,6 +453,7 @@ object MelodyProviderMerge {
             step = number(obj.values["step"]),
             unit = (obj.values["unit"] as? JsonValue.StringValue)?.value?.takeIf { it.isNotBlank() },
             unavailable = ((obj.values["unavailable"] as? JsonValue.BooleanValue)?.value ?: false) || argsMalformed,
+            target = target,
         )
     }
 

@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 import com.Fusion.Btremix.melody.bridge.MelodyHostUpdateTracker
 import com.Fusion.Btremix.ui.shell.DeviceCenterApp
+import com.Fusion.Btremix.ui.shell.DevicePanelDeepLink
 
 /**
  * Single activity hosting the Device Center shell (DEVICE_CENTER_UI_PLAN §6).
@@ -17,13 +18,13 @@ import com.Fusion.Btremix.ui.shell.DeviceCenterApp
  */
 class MainActivity : ComponentActivity() {
 
-    /** Set from the notification / explicit intent so a cold start lands on the Melody diagnostics. */
+    /** Set from notifications or validated Tier-3 DeepLinks so cold/warm starts navigate cleanly. */
     private val requestedPage = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestedPage.value = intent?.getStringExtra(MelodyHostUpdateTracker.EXTRA_PAGE)
+        requestedPage.value = resolveRouteFromIntent(intent)
         setContent {
             DeviceCenterApp(
                 initialRoute = requestedPage.value,
@@ -35,6 +36,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        requestedPage.value = intent.getStringExtra(MelodyHostUpdateTracker.EXTRA_PAGE)
+        requestedPage.value = resolveRouteFromIntent(intent)
+    }
+
+    private fun resolveRouteFromIntent(intent: Intent?): String? {
+        DevicePanelDeepLink.fromIntent(intent)?.let { return it.toRoute() }
+        return intent?.getStringExtra(MelodyHostUpdateTracker.EXTRA_PAGE)
     }
 }

@@ -3,6 +3,7 @@ package com.Fusion.Btremix.device.registry
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.bluetooth.api.BleScanResult
 import com.Fusion.Btremix.core.classic.api.ClassicDevice
+import com.Fusion.Btremix.core.classic.api.ClassicDeviceId
 import com.Fusion.Btremix.definition.api.DeviceMatchInput
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
 import com.Fusion.Btremix.definition.packages.DevicePackage
@@ -29,6 +30,7 @@ data class DiscoveredDevice(
     val rssi: Int? = null,
     val bonded: Boolean = true,
     val serviceUuids: List<UUID> = emptyList(),
+    val deviceId: ClassicDeviceId? = null,
 ) {
     /** Normalised MAC, used as the registry key. */
     val key: String get() = SessionRegistry.normalize(mac)
@@ -111,13 +113,22 @@ class DeviceRegistry(
 
     private fun DiscoveredDevice.toMatchInput(): DeviceMatchInput = when (kind) {
         DeviceDiscoveryKind.BLE_SCAN -> DeviceMatchInput.Advertisement(
-            BleScanResult(
+            scan = BleScanResult(
                 device = BleDevice(mac, name, mac),
                 rssi = rssi ?: 0,
                 serviceUuids = serviceUuids,
             ),
+            deviceId = deviceId,
         )
-        else -> DeviceMatchInput.Classic(ClassicDevice(address = mac, name = name, bonded = bonded))
+        else -> DeviceMatchInput.Classic(
+            ClassicDevice(
+                address = mac,
+                name = name,
+                bonded = bonded,
+                serviceUuids = serviceUuids,
+                deviceId = deviceId,
+            ),
+        )
     }
 
     private fun DevicePackage.toEntry(

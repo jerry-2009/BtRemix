@@ -50,9 +50,20 @@ interface StateStore {
 
     suspend fun remove(key: String): StateEntry?
     suspend fun clear()
+
+    /** Atomically commits multiple state updates as one snapshot while emitting per-key changes. */
+    suspend fun setBatch(
+        updates: Map<String, StateValue>,
+        source: StateSource = StateSource.RUNTIME,
+        quality: StateQuality = StateQuality.FRESH,
+        timestamp: Instant? = null,
+    ) {
+        updates.forEach { (key, value) -> set(key, value, source, quality, timestamp) }
+    }
 }
 
 class InMemoryStateStore(private val clock: Clock = Clock.systemUTC()) : StateStore {
+    private val writeLock = Any()
     private val values = ConcurrentHashMap<String, StateEntry>()
     private val entriesImpl = MutableStateFlow<Map<String, StateEntry>>(emptyMap())
     private val changesImpl = MutableSharedFlow<StateChange>(extraBufferCapacity = 64)
@@ -73,19 +84,50 @@ class InMemoryStateStore(private val clock: Clock = Clock.systemUTC()) : StateSt
     ) {
         require(key.isNotBlank()) { "State key cannot be blank" }
         val entry = StateEntry(value, timestamp ?: clock.instant(), source, quality)
-        val previous = values.put(key, entry)
-        entriesImpl.value = values.toMap()
+        val previous = synchronized(writeLock) {
+            val prev = values.put(key, entry)
+            entriesImpl.value = values.toMap()
+            prev
+        }
         changesImpl.emit(StateChange(key, previous, entry))
     }
 
+    override suspend fun setBatch(
+        updates: Map<String, StateValue>,
+        source: StateSource,
+        quality: StateQuality,
+        timestamp: Instant?,
+    ) {
+        if (updates.isEmpty()) return
+        updates.keys.forEach { key ->
+            require(key.isNotBlank()) { "State key cannot be blank" }
+        }
+        val effectiveTime = timestamp ?: clock.instant()
+        val changes = synchronized(writeLock) {
+            val recorded = ArrayList<StateChange>(updates.size)
+            updates.forEach { (key, value) ->
+                val entry = StateEntry(value, effectiveTime, source, quality)
+                val previous = values.put(key, entry)
+                recorded += StateChange(key, previous, entry)
+            }
+            entriesImpl.value = values.toMap()
+            recorded
+        }
+        changes.forEach { change -> changesImpl.emit(change) }
+    }
+
     override suspend fun remove(key: String): StateEntry? {
-        val previous = values.remove(key) ?: return null
-        entriesImpl.value = values.toMap()
-        return previous
+        return synchronized(writeLock) {
+            val previous = values.remove(key) ?: return@synchronized null
+            entriesImpl.value = values.toMap()
+            previous
+        }
     }
 
     override suspend fun clear() {
-        values.clear()
-        entriesImpl.value = emptyMap()
+        synchronized(writeLock) {
+            values.clear()
+            entriesImpl.value = emptyMap()
+        }
     }
 }

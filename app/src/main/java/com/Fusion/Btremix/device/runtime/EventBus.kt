@@ -88,4 +88,33 @@ sealed interface DeviceEvent {
     data class ActionFailed(override val deviceId: String, override val timestamp: Instant, val action: DeviceAction, val error: RuntimeError) : DeviceEvent
     data class ScriptEmitted(override val deviceId: String, override val timestamp: Instant, val name: String, val value: StateValue) : DeviceEvent
     data class Error(override val deviceId: String, override val timestamp: Instant, val error: RuntimeError) : DeviceEvent
+    data class DecodeDiagnostic(
+        override val deviceId: String,
+        override val timestamp: Instant,
+        val decoderId: String,
+        val stateKey: String?,
+        val error: String,
+        val payloadPreview: ByteArray,
+        val failureCount: Long = 1,
+    ) : DeviceEvent {
+        override fun equals(other: Any?): Boolean = other is DecodeDiagnostic &&
+            deviceId == other.deviceId &&
+            timestamp == other.timestamp &&
+            decoderId == other.decoderId &&
+            stateKey == other.stateKey &&
+            error == other.error &&
+            failureCount == other.failureCount &&
+            payloadPreview.contentEquals(other.payloadPreview)
+
+        override fun hashCode(): Int {
+            var result = deviceId.hashCode()
+            result = 31 * result + timestamp.hashCode()
+            result = 31 * result + decoderId.hashCode()
+            result = 31 * result + (stateKey?.hashCode() ?: 0)
+            result = 31 * result + error.hashCode()
+            result = 31 * result + failureCount.hashCode()
+            result = 31 * result + payloadPreview.contentHashCode()
+            return result
+        }
+    }
 }

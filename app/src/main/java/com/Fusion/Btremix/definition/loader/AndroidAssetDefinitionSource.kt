@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.definition.loader
 
 import android.content.res.AssetManager
+import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 
 class AndroidAssetDefinitionSource(private val assets: AssetManager) : DefinitionSource {
     override fun read(path: String): String = assets.open(path).bufferedReader().use { it.readText() }
@@ -10,3 +11,8 @@ class AndroidAssetDefinitionSource(private val assets: AssetManager) : Definitio
         ?.sorted()
         ?: emptyList()
 }
+
+fun DefinitionLoader.loadAssets(
+    source: AndroidAssetDefinitionSource,
+    directory: String = "definitions",
+): List<LoadedDeviceDefinition> = source.paths(directory).map { load(source, "$directory/$it") }

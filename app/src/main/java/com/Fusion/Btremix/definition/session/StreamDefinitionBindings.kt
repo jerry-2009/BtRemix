@@ -5,6 +5,7 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
+import com.Fusion.Btremix.device.runtime.ProtocolSession
 import com.Fusion.Btremix.device.runtime.RuntimeError
 import com.Fusion.Btremix.device.runtime.StateSource
 import com.Fusion.Btremix.device.runtime.StreamDeviceSession
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
  *   the UI when a device ignores one of them.
  */
 class StreamDefinitionBindings(
-    private val session: StreamDeviceSession,
+    private val session: ProtocolSession,
     private val definition: LoadedDeviceDefinition,
     private val sessionIo: SessionIo,
     dispatcher: CoroutineDispatcher,
@@ -41,10 +42,14 @@ class StreamDefinitionBindings(
     private val support = DeclarativeProtocolSupport(definition) { key -> session.state.value(key) }
     private var closed = false
 
+    val decodeDiagnostics: DecodeDiagnosticsRecorder
+        get() = support.diagnostics
+
     fun start() {
         try {
             bindActions()
             bindNotifications()
+            bindInboundDecoders()
             jobs += scope.launch {
                 session.lifecycle.collect { lifecycle ->
                     when (lifecycle) {
@@ -77,14 +82,28 @@ class StreamDefinitionBindings(
     }
 
     private fun bindNotifications() {
+        val io = sessionIo as? DefinitionSessionIo
         definition.states.values.forEach { state ->
             val notify = state.notify ?: return@forEach
             if (notify.payloadTypes.isEmpty() && notify.matcher == null) return@forEach
+            val packetFlow = io?.packets(notify.channel) ?: (session as? StreamDeviceSession)?.packets() ?: return@forEach
             jobs += scope.launch {
-                session.packets().collect { packet ->
+                packetFlow.collect { packet ->
                     if (!support.matchesNotification(packet, notify)) return@collect
-                    val value = support.decodeNotification(state, notify, packet.payload) ?: return@collect
-                    session.state.set(state.key, value, StateSource.NOTIFICATION)
+                    support.processNotification(session, state, notify, packet.payload)
+                }
+            }
+        }
+    }
+
+    private fun bindInboundDecoders() {
+        val io = sessionIo as? DefinitionSessionIo
+        definition.protocol.inboundDecoders.values.forEach { decoder ->
+            val packetFlow = io?.packets(decoder.channel) ?: (session as? StreamDeviceSession)?.packets() ?: return@forEach
+            jobs += scope.launch {
+                packetFlow.collect { packet ->
+                    if (!support.matchesInboundDecoder(packet, decoder)) return@collect
+                    support.processInboundDecoder(session, decoder, packet.payload)
                 }
             }
         }
@@ -106,7 +125,9 @@ class StreamDefinitionBindings(
         val transactionName = requireNotNull(action.transaction)
         val transaction = definition.protocol.transactions[transactionName]
             ?: return ActionResult.Failure(RuntimeError.ActionNotFound("${action.id}:$transactionName"))
-        val message = transaction.requestMessage?.let { name -> support.buildMessage(action, name, input) }
+        val message = transaction.requestMessage?.let { name ->
+            support.buildMessage(action, transaction, name, input)
+        }
         if (!transaction.expectsResponse) {
             // The peer only acknowledges this command at the framing layer; do not wait for a payload.
             sessionIo.send(
@@ -116,8 +137,9 @@ class StreamDefinitionBindings(
                 ),
             )
             val value = support.resultValue(action, input)
-            if (action.resultState != null && value != null) {
-                session.state.set(action.resultState, value, StateSource.ACTION)
+            val targetState = action.resultState
+            if (targetState != null && value != null) {
+                session.state.set(targetState, value, StateSource.ACTION)
             }
             refresh(action)
             return ActionResult.Success(value)
@@ -132,9 +154,21 @@ class StreamDefinitionBindings(
             )
         ) {
             is TransactionResult.Success -> {
-                val value = support.resultValue(action, input)
-                if (action.resultState != null && value != null) {
-                    session.state.set(action.resultState, value, StateSource.ACTION)
+                val extraVariables = try {
+                    support.buildResponseVariables(transaction, result.response.payload)
+                } catch (error: Throwable) {
+                    return ActionResult.Failure(
+                        RuntimeError.ActionFailed(
+                            action.id,
+                            "Failed to decode responseMessage '${transaction.responseMessage}': ${error.message}",
+                            error,
+                        ),
+                    )
+                }
+                val value = support.resultValue(action, input, extraVariables)
+                val targetState = action.resultState
+                if (targetState != null && value != null) {
+                    session.state.set(targetState, value, StateSource.ACTION)
                 }
                 refresh(action)
                 ActionResult.Success(value)

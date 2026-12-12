@@ -6,6 +6,7 @@ import com.Fusion.Btremix.core.bluetooth.api.BleConnection
 import com.Fusion.Btremix.core.bluetooth.api.BleService
 import com.Fusion.Btremix.core.bluetooth.api.ConnectionState
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
@@ -129,6 +130,7 @@ class DeviceSimulator(
 internal fun topologyOf(definition: LoadedDeviceDefinition): List<BleService> {
     val characteristics = linkedMapOf<UUID, LinkedHashMap<UUID, MutableSet<BleCharacteristicProperty>>>()
     fun declare(service: String, characteristic: String, vararg properties: BleCharacteristicProperty) {
+        if (service.isBlank() || characteristic.isBlank()) return
         val serviceUuid = runCatching { UUID.fromString(service) }.getOrNull() ?: return
         val characteristicUuid = runCatching { UUID.fromString(characteristic) }.getOrNull() ?: return
         val byUuid = characteristics.getOrPut(serviceUuid) { linkedMapOf() }
@@ -137,27 +139,30 @@ internal fun topologyOf(definition: LoadedDeviceDefinition): List<BleService> {
     }
 
     definition.protocol.transport?.let { transport ->
-        transport.characteristic?.let { characteristic ->
-            declare(
-                transport.service,
-                characteristic,
-                BleCharacteristicProperty.WRITE,
-                BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
-                BleCharacteristicProperty.NOTIFY,
-            )
-        }
-        transport.writeCharacteristic?.let { writeCharacteristic ->
-            declare(
-                transport.service,
-                writeCharacteristic,
-                BleCharacteristicProperty.WRITE,
-                BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
-            )
-        }
-        transport.notifyCharacteristic?.let { notifyCharacteristic ->
-            declare(transport.service, notifyCharacteristic, BleCharacteristicProperty.NOTIFY)
+        if (transport.type == TransportType.GATT) {
+            transport.characteristic?.let { characteristic ->
+                declare(
+                    transport.service,
+                    characteristic,
+                    BleCharacteristicProperty.WRITE,
+                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
+                    BleCharacteristicProperty.NOTIFY,
+                )
+            }
+            transport.writeCharacteristic?.let { writeCharacteristic ->
+                declare(
+                    transport.service,
+                    writeCharacteristic,
+                    BleCharacteristicProperty.WRITE,
+                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
+                )
+            }
+            transport.notifyCharacteristic?.let { notifyCharacteristic ->
+                declare(transport.service, notifyCharacteristic, BleCharacteristicProperty.NOTIFY)
+            }
         }
         transport.channels.values.forEach { channel ->
+            if ((channel.type ?: transport.type) != TransportType.GATT) return@forEach
             val service = channel.service ?: transport.service
             channel.characteristic?.let { characteristic ->
                 declare(

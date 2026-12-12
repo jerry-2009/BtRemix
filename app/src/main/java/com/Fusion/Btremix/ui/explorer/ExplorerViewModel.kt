@@ -14,6 +14,7 @@ import com.Fusion.Btremix.core.logging.LogCategory
 import com.Fusion.Btremix.core.logging.LogEntry
 import com.Fusion.Btremix.core.permissions.AndroidBluetoothPermissionManager
 import com.Fusion.Btremix.core.permissions.PermissionStatus
+import com.Fusion.Btremix.definition.api.DeviceMatchInput
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
@@ -26,6 +27,7 @@ import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.runtime.DeviceSession
 import com.Fusion.Btremix.device.runtime.ProtocolSession
 import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.device.session.DeviceSessionOpener
 import com.Fusion.Btremix.device.session.SessionRegistry
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -98,6 +100,15 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     private val sessions: SessionRegistry = app.sessions
     private val permissionManager = AndroidBluetoothPermissionManager()
     private val packages: DevicePackageManager = app.packages
+    private val opener = DeviceSessionOpener(
+        ble = repository,
+        rfcomm = rfcomm,
+        runtime = deviceRuntime,
+        sessionFactory = sessionFactory,
+        packages = packages.registry,
+        l2cap = app.l2cap,
+        identityCache = app.deviceIdentityCache,
+    )
     private val mutableState = MutableStateFlow(ExplorerUiState())
     val state = mutableState.asStateFlow()
     private var session: ProtocolSession? = null
@@ -133,10 +144,11 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val bonded = runCatching { rfcomm.bondedDevices() }.getOrDefault(emptyList())
             val matches = mutableMapOf<String, DeviceDefinitionMatch>()
-            val usable = bonded.filter { device ->
-                val scan = BleScanResult(BleDevice(device.address, device.name, device.address), rssi = 0)
-                val matched = packages.registry.match(scan)?.takeIf {
-                    it.devicePackage.definition.protocol.transport?.type == TransportType.RFCOMM
+            val usable = bonded.filter { rawDevice ->
+                val device = app.deviceIdentityCache.enrich(rawDevice)
+                val matched = packages.registry.match(DeviceMatchInput.Classic(device))?.takeIf {
+                    val type = it.devicePackage.definition.protocol.transport?.type
+                    type == TransportType.RFCOMM || type == TransportType.DUAL
                 } ?: return@filter false
                 matches[device.address] = matched.toUiMatch(DeviceDefinitionMatch.MATCH_CLASSIC)
                 true
@@ -262,22 +274,8 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
      * Opens a fresh session for [device]. Only [SessionRegistry.acquire] calls this, and only when
      * no live session exists for the MAC; UI code must never open a connection on its own.
      */
-    private suspend fun openSession(device: BleDevice, definition: LoadedDeviceDefinition?): ProtocolSession {
-        if (definition != null && definition.protocol.transport?.type == TransportType.RFCOMM) {
-            val transport = requireNotNull(definition.protocol.transport) {
-                "Definition '${definition.id}' has no protocol.transport"
-            }
-            val connection = rfcomm.connect(device.address, UUID.fromString(transport.service))
-            return sessionFactory.openStream(device, connection, definition)
-        }
-        val connection = repository.connect(device)
-        if (definition != null) return sessionFactory.open(device, connection, definition)
-        // Only the advertised name/address was inspected so far; a definition that needs service
-        // discovery gets its chance before the session is handed to the UI.
-        val plain = deviceRuntime.open(device, connection)
-        val gattMatch = packages.registry.match(plain.services.value)
-        return gattMatch?.let { sessionFactory.attach(plain, it.devicePackage.definition) } ?: plain
-    }
+    private suspend fun openSession(device: BleDevice, definition: LoadedDeviceDefinition?): ProtocolSession =
+        opener.openSession(device.address, device.name, definition)
 
     /** Shared session wiring for both transports: lifecycle, events, definition state and actions. */
     private suspend fun wireSession(active: ProtocolSession, definition: LoadedDeviceDefinition?) {
@@ -363,6 +361,14 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                 characteristicUuid = event.characteristic.uuid,
                 payload = event.data.clone(),
                 detail = if (event.withResponse) "with response" else "without response",
+            )
+            is DeviceEvent.DecodeDiagnostic -> MonitorEntry(
+                timestamp = event.timestamp,
+                direction = MonitorDirection.DIAGNOSTIC,
+                serviceUuid = DIAGNOSTIC_UUID,
+                characteristicUuid = DIAGNOSTIC_UUID,
+                payload = event.payloadPreview.clone(),
+                detail = "${event.decoderId}${event.stateKey?.let { " -> $it" } ?: ""}: ${event.error} (#${event.failureCount})",
             )
             else -> null
         }
@@ -526,6 +532,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     private companion object {
         const val MONITOR_LIMIT = 200
+        val DIAGNOSTIC_UUID: UUID = UUID(0L, 0L)
     }
 }
 
