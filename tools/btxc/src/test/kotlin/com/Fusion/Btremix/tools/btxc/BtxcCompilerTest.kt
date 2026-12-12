@@ -139,9 +139,10 @@ class BtxcCompilerTest {
     }
 
     @Test
-    fun btxcCompiler_compilesAllThreeSamples_deterministically_withZeroWarnings() {
+    fun btxcCompiler_compilesAllFourSamples_deterministically_withZeroWarnings() {
         val samplesRoot = findSamplesDir()
         val sampleFiles = listOf(
+            samplesRoot.resolve("lab.multifeature/device.btdsl.json5"),
             samplesRoot.resolve("xiaomi.redmi_buds6/device.btdsl.json5"),
             samplesRoot.resolve("xiaomi.mma/device.btdsl.json5"),
             samplesRoot.resolve("sony.wf1000xm3/device.btdsl.json5"),

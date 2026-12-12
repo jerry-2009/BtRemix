@@ -2,7 +2,12 @@ package com.Fusion.Btremix.definition.session
 
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
+import com.Fusion.Btremix.definition.simulator.DeviceSimulator
+import com.Fusion.Btremix.device.runtime.ActionResult
+import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.melody.projection.MelodyCapabilityMap
+import com.Fusion.Btremix.melody.projection.MelodyUiRouting
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
@@ -11,7 +16,10 @@ import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,6 +122,71 @@ class SampleV6GoldenVectorTest {
             byteArrayOf(0xE7.toByte(), 0x02, 0x00, 0x01),
         ) as DecodeOutcome.Decoded
         assertEquals(StateValue.BooleanValue(true), upscalingOutcome.values["upscaling"])
+    }
+
+    @Test
+    fun labGatt_splitWritesAndEchoAck_driveAllControls(): Unit = runBlocking {
+        val simulator = DeviceSimulator(compileSample("lab.multifeature"), clock)
+        val session = simulator.start()
+        try {
+            suspend fun control(key: String, value: StateValue, id: Int, code: Int) {
+                val action = DeviceAction("$key.set", mapOf("value" to value))
+                assertEquals(ActionResult.Success(value), session.execute(action))
+                assertEquals(value, session.state.value(key))
+                val chunks = simulator.writes.takeLast(2)
+                assertEquals(listOf(4, 3), chunks.map { it.data.size })
+                assertTrue(chunks.all { it.characteristicUuid.toString().startsWith("64dc2001-") })
+                assertArrayEquals(
+                    byteArrayOf(0xAA.toByte(), 0x55, 0x30, 2, 0, id.toByte(), code.toByte()),
+                    chunks.first().data + chunks.last().data,
+                )
+            }
+            control("noiseMode", StateValue.StringValue("anc"), 0, 1)
+            repeat(10) { control("eq.$it", StateValue.IntValue(it - 5), it + 1, it + 7) }
+            repeat(8) { control("gesture.$it", StateValue.StringValue("next"), it + 11, 2) }
+            assertEquals(38, simulator.writes.size)
+        } finally {
+            simulator.stop()
+        }
+    }
+
+    @Test
+    fun labGatt_fragmentedAndCoalescedFrames_recoverAndReprojectCapabilities(): Unit = runBlocking {
+        val definition = compileSample("lab.multifeature")
+        val simulator = DeviceSimulator(definition, clock)
+        val session = simulator.start()
+        try {
+            val notify = simulator.notifyTargets.single()
+            assertTrue(notify.characteristicUuid.toString().startsWith("64dc2002-"))
+            val initial = session.state.entries.value
+            val groups = MelodyUiRouting.advancedGroups(definition, liveState = initial)
+            assertEquals(2, groups.size)
+            assertEquals(listOf("eq", "gestures"), groups.last().rows.map { it.target })
+            assertEquals(listOf("off", "anc"), MelodyCapabilityMap.ancPlan(definition, initial).modes.map { it.state })
+            val prefix = byteArrayOf(0xAA.toByte(), 0x55)
+            // A truncated capability payload must not commit any partial writes.
+            simulator.injectNotification(notify, prefix + byteArrayOf(0x40, 1, 0, 1) + prefix + byteArrayOf(0x41, 1, 0, 1))
+            val afterError = withTimeout(3000) {
+                session.state.entries.first { it["noiseMode"]?.value == StateValue.StringValue("anc") }
+            }
+            assertEquals(initial["cap.wind"], afterError["cap.wind"])
+            simulator.injectNotification(notify, prefix + byteArrayOf(0x40, 3))
+            simulator.injectNotification(notify, byteArrayOf(0, 1, 0, 0) + prefix + byteArrayOf(0x41, 1, 0, 2))
+            val live = withTimeout(3000) {
+                session.state.entries.first {
+                    it["noiseMode"]?.value == StateValue.StringValue("wind") &&
+                        it["cap.wind"]?.value == StateValue.BooleanValue(true)
+                }
+            }
+            assertEquals(StateValue.BooleanValue(false), live["eqUnlocked"]?.value)
+            assertEquals(StateValue.BooleanValue(false), live["cap.gestures"]?.value)
+            val link = MelodyUiRouting.advancedGroups(definition, liveState = live).last().rows.single()
+            assertEquals("eq", link.target)
+            assertTrue(link.unavailable)
+            assertEquals(listOf("off", "anc", "wind"), MelodyCapabilityMap.ancPlan(definition, live).modes.map { it.state })
+        } finally {
+            simulator.stop()
+        }
     }
 
     private fun compileSample(sampleId: String) =
