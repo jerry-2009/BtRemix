@@ -36,6 +36,40 @@ class StudioPreviewTest {
     }
 
     @Test
+    fun typedOverrides_rejectInvalidInputsAndPreserveDeclaredTypes() {
+        val keys = listOf("gain", "ratio", "mode", "name", "bytes")
+        val nodes = keys.joinToString(",") { key ->
+            """{"type":"text","text":"$key","visibleWhen":{"eq":[{"state":"$key"},{"state":"$key"}]}}"""
+        }
+        val result = validateStudioDocument(
+            """
+            {
+              "manifest":$manifest,
+              "states":{
+                "gain":{"type":"integer","min":-12,"max":12},
+                "ratio":{"type":"number","min":0,"max":1},
+                "mode":{"type":"enum","enumValues":{"quiet":"Quiet","open":"Open"}},
+                "name":{"type":"string"},
+                "bytes":{"type":"bytes"}
+              },
+              "ui":{"children":[$nodes]}
+            }
+            """.trimIndent(),
+            registry,
+        )
+        val preview = StudioPreview(requireNotNull(result.definition) { result.findings }, emptyMap())
+        assertEquals(StateValue.IntValue(-12), preview.parseValue("gain", "-12"))
+        assertNull(preview.parseValue("gain", "13"))
+        assertEquals(StateValue.DoubleValue(0.75), preview.parseValue("ratio", "0.75"))
+        assertNull(preview.parseValue("ratio", "NaN"))
+        assertEquals(StateValue.StringValue("quiet"), preview.parseValue("mode", "quiet"))
+        assertNull(preview.parseValue("mode", "Quiet"))
+        assertEquals(StateValue.StringValue(""), preview.parseValue("name", ""))
+        assertEquals(StateValue.BytesValue(byteArrayOf(10, -1)), preview.parseValue("bytes", "0A ff"))
+        assertNull(preview.parseValue("bytes", "0A f"))
+    }
+
+    @Test
     fun override_doesNotChangeSessionAndResetRevealsLatestSnapshot() {
         val result = validateStudioDocument(
             """

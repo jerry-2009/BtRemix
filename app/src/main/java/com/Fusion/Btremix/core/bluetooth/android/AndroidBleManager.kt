@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -158,13 +159,28 @@ class AndroidBleManager(context: Context) : BleManager {
     }
 }
 
+/** One router per connection. A characteristic UUID alone is not unique across services. */
+internal class GattNotificationRouter {
+    private val events = MutableSharedFlow<Pair<Pair<UUID, UUID>, ByteArray>>(extraBufferCapacity = 32)
+
+    fun publish(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        val service = characteristic.service?.uuid ?: return
+        events.tryEmit((service to characteristic.uuid) to value.clone())
+    }
+
+    fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> {
+        val key = characteristic.serviceUuid to characteristic.uuid
+        return events.filter { it.first == key }.map { it.second }
+    }
+}
+
 private class AndroidBleConnection(private val device: BluetoothDevice) : BluetoothGattCallback(), BleConnection {
     private val mutableState = MutableStateFlow<ConnectionState>(ConnectionState.Connecting)
     override val state = mutableState
     private val mutableMtu = MutableStateFlow(BleConnection.DEFAULT_ATT_MTU)
     override val mtu: StateFlow<Int> = mutableMtu.asStateFlow()
     private val operationMutex = Mutex()
-    private val notificationEvents = MutableSharedFlow<Pair<Pair<UUID, UUID>, ByteArray>>(extraBufferCapacity = 32)
+    private val notificationEvents = GattNotificationRouter()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = AtomicReference<CompletableDeferred<GattResult>?>(null)
     private val pendingMtu = AtomicReference<CompletableDeferred<GattResult>?>(null)
@@ -255,8 +271,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
 
     @Suppress("DEPRECATION")
     override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-        val serviceUuid = characteristic.service?.uuid ?: return
-        characteristic.value?.let { notificationEvents.tryEmit((serviceUuid to characteristic.uuid) to it.clone()) }
+        characteristic.value?.let { notificationEvents.publish(characteristic, it) }
     }
 
     override fun onCharacteristicChanged(
@@ -264,8 +279,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
         characteristic: BluetoothGattCharacteristic,
         value: ByteArray,
     ) {
-        val serviceUuid = characteristic.service?.uuid ?: return
-        notificationEvents.tryEmit((serviceUuid to characteristic.uuid) to value.clone())
+        notificationEvents.publish(characteristic, value)
     }
 
     override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
@@ -337,8 +351,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
                 current.writeDescriptor(descriptor)
             }
         }
-        val key = characteristic.serviceUuid to characteristic.uuid
-        val collector = launch { notificationEvents.filter { it.first == key }.collect { trySend(it.second) } }
+        val collector = launch { notificationEvents.notifications(characteristic).collect { trySend(it) } }
         val stateWatcher = launch {
             mutableState.filter { it == ConnectionState.Disconnected || it is ConnectionState.Error }.first()
             close(BleException(BleError.DeviceUnavailable("The BLE connection was closed")))

@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.util.Log
+import androidx.test.filters.RequiresDevice
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -17,10 +18,11 @@ import org.junit.Test
  * queries, decoding every reply into `type/seq/payload`. Recipe and expected outcome:
  * `HANDOFF_SONY_XM3_BATTERY_ANC.md` §7.
  */
-@Ignore("Manual hardware probe; remove this annotation to run it.")
+@RequiresDevice
 class SonySppProbeTest {
     private var sequence = 0
 
+    @Ignore("Manual hardware probe; remove this annotation to run it.")
     @Test
     fun probeFeaturePayloadTypes() {
         val adapter = InstrumentationRegistry.getInstrumentation().targetContext

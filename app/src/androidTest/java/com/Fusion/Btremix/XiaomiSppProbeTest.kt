@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.util.Log
+import androidx.test.filters.RequiresDevice
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -11,8 +12,9 @@ import org.junit.Ignore
 import org.junit.Test
 
 /** Manual hardware probe for the Xiaomi TargetInfo query used by Redmi Buds 6. */
-@Ignore("Manual hardware probe; remove this annotation to run it.")
+@RequiresDevice
 class XiaomiSppProbeTest {
+    @Ignore("Manual hardware probe; remove this annotation to run it.")
     @Test
     fun probeTargetInfoRequests() {
         val adapter = InstrumentationRegistry.getInstrumentation().targetContext

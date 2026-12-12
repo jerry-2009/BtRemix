@@ -1,7 +1,10 @@
 package com.Fusion.Btremix
 
+import android.Manifest
 import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
 import android.util.Log
+import androidx.test.filters.RequiresDevice
 import androidx.test.platform.app.InstrumentationRegistry
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.classic.android.AndroidRfcommManager
@@ -30,12 +33,18 @@ import org.junit.Test
  * Manual precondition: push the sample package to the app's external files directory first.
  *   adb push samples/sony.wf1000xm3-1.0.0.dcpkg /sdcard/Android/data/com.Fusion.Btremix/files/
  */
+@RequiresDevice
 class SonyXm3SppSessionTest {
     @Test
     fun opensShippedPackageOverSppAndRunsDeclarativeActions(): Unit = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val adapter = context.getSystemService(BluetoothManager::class.java).adapter
-        val earbuds = adapter.bondedDevices.firstOrNull { it.name?.contains("WF-1000XM3") == true }
+        assumeTrue(
+            "Grant BLUETOOTH_CONNECT before running the hardware test",
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED,
+        )
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        assumeTrue("Bluetooth adapter unavailable", adapter != null)
+        val earbuds = requireNotNull(adapter).bondedDevices.firstOrNull { it.name?.contains("WF-1000XM3") == true }
         assumeTrue("no bonded WF-1000XM3 on this device", earbuds != null)
         val packageFile = File(context.getExternalFilesDir(null), PACKAGE_NAME)
         assumeTrue("push $PACKAGE_NAME to ${packageFile.parent} first", packageFile.isFile)

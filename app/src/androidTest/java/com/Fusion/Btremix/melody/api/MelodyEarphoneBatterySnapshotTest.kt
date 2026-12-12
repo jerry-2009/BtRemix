@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.api
 
 import android.os.Bundle
+import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.Fusion.Btremix.device.runtime.StateQuality
 import com.Fusion.Btremix.device.runtime.StateSource
@@ -58,6 +59,30 @@ class MelodyEarphoneBatterySnapshotTest {
                 MelodySnapshot("14:3F:A6:02:5F:B0", MelodyLifecycleWire.DISCONNECTED, null, Bundle()),
             ),
         )
+    }
+
+    @Test
+    fun parcelRoundTrip_preservesMetadataAndNestedStateEntries() {
+        val original = snapshotOf("battery.left" to WireValue.Int32(61), "noiseMode" to WireValue.Text("anc"))
+        val parcel = Parcel.obtain()
+        try {
+            original.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val restored = MelodySnapshot.CREATOR.createFromParcel(parcel)
+            assertEquals(original.mac, restored.mac)
+            assertEquals(original.lifecycle, restored.lifecycle)
+            assertEquals(original.errorMessage, restored.errorMessage)
+            assertEquals(setOf("battery.left", "noiseMode"), restored.stateKeys)
+            original.stateKeys.forEach { key ->
+                assertEquals(
+                    MelodyBundleCodec.decodeEntry(original.state.getBundle(key)),
+                    MelodyBundleCodec.decodeEntry(restored.state.getBundle(key)),
+                )
+            }
+            assertEquals(61, MelodyEarphoneBattery.ofSnapshot(restored)?.left)
+        } finally {
+            parcel.recycle()
+        }
     }
 
     private fun snapshotOf(vararg states: Pair<String, WireValue>): MelodySnapshot {
