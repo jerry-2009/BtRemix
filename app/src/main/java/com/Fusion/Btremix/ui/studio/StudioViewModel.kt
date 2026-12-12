@@ -4,20 +4,23 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.api.initialState
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
-import com.Fusion.Btremix.definition.json.DefinitionJsonException
-import com.Fusion.Btremix.definition.json.JsonParseException
 import com.Fusion.Btremix.definition.packages.DevicePackageWriter
 import com.Fusion.Btremix.definition.simulator.DeviceSimulator
 import com.Fusion.Btremix.definition.simulator.SimulatorNotifyTarget
-import com.Fusion.Btremix.definition.validator.DefinitionValidationException
+import com.Fusion.Btremix.definition.simulator.StudioPreview
+import com.Fusion.Btremix.definition.simulator.validateStudioDocument
+import com.Fusion.Btremix.definition.validator.DefinitionValidationFinding
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
-import com.Fusion.Btremix.device.runtime.StateEntry
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +34,6 @@ data class DraftSummary(val name: String, val definitionId: String?, val version
 
 data class SimulatorUiState(
     val definition: LoadedDeviceDefinition,
-    val state: Map<String, StateEntry> = emptyMap(),
     val writes: List<String> = emptyList(),
     val actionError: String? = null,
     val notifyTargets: List<SimulatorNotifyTarget> = emptyList(),
@@ -42,15 +44,18 @@ data class SimulatorUiState(
 
 data class StudioUiState(
     val editor: String = DEFAULT_STUDIO_TEMPLATE,
-    val definitionId: String? = null,
-    val version: String? = null,
-    val schemaVersion: Int? = null,
     val errors: List<String> = emptyList(),
+    val findings: List<DefinitionValidationFinding> = emptyList(),
+    val preview: StudioPreview? = null,
     val message: String? = null,
     val drafts: List<DraftSummary> = emptyList(),
     val simulator: SimulatorUiState? = null,
     val busy: Boolean = false,
-)
+) {
+    val definitionId get() = preview?.definition?.id
+    val version get() = preview?.definition?.manifest?.version
+    val schemaVersion get() = preview?.definition?.manifest?.schemaVersion
+}
 
 /**
  * Developer studio: edit a Definition as JSON, validate it with the production validator, run it
@@ -64,50 +69,53 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val mutableState = MutableStateFlow(StudioUiState())
     val state: StateFlow<StudioUiState> = mutableState.asStateFlow()
 
-    private var lastValid: LoadedDeviceDefinition? = null
+    private val registry = (application as BtRemixApplication).protocolExtensions
     private var simulator: DeviceSimulator? = null
-    private var simulatorJobs = mutableListOf<Job>()
+    private var simulationJob: Job? = null
 
     init {
         refreshDrafts()
     }
 
     fun updateEditor(text: String) {
-        mutableState.update { it.copy(editor = text, message = null) }
+        if (simulationJob != null) stopSimulation()
+        mutableState.update { StudioUiState(editor = text, drafts = it.drafts) }
     }
 
-    /** Parses and validates the editor contents; returns true when the document is usable. */
     fun validate(): Boolean {
-        val outcome = parse(mutableState.value.editor)
-        return when (outcome) {
-            is ParseOutcome.Valid -> {
-                lastValid = outcome.definition
-                mutableState.update {
-                    it.copy(
-                        errors = emptyList(),
-                        definitionId = outcome.definition.id,
-                        version = outcome.definition.manifest.version,
-                        schemaVersion = outcome.definition.manifest.schemaVersion,
-                        message = "Valid definition",
-                    )
-                }
-                true
-            }
-            is ParseOutcome.Invalid -> {
-                lastValid = null
-                mutableState.update { it.copy(errors = outcome.messages, message = null) }
-                false
-            }
+        val result = validateStudioDocument(state.value.editor, registry)
+        val definition = result.definition
+        mutableState.update { current ->
+            current.copy(
+                errors = emptyList(),
+                findings = result.findings,
+                preview = definition?.let { current.preview ?: StudioPreview(it, it.initialState()) },
+                message = if (definition == null) null else "Valid definition",
+            )
         }
+        return definition != null
+    }
+
+    fun changeGate(key: String, value: String) {
+        mutableState.update { current ->
+            val next = current.preview?.withOverride(key, value)
+            if (next == null) current.copy(message = "Invalid value for $key")
+            else current.copy(preview = next, message = null)
+        }
+    }
+
+    fun resetGates() {
+        mutableState.update { it.copy(preview = it.preview?.copy(overrides = emptyMap()), message = null) }
     }
 
     fun saveDraft(name: String) {
         val trimmed = name.trim().ifBlank { return }
         if (!validate()) return
+        val text = state.value.editor
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 draftsDirectory.mkdirs()
-                File(draftsDirectory, "${sanitize(trimmed)}.json").writeText(mutableState.value.editor)
+                File(draftsDirectory, "${sanitize(trimmed)}.json").writeText(text)
             }
             refreshDrafts()
             mutableState.update { it.copy(message = "Saved draft $trimmed") }
@@ -120,7 +128,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching { File(draftsDirectory, "$name.json").readText() }.getOrNull()
             }
             if (text != null) {
-                mutableState.update { it.copy(editor = text, message = "Loaded draft $name") }
+                updateEditor(text)
                 validate()
             }
         }
@@ -140,7 +148,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     .filter { it.isFile && it.name.endsWith(".json") }
                     .sortedBy { it.name }
                     .map { file ->
-                        val definition = runCatching { DefinitionJsonCodec.decode(file.readText()) }.getOrNull()
+                        val definition = runCatching { DefinitionJsonCodec.decode(file.readText(), extensionRegistry = registry) }.getOrNull()
                         DraftSummary(
                             name = file.name.removeSuffix(".json"),
                             definitionId = definition?.id,
@@ -153,43 +161,49 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startSimulation() {
-        if (!validate()) return
-        val definition = lastValid ?: return
-        stopSimulation()
-        viewModelScope.launch {
+        if (!validate() || simulationJob?.isActive == true) return
+        val definition = state.value.preview?.definition ?: return
+        simulationJob = viewModelScope.launch {
             mutableState.update { it.copy(busy = true, message = null) }
-            val active = DeviceSimulator(definition)
-            val session = runCatching { active.start() }.getOrElse { error ->
-                mutableState.update { it.copy(busy = false, errors = listOf(error.message ?: "Simulator failed to start")) }
-                return@launch
-            }
-            simulator = active
-            mutableState.update {
-                it.copy(
-                    busy = false,
-                    simulator = SimulatorUiState(
-                        definition = definition,
-                        state = session.state.entries.value,
-                        notifyTargets = active.notifyTargets,
-                    ),
-                    message = "Simulating ${definition.id}",
-                )
-            }
-            simulatorJobs += viewModelScope.launch {
-                session.state.entries.collect { entries ->
-                    mutableState.update { current -> current.copy(simulator = current.simulator?.copy(state = entries)) }
+            var active: DeviceSimulator? = null
+            try {
+                active = DeviceSimulator(definition, extensionRegistry = registry)
+                val session = active.start()
+                simulator = active
+                mutableState.update {
+                    it.copy(
+                        busy = false,
+                        simulator = SimulatorUiState(definition, notifyTargets = active.notifyTargets),
+                        message = "Simulating ${definition.id}",
+                    )
                 }
+                session.state.entries.collect { entries ->
+                    mutableState.update { it.copy(preview = it.preview?.copy(base = entries)) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                simulator = null
+                mutableState.update {
+                    it.copy(busy = false, simulator = null, errors = listOf(error.message ?: "Simulation failed"))
+                }
+            } finally {
+                withContext(NonCancellable) { active?.stop() }
             }
         }
     }
 
     fun stopSimulation() {
-        simulatorJobs.forEach(Job::cancel)
-        simulatorJobs.clear()
-        val active = simulator
+        simulationJob?.cancel()
+        simulationJob = null
         simulator = null
-        if (active != null) viewModelScope.launch { runCatching { active.stop() } }
-        mutableState.update { it.copy(simulator = null) }
+        mutableState.update {
+            it.copy(
+                busy = false,
+                simulator = null,
+                preview = it.preview?.let { preview -> StudioPreview(preview.definition, preview.definition.initialState()) },
+            )
+        }
     }
 
     fun runSimulatorAction(action: DeviceAction) {
@@ -197,6 +211,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val session = active.session ?: return
         viewModelScope.launch {
             val result = session.execute(action)
+            if (simulator !== active) return@launch
             val error = (result as? ActionResult.Failure)?.error?.let { "${it.code}: ${it.message}" }
             mutableState.update { current ->
                 current.copy(
@@ -232,14 +247,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             active.injectNotification(target, bytes)
-            mutableState.update { it.copy(simulator = ui.copy(message = "Injected ${bytes.size} bytes")) }
+            if (simulator !== active) return@launch
+            mutableState.update { it.copy(simulator = it.simulator?.copy(message = "Injected ${bytes.size} bytes")) }
         }
     }
 
     /** Writes the current definition as a `.dcpkg` to the SAF destination chosen by the user. */
     fun export(uri: Uri) {
         if (!validate()) return
-        val definition = lastValid ?: return
+        val definition = state.value.preview?.definition ?: return
         val bytes = DevicePackageWriter.encode(
             packageId = definition.id,
             version = definition.manifest.version,
@@ -264,23 +280,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissMessage() = mutableState.update { it.copy(message = null) }
-
-    private sealed interface ParseOutcome {
-        data class Valid(val definition: LoadedDeviceDefinition) : ParseOutcome
-        data class Invalid(val messages: List<String>) : ParseOutcome
-    }
-
-    private fun parse(text: String): ParseOutcome = try {
-        ParseOutcome.Valid(DefinitionJsonCodec.decode(text))
-    } catch (error: DefinitionValidationException) {
-        ParseOutcome.Invalid(error.errors.map { "${it.path}: ${it.message}" })
-    } catch (error: DefinitionJsonException) {
-        ParseOutcome.Invalid(listOf("${error.path}: ${error.message}"))
-    } catch (error: JsonParseException) {
-        ParseOutcome.Invalid(listOf(error.message ?: "Invalid JSON"))
-    } catch (error: IllegalArgumentException) {
-        ParseOutcome.Invalid(listOf(error.message ?: "Invalid definition"))
-    }
 
     private fun sanitize(name: String): String = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(64).ifBlank { "draft" }
 

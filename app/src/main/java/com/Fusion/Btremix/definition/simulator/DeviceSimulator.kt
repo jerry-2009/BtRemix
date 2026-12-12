@@ -13,6 +13,7 @@ import com.Fusion.Btremix.device.runtime.DeviceSession
 import com.Fusion.Btremix.protocol.api.FrameAccumulator
 import com.Fusion.Btremix.protocol.api.Packet
 import com.Fusion.Btremix.protocol.api.StreamCodec
+import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.scripting.api.ScriptStep
 import java.time.Clock
 import java.util.UUID
@@ -57,9 +58,10 @@ class DeviceSimulator(
     private val definition: LoadedDeviceDefinition,
     private val clock: Clock = Clock.systemUTC(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(),
 ) {
     private val connection = SimulatorBleConnection(topologyOf(definition), ::autoAcknowledge)
-    private val factory = DefinitionSessionFactory(DefaultDeviceRuntime(clock), dispatcher)
+    private val factory = DefinitionSessionFactory(DefaultDeviceRuntime(clock), dispatcher, extensionRegistry = extensionRegistry)
     private val codec = definition.protocolFactory().packetCodec
     private val accumulators = mutableMapOf<Pair<UUID, UUID>, FrameAccumulator>()
     private val notifyTargetsByWriteKey = buildNotifyTargetsByWriteKey(definition)

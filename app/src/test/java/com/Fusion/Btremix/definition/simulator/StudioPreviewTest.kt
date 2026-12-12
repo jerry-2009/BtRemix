@@ -1,0 +1,80 @@
+package com.Fusion.Btremix.definition.simulator
+
+import com.Fusion.Btremix.definition.api.initialState
+import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
+import com.Fusion.Btremix.definition.validator.ValidationSeverity
+import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StudioPreviewTest {
+    private val registry = ProtocolExtensionRegistry()
+    private val manifest = """
+        { "id":"lab.studio", "version":"1.0.0", "displayName":"Lab", "schemaVersion":6,
+          "matchers":[{"type":"nameExact","value":"Lab"}] }
+    """.trimIndent()
+
+    @Test
+    fun validation_preservesPathsAndBlocksErrorsOnly() {
+        val text = """{"manifest":$manifest,"extra":true}"""
+        val legacy = validateStudioDocument(text.replace("Version\":6", "Version\":5"), registry)
+        assertNotNull(legacy.definition)
+        assertEquals("extra", legacy.findings.single().path)
+        assertEquals(ValidationSeverity.WARNING, legacy.findings.single().severity)
+        val strict = validateStudioDocument(text, registry)
+        assertNull(strict.definition)
+        assertEquals("extra", strict.findings.single().path)
+        assertEquals(ValidationSeverity.ERROR, strict.findings.single().severity)
+        assertNull(validateStudioDocument("{", registry).definition)
+        assertNull(validateStudioDocument("""{"manifest":false}""", registry).definition)
+    }
+
+    @Test
+    fun override_doesNotChangeSessionAndResetRevealsLatestSnapshot() {
+        val result = validateStudioDocument(
+            """
+            {
+              "manifest":$manifest,
+              "states":{
+                "show":{"type":"boolean","default":false},
+                "unlock":{"type":"boolean","default":false},
+                "other":{"type":"boolean","default":true}
+              },
+              "melody":{"support":{"name":"Lab","productType":2,"supportSpp":false}},
+              "ui":{"children":[
+                {"type":"section","title":"Equalizer","melodyPresentation":"link","linkTarget":"eq",
+                 "visibleWhen":{"state":"show"},"enabledWhen":{"state":"unlock"},
+                 "children":[{"type":"text","text":"Gain"}]}
+              ]}
+            }
+            """.trimIndent(),
+            registry,
+        )
+        val definition = requireNotNull(result.definition) { result.findings }
+        val base = StudioPreview(definition, definition.initialState())
+        assertEquals(listOf("show", "unlock"), base.keys)
+        assertNull(base.withOverride("other", "false"))
+        assertNull(base.withOverride("show", "1"))
+        assertTrue(base.panel!!.groups.isEmpty())
+        val visible = base.withOverride("show", "true")!!
+        assertEquals(false, visible.panel!!.groups.single().rows.single().enabled)
+        val unlocked = visible.withOverride("unlock", "true")!!
+        val gate = UiNodeGateEvaluator.evaluate(
+            definition.ui.children.single(), true, definition, unlocked.entries.mapValues { it.value.value },
+        )
+        val row = unlocked.panel!!.groups.single().rows.single()
+        assertTrue(gate.visible && gate.enabled && row.enabled)
+        assertEquals("eq", row.target)
+        val latest = base.base + ("unlock" to StateEntry(StateValue.BooleanValue(true), Instant.now()))
+        val reset = unlocked.copy(base = latest).copy(overrides = emptyMap())
+        assertEquals(latest, reset.entries)
+        assertTrue(reset.panel!!.groups.isEmpty())
+        assertEquals(StateValue.BooleanValue(false), base.entries["unlock"]?.value)
+    }
+}

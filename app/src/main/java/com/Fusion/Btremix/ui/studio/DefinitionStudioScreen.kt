@@ -19,18 +19,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.Fusion.Btremix.definition.api.StateDefinitionType
+import com.Fusion.Btremix.definition.api.effectiveEnumValues
+import com.Fusion.Btremix.definition.simulator.StudioPreview
+import com.Fusion.Btremix.definition.validator.ValidationSeverity
 import com.Fusion.Btremix.device.runtime.DeviceAction
+import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.ui.components.DcCard
 import com.Fusion.Btremix.ui.renderer.DefinitionDevicePage
 import com.Fusion.Btremix.ui.theme.DcShapes
@@ -56,6 +63,8 @@ fun DefinitionStudioScreen(
     onExport: (Uri) -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
+    onChangeGate: (String, String) -> Unit = { _, _ -> },
+    onResetGates: () -> Unit = {},
 ) {
     var draftName by rememberSaveable { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -87,14 +96,27 @@ fun DefinitionStudioScreen(
                 }
             }
         }
-        if (state.errors.isNotEmpty()) {
+        val errors = state.errors + state.findings.filter { it.severity == ValidationSeverity.ERROR }
+            .map { "ERROR · ${it.path}: ${it.message}" }
+        val warnings = state.findings.filter { it.severity == ValidationSeverity.WARNING }
+        if (warnings.isNotEmpty()) {
+            DcCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+                    Text("Warnings · ${warnings.size}", style = MaterialTheme.typography.titleSmall)
+                    warnings.forEach {
+                        Text("WARNING · ${it.path}: ${it.message}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        if (errors.isNotEmpty()) {
             Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large) {
                 Column(
                     Modifier.fillMaxWidth().padding(DcSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
                 ) {
                     Text("Validation errors", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
-                    state.errors.forEach { error ->
+                    errors.forEach { error ->
                         Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
@@ -110,6 +132,7 @@ fun DefinitionStudioScreen(
             shape = MaterialTheme.shapes.large,
             // Keep the primary actions reachable without scrolling on a phone-sized viewport.
             minLines = 8,
+            maxLines = 14,
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
@@ -166,9 +189,22 @@ fun DefinitionStudioScreen(
             }
         }
 
+        state.preview?.let { preview ->
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            GateControls(preview, onChangeGate, onResetGates)
+            if (state.simulator == null) {
+                Text("Start simulation to send actions to the virtual device.")
+            }
+            DefinitionDevicePage(
+                definition = preview.definition,
+                state = preview.entries,
+                onAction = onAction,
+                actionsEnabled = state.simulator != null,
+            )
+        }
         state.simulator?.let { simulator ->
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SimulatorSection(simulator, onAction, onSelectTarget, onNotificationHex, onInject)
+            SimulatorSection(simulator, onSelectTarget, onNotificationHex, onInject)
         }
     }
 }
@@ -176,7 +212,6 @@ fun DefinitionStudioScreen(
 @Composable
 private fun SimulatorSection(
     simulator: SimulatorUiState,
-    onAction: (DeviceAction) -> Unit,
     onSelectTarget: (Int) -> Unit,
     onNotificationHex: (String) -> Unit,
     onInject: () -> Unit,
@@ -197,11 +232,6 @@ private fun SimulatorSection(
             )
         }
     }
-    DefinitionDevicePage(
-        definition = simulator.definition,
-        state = simulator.state,
-        onAction = onAction,
-    )
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Text("Inject notification", style = MaterialTheme.typography.titleMedium)
@@ -248,4 +278,88 @@ private fun SimulatorSection(
         }
     }
     simulator.message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+}
+
+@Composable
+internal fun GateControls(
+    preview: StudioPreview,
+    onChange: (String, String) -> Unit,
+    onReset: () -> Unit,
+) {
+    if (preview.keys.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Preview states", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onReset, enabled = preview.overrides.isNotEmpty()) { Text("Reset overrides") }
+        }
+        Text("Overrides affect this preview only.", style = MaterialTheme.typography.bodySmall)
+    }
+    preview.keys.forEach { key ->
+        val model = preview.definition.states.getValue(key)
+        val value = preview.entries[key]?.value
+        DcCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+                Text(if (key in preview.overrides) "$key · overridden" else key)
+                when (model.type) {
+                    StateDefinitionType.BOOLEAN -> Switch(
+                        checked = (value as? StateValue.BooleanValue)?.value == true,
+                        onCheckedChange = { onChange(key, it.toString()) },
+                    )
+                    StateDefinitionType.ENUM -> model.effectiveEnumValues(preview.definition.enums).forEach { (id, label) ->
+                        TextButton(onClick = { onChange(key, id) }) {
+                            Text(if (value == StateValue.StringValue(id)) "✓ $label" else label)
+                        }
+                    }
+                    else -> {
+                        var input by remember(key, value, key in preview.overrides) {
+                            mutableStateOf(value.asInput())
+                        }
+                        val valid = preview.parseValue(key, input) != null
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = input,
+                                onValueChange = { input = it },
+                                label = { Text(if (model.type == StateDefinitionType.BYTES) "HEX" else model.type.name) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                isError = !valid,
+                            )
+                            TextButton(enabled = valid, onClick = { onChange(key, input) }) { Text("Apply") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    preview.panel?.let { panel ->
+        Text("Melody preview", style = MaterialTheme.typography.titleMedium)
+        Text("ANC · " + panel.modes.joinToString(" / ").ifEmpty { "—" })
+        panel.groups.forEach { group ->
+            DcCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                    Text(group.title, style = MaterialTheme.typography.titleSmall)
+                    group.rows.forEach { row ->
+                        Text(
+                            listOfNotNull(
+                                row.title,
+                                row.target?.let { "LINK → $it" } ?: row.kind,
+                                row.options.takeIf { it.isNotEmpty() }?.joinToString(" / "),
+                                if (!row.enabled) "Disabled" else null,
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun StateValue?.asInput(): String = when (this) {
+    is StateValue.StringValue -> value
+    is StateValue.IntValue -> value.toString()
+    is StateValue.LongValue -> value.toString()
+    is StateValue.FloatValue -> value.toString()
+    is StateValue.DoubleValue -> value.toString()
+    is StateValue.BytesValue -> value.joinToString(" ") { "%02X".format(it) }
+    else -> ""
 }

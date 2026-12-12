@@ -43,12 +43,13 @@ fun DefinitionDevicePage(
     onAction: (DeviceAction) -> Unit,
     modifier: Modifier = Modifier,
     onOpenLink: ((String) -> Unit)? = null,
+    actionsEnabled: Boolean = true,
 ) {
     val stateValues = remember(state) { state.mapValues { (_, entry) -> entry.value } }
     Column(modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
         Text(definition.ui.title ?: definition.displayName, style = MaterialTheme.typography.headlineMedium)
         definition.ui.children.forEach { node ->
-            DefinitionNode(node, definition, state, stateValues, parentEnabled = true, onAction, onOpenLink)
+            DefinitionNode(node, definition, state, stateValues, parentEnabled = actionsEnabled, onAction, onOpenLink)
         }
     }
 }
