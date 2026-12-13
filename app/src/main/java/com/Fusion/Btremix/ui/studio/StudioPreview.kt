@@ -1,4 +1,4 @@
-package com.Fusion.Btremix.definition.simulator
+package com.Fusion.Btremix.ui.studio
 
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType

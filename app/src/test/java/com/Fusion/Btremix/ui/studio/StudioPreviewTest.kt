@@ -1,4 +1,4 @@
-package com.Fusion.Btremix.definition.simulator
+package com.Fusion.Btremix.ui.studio
 
 import com.Fusion.Btremix.definition.api.initialState
 import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator

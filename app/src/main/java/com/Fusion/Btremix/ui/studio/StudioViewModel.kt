@@ -11,8 +11,6 @@ import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
 import com.Fusion.Btremix.definition.packages.DevicePackageWriter
 import com.Fusion.Btremix.definition.simulator.DeviceSimulator
 import com.Fusion.Btremix.definition.simulator.SimulatorNotifyTarget
-import com.Fusion.Btremix.definition.simulator.StudioPreview
-import com.Fusion.Btremix.definition.simulator.validateStudioDocument
 import com.Fusion.Btremix.definition.validator.DefinitionValidationFinding
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction

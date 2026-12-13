@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.definition.api.StateDefinitionType
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
-import com.Fusion.Btremix.definition.simulator.StudioPreview
 import com.Fusion.Btremix.definition.validator.ValidationSeverity
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.StateValue
