@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import com.Fusion.Btremix.melody.api.PanelKeyRow
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.IdentityHashMap
 
 /**
@@ -78,8 +79,8 @@ internal object PreferenceTree {
 
     /** Fallback for a stripped `getPreferenceCount`/`getPreference` pair: the children List field. */
     private fun childrenListOf(container: Any): List<Any> {
-        for (type in Reflect.hierarchyOf(container.javaClass)) {
-            for (field in runCatching { type.declaredFields }.getOrNull().orEmpty()) {
+        for (type in Reflect.hierarchyList(container.javaClass)) {
+            for (field in Reflect.declaredFieldsOf(type)) {
                 if (!List::class.java.isAssignableFrom(field.type)) continue
                 val value = runCatching {
                     field.isAccessible = true
@@ -138,26 +139,25 @@ internal object PreferenceTree {
         if (isMacScanTerminal(root)) return null
         seen[root] = true
 
-        val fields = Reflect.hierarchyOf(root.javaClass)
-            .flatMap { type -> runCatching { type.declaredFields }.getOrNull().orEmpty().asSequence() }
-            .mapNotNull { field ->
+        val recurseCandidates = if (maxDepth > 0) ArrayList<Any>() else null
+        for (type in Reflect.hierarchyList(root.javaClass)) {
+            for (field in Reflect.declaredFieldsOf(type)) {
+                if (field.isSynthetic || Modifier.isStatic(field.modifiers) || field.type.isPrimitive) continue
                 val value = runCatching {
                     field.isAccessible = true
                     field.get(root)
-                }.getOrNull()
-                if (value == null) null else field.type to value
+                }.getOrNull() ?: continue
+                if (field.type.name.endsWith("PreferenceScreen") || looksLikeGroup(value)) return value
+                if (recurseCandidates != null && isHostPackageType(field.type)) {
+                    recurseCandidates += value
+                }
             }
-            .toList()
+        }
 
-        // A screen-typed field is the exact answer; a group-shaped value is the R8-proof fallback.
-        fields.firstOrNull { it.first.name.endsWith("PreferenceScreen") }?.let { return it.second }
-        fields.firstOrNull { looksLikeGroup(it.second) }?.let { return it.second }
-
-        if (maxDepth == 0) return null
-        // R8 keeps package prefixes but shortens simple names, so recursion is gated on packages.
-        for ((type, value) in fields) {
-            if (!isHostPackageType(type)) continue
-            findScreenInFields(value, maxDepth - 1, seen)?.let { return it }
+        if (recurseCandidates != null) {
+            for (value in recurseCandidates) {
+                findScreenInFields(value, maxDepth - 1, seen)?.let { return it }
+            }
         }
         return null
     }
@@ -190,8 +190,9 @@ internal object PreferenceTree {
     private fun fragmentsOf(manager: Any): List<Any> {
         val out = ArrayList<Any>()
         appendFragmentList(Reflect.call(manager, "getFragments"), out)
-        for (type in Reflect.hierarchyOf(manager.javaClass)) {
-            for (field in runCatching { type.declaredFields }.getOrNull().orEmpty()) {
+        if (out.isNotEmpty()) return out
+        for (type in Reflect.hierarchyList(manager.javaClass)) {
+            for (field in Reflect.declaredFieldsOf(type)) {
                 if (!List::class.java.isAssignableFrom(field.type)) continue
                 val value = runCatching {
                     field.isAccessible = true

@@ -24,12 +24,21 @@ internal class DumpSink(private val log: MelodyLog) {
 
     fun write(context: Context?, catalog: PanelKeyCatalog, hostVersion: String?) {
         if (context == null || catalog.isEmpty) return
+        writeSnapshot(context, catalog.rows(), catalog.screens().size, hostVersion)
+    }
+
+    fun writeSnapshot(
+        context: Context?,
+        rows: List<PanelKeyRow>,
+        screenCount: Int,
+        hostVersion: String?,
+    ) {
+        if (context == null || rows.isEmpty()) return
         val directory = File(context.filesDir, DIRECTORY_NAME)
         if (!directory.isDirectory && !directory.mkdirs()) {
             log.warn("melody.panel.dump_mkdir_failed")
             return
         }
-        val rows = catalog.rows()
         val timestamp = timestamp()
         runCatching {
             File(directory, MARKDOWN_NAME).writeText(renderPanelKeysMarkdown(rows, hostVersion, timestamp))
@@ -39,7 +48,7 @@ internal class DumpSink(private val log: MelodyLog) {
                 "melody.panel.dump.written",
                 "dir" to directory.absolutePath,
                 "rows" to rows.size,
-                "screens" to catalog.screens().size,
+                "screens" to screenCount,
             )
         }.onFailure {
             log.warn("melody.panel.dump_failed", it)

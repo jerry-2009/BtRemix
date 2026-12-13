@@ -43,6 +43,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Melody-side half of the bridge (MELODY_BRIDGE_SPEC §8, §12 M2b; MELODY_BRIDGE_TRANSPORT_PLAN.md §6).
@@ -143,11 +144,22 @@ internal class MelodyBridgeClient(
     /** MACs that already paid for the one bounded synchronous pull of [firstSnapshot]. */
     private val firstSnapshotPulled = ConcurrentHashMap<String, Boolean>()
 
+    /** Short negative caches so cold/miss bursts do not repeat 50 ms IPC waits on the UI thread. */
+    @Volatile
+    private var emptyManagedUntilMs = 0L
+    private val projectionMissUntilMs = ConcurrentHashMap<String, Long>()
+
     private val lock = Any()
 
     /** Single worker: one wedged call fails the queued ones fast instead of piling up binder transactions. */
     private val calls = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "BtRemixMelodyCall").apply { isDaemon = true }
+    }
+
+    /** Bounded fast-read pool isolated from long-running [execute] / [refreshFromBridge] calls on [calls]. */
+    private val fastThreadSeq = AtomicInteger(0)
+    private val fastCalls = Executors.newFixedThreadPool(2) { runnable ->
+        Thread(runnable, "BtRemixMelodyFast-${fastThreadSeq.incrementAndGet()}").apply { isDaemon = true }
     }
 
     /**
@@ -265,6 +277,8 @@ internal class MelodyBridgeClient(
             icons.clear()
             headerSkips.clear()
             firstSnapshotPulled.clear()
+            emptyManagedUntilMs = 0L
+            projectionMissUntilMs.clear()
             // A re-installed dcpkg may declare a different host version range (M5.4 D-21).
             gateDecisions.clear()
             // Refresh on the link stage: this callback runs on a binder thread, and the refresh pulls
@@ -340,14 +354,17 @@ internal class MelodyBridgeClient(
         return true
     }
 
-    fun managedMacs(): List<String> {
+    fun managedMacs(): List<String> = managedMacs(persist = true)
+
+    internal fun managedMacs(persist: Boolean): List<String> {
         val macs = call("listManagedMacs") { bridge -> bridge.listManagedMacs().map(MelodyMac::normalize) }
         // A live answer refreshes both the M2b in-memory cache and the M3.3 persisted cold-start store;
         // without a link the persisted set is the better answer (it survives BtRemix being killed).
         if (macs == null) return store.managedMacs().ifEmpty { cache.managedMacs() }
+        emptyManagedUntilMs = if (macs.isEmpty()) SystemClock.elapsedRealtime() + NEGATIVE_CACHE_MS else 0L
         cache.noteManagedMacs(macs)
         store.noteManagedMacs(macs, MelodyProjectionBuilder.ENVELOPE_VERSION)
-        storePreferences.save()
+        if (persist) storePreferences.save()
         return macs
     }
 
@@ -357,10 +374,16 @@ internal class MelodyBridgeClient(
      */
     fun managedMacsFast(): List<String> {
         store.managedMacs().takeIf { it.isNotEmpty() }?.let { return it }
-        val macs = call("listManagedMacs", PROVIDER_CALL_TIMEOUT_MS) { bridge ->
+        val now = SystemClock.elapsedRealtime()
+        if (now < emptyManagedUntilMs) return emptyList()
+        val macs = call("listManagedMacs", PROVIDER_CALL_TIMEOUT_MS, on = fastCalls) { bridge ->
             bridge.listManagedMacs().map(MelodyMac::normalize)
         } ?: return emptyList()
-        if (macs.isEmpty()) return macs
+        if (macs.isEmpty()) {
+            emptyManagedUntilMs = now + NEGATIVE_CACHE_MS
+            return macs
+        }
+        emptyManagedUntilMs = 0L
         cache.noteManagedMacs(macs)
         store.noteManagedMacs(macs, MelodyProjectionBuilder.ENVELOPE_VERSION)
         storePreferences.save()
@@ -413,11 +436,14 @@ internal class MelodyBridgeClient(
      * Pulls the synthesised whitelist envelope for [mac] (M3) and persists it. `null` means "no live
      * answer"; the caller decides whether that is a cached value (the provider) or an error (the panel).
      */
-    fun projection(mac: String): String? {
+    fun projection(mac: String): String? = projection(mac, persist = true)
+
+    internal fun projection(mac: String, persist: Boolean): String? {
         val key = MelodyMac.normalize(mac)
         val json = call("resolveProjection") { bridge -> bridge.resolveProjection(key) } ?: return null
+        projectionMissUntilMs.remove(key)
         store.put(key, json, MelodyProjectionBuilder.ENVELOPE_VERSION)
-        storePreferences.save()
+        if (persist) storePreferences.save()
         identities.remove(key)
         policies.remove(key)
         panels.remove(key)
@@ -471,11 +497,17 @@ internal class MelodyBridgeClient(
             }
             return cached
         }
-        val json = call("resolveProjection", PROVIDER_CALL_TIMEOUT_MS) { bridge -> bridge.resolveProjection(key) }
+        val now = SystemClock.elapsedRealtime()
+        if (now < (projectionMissUntilMs[key] ?: 0L)) return null
+        val json = call("resolveProjection", PROVIDER_CALL_TIMEOUT_MS, on = fastCalls) { bridge ->
+            bridge.resolveProjection(key)
+        }
         if (json == null) {
+            projectionMissUntilMs[key] = now + NEGATIVE_CACHE_MS
             log.event("melody.projection.stale", "side" to SIDE, "mac" to key, "reason" to "miss")
             return null
         }
+        projectionMissUntilMs.remove(key)
         store.put(key, json, MelodyProjectionBuilder.ENVELOPE_VERSION)
         storePreferences.save()
         return json
@@ -487,7 +519,9 @@ internal class MelodyBridgeClient(
      */
     fun wearState(mac: String): Boolean? {
         val key = MelodyMac.normalize(mac)
-        val snapshot = call("snapshot", PROVIDER_CALL_TIMEOUT_MS) { bridge -> bridge.snapshot(key) } ?: return null
+        val snapshot = call("snapshot", PROVIDER_CALL_TIMEOUT_MS, on = fastCalls) { bridge ->
+            bridge.snapshot(key)
+        } ?: return null
         return wearOf(snapshot, bindingsFast(key))
     }
 
@@ -593,6 +627,7 @@ internal class MelodyBridgeClient(
     fun currentAncIndexFast(mac: String): Int? {
         val key = MelodyMac.normalize(mac)
         val cached = cache.snapshot(key) ?: return null
+        earphones[key]?.let { (stamp, projection) -> if (stamp === cached) return projection.noiseModeIndex }
         val anc = ancFast(key)
         if (anc.isEmpty) return null
         val bound = bindingsFast(key)
@@ -626,7 +661,7 @@ internal class MelodyBridgeClient(
             return null
         }
         val payload = runCatching {
-            calls.submit(Callable { bridge.snapshot(mac) }).get(PROVIDER_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            fastCalls.submit(Callable { bridge.snapshot(mac) }).get(PROVIDER_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         }.getOrNull() ?: return null
         val bound = bindingsFast(mac)
         val recorded = cache.recordSnapshot(
@@ -838,6 +873,8 @@ internal class MelodyBridgeClient(
             generation = incomingGeneration
             latch.countDown()
         }
+        emptyManagedUntilMs = 0L
+        projectionMissUntilMs.clear()
         log.event(
             "melody.bridge.connected",
             "side" to SIDE,
@@ -869,12 +906,14 @@ internal class MelodyBridgeClient(
      * path (`projectionFast`) is a pure cache read in steady state (M3.3 plan "冷启动缓存").
      */
     private fun refreshFromBridge() {
-        managedMacs().forEach { mac ->
-            runCatching { projection(mac) }.onFailure { log.warn("melody.bridge.projection_failed", it) }
+        val macs = managedMacs(persist = false)
+        macs.forEach { mac ->
+            runCatching { projection(mac, persist = false) }.onFailure { log.warn("melody.bridge.projection_failed", it) }
             // M4.3a: warm the header cache for every managed device, not only for the MACs BtRemix has a
             // live session for - the detail/OneSpace header reads the DTO before a session may exist.
             runCatching { snapshot(mac) }.onFailure { log.warn("melody.bridge.snapshot_failed", it) }
         }
+        storePreferences.save()
     }
 
     private fun onLinkLost(reason: String) {
@@ -968,6 +1007,9 @@ internal class MelodyBridgeClient(
 
         /** Floor between two on-demand snapshot pulls triggered by a cold M4.3a header cache. */
         const val SNAPSHOT_PULL_INTERVAL_MS = 3_000L
+
+        /** TTL for negative fast-read results (`managedMacsFast` empty / `rawProjection` miss). */
+        const val NEGATIVE_CACHE_MS = 2_000L
 
         /**
          * Header artwork budget: the caller runs on the host's main thread while the detail page builds,

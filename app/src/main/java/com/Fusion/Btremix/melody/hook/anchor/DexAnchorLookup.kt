@@ -42,12 +42,27 @@ internal object NoDexAnchorLookup : DexAnchorLookup {
  * instead - framework/stable types survive R8, and an ambiguous answer is treated as a miss by the
  * session.
  */
-internal class DexKitAnchorLookup(apkPath: String) : DexAnchorLookup {
+internal class DexKitAnchorLookup(private val apkPath: String) : DexAnchorLookup {
 
-    private val bridge: DexKitBridge? = runCatching { DexKitBridge.create(apkPath) }.getOrNull()
+    private val lock = Any()
+
+    @Volatile
+    private var initialized = false
+    private var bridge: DexKitBridge? = null
+
+    private fun ensureBridge(): DexKitBridge? {
+        if (initialized) return bridge
+        return synchronized(lock) {
+            if (!initialized) {
+                bridge = runCatching { DexKitBridge.create(apkPath) }.getOrNull()
+                initialized = true
+            }
+            bridge
+        }
+    }
 
     override fun findClasses(spec: MelodyAnchorSpec, resolveType: (MelodyTypeRef) -> Class<*>?): List<String> {
-        val kit = bridge ?: return emptyList()
+        val kit = ensureBridge() ?: return emptyList()
         return when (val query = spec.query) {
             is MelodyAnchorQuery.MethodSignature -> findMethodClasses(kit, query, resolveType)
             is MelodyAnchorQuery.MethodName -> findMethodClasses(kit, query)
@@ -117,6 +132,11 @@ internal class DexKitAnchorLookup(apkPath: String) : DexAnchorLookup {
     }
 
     override fun close() {
-        runCatching { bridge?.close() }
+        synchronized(lock) {
+            if (initialized) {
+                runCatching { bridge?.close() }
+                bridge = null
+            }
+        }
     }
 }

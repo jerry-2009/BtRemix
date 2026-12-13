@@ -16,6 +16,9 @@ import com.Fusion.Btremix.melody.hook.Reflect
 import io.github.libxposed.api.XposedInterface
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.concurrent.Executors
 
 /**
  * M1 read-only observation of the Melody panels (MELODY_BRIDGE_SPEC §7.1/§7.2, §12 M1).
@@ -41,6 +44,10 @@ internal class PanelObservationHook(
     private val catalog = PanelKeyCatalog()
     private val sink = DumpSink(log)
     private val handler = Handler(Looper.getMainLooper())
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "BtRemixMelodyDumpIO").apply { isDaemon = true }
+    }
+    private val pendingDumpHosts = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
     private val lastSignatures = HashMap<String, String>()
     private var appContext: Context? = null
     private var hostVersion: String? = null
@@ -164,7 +171,10 @@ internal class PanelObservationHook(
     // --- dump scheduling --------------------------------------------------------------------------
 
     private fun scheduleDump(ref: WeakReference<Any>, attempt: Int, reason: String) {
+        val target = ref.get() ?: return
+        if (attempt == 0 && !pendingDumpHosts.add(target)) return
         handler.postDelayed({
+            if (attempt == 0) ref.get()?.let { pendingDumpHosts.remove(it) }
             runCatching { dumpTick(ref, attempt, reason) }
                 .onFailure { log.warn("melody.panel.tick_failed", it) }
         }, if (attempt == 0) FIRST_DELAY_MS else RETRY_DELAY_MS)
@@ -237,8 +247,13 @@ internal class PanelObservationHook(
         handler.postDelayed({
             writeScheduled = false
             val context = appContext ?: return@postDelayed
-            runCatching { sink.write(context, catalog, hostVersion) }
-                .onFailure { log.warn("melody.panel.dump_failed", it) }
+            val rows = catalog.rows()
+            val screenCount = catalog.screens().size
+            val version = hostVersion
+            ioExecutor.execute {
+                runCatching { sink.writeSnapshot(context, rows, screenCount, version) }
+                    .onFailure { log.warn("melody.panel.dump_failed", it) }
+            }
         }, WRITE_DEBOUNCE_MS)
     }
 

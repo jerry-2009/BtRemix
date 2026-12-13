@@ -1,7 +1,9 @@
 package com.Fusion.Btremix.melody.hook
 
+import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Reflection helpers for the host (`com.oplus.melody`) classpath.
@@ -10,24 +12,72 @@ import java.lang.reflect.Modifier
  * `androidx.preference`, COUI widgets and its own btsdk types, so nothing from those packages may be
  * referenced by name at compile time. Every lookup here is name/parameter-shape based, tolerant of
  * renames, and returns `null` instead of throwing — M1 must never break the host.
+ *
+ * All metadata lookups (`hierarchy`, `declaredMethods`, `declaredFields`, named/typed slots) are
+ * memoized per `Class<*>` so steady-state panel refreshes pay a map read rather than ART scans.
  */
 internal object Reflect {
+
+    private val MISSING = Any()
+
+    private data class ClassNameKey(val cls: Class<*>, val name: String)
+    private data class MethodShapeKey(val cls: Class<*>, val name: String, val params: List<Class<*>>)
+    private data class ClassPairKey(val owner: Class<*>, val type: Class<*>)
+    private data class ClassNamesKey(val cls: Class<*>, val names: List<String>)
+
+    private val hierarchyCache = ConcurrentHashMap<Class<*>, List<Class<*>>>()
+    private val declaredMethodsCache = ConcurrentHashMap<Class<*>, List<Method>>()
+    private val declaredFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
+    private val noArgMethodCache = ConcurrentHashMap<ClassNameKey, Any>()
+    private val methodShapeCache = ConcurrentHashMap<MethodShapeKey, Any>()
+    private val singleArgMethodsCache = ConcurrentHashMap<ClassNameKey, List<Method>>()
+    private val fieldsByNamesCache = ConcurrentHashMap<ClassNamesKey, List<Field>>()
+    private val typedFieldsCache = ConcurrentHashMap<ClassPairKey, List<Field>>()
+    private val stringFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
 
     fun loadClass(name: String, loader: ClassLoader): Class<*>? = runCatching {
         Class.forName(name, false, loader)
     }.getOrNull()
 
+    fun hierarchyList(cls: Class<*>): List<Class<*>> =
+        hierarchyCache.getOrPut(cls) {
+            val out = ArrayList<Class<*>>(6)
+            var current: Class<*>? = cls
+            while (current != null && current != Any::class.java) {
+                out += current
+                current = current.superclass
+            }
+            out
+        }
+
+    fun declaredMethodsOf(cls: Class<*>): List<Method> =
+        declaredMethodsCache.getOrPut(cls) {
+            runCatching { cls.declaredMethods.toList() }.getOrDefault(emptyList())
+        }
+
+    fun declaredFieldsOf(cls: Class<*>): List<Field> =
+        declaredFieldsCache.getOrPut(cls) {
+            runCatching { cls.declaredFields.toList() }.getOrDefault(emptyList())
+        }
+
     /** Walks the hierarchy (including [cls]) looking for a declared method with the exact shape. */
     fun findMethod(cls: Class<*>?, name: String, params: Array<Class<*>>): Method? {
         if (cls == null) return null
-        for (type in hierarchyOf(cls)) {
+        if (params.isEmpty()) return findNoArgMethod(cls, name)
+        val key = MethodShapeKey(cls, name, params.toList())
+        val cached = methodShapeCache[key]
+        if (cached != null) return cached as? Method
+        var resolved: Method? = null
+        for (type in hierarchyList(cls)) {
             val method = runCatching { type.getDeclaredMethod(name, *params) }.getOrNull()
             if (method != null) {
                 runCatching { method.isAccessible = true }
-                return method
+                resolved = method
+                break
             }
         }
-        return null
+        methodShapeCache[key] = resolved ?: MISSING
+        return resolved
     }
 
     /**
@@ -38,8 +88,8 @@ internal object Reflect {
     fun findUniqueMethodByParams(cls: Class<*>?, params: Array<Class<*>>): Method? {
         if (cls == null) return null
         var match: Method? = null
-        for (type in hierarchyOf(cls)) {
-            for (method in runCatching { type.declaredMethods }.getOrNull().orEmpty()) {
+        for (type in hierarchyList(cls)) {
+            for (method in declaredMethodsOf(type)) {
                 if (method.isSynthetic || method.isBridge) continue
                 if (method.parameterTypes.size != params.size) continue
                 if (!method.parameterTypes.contentEquals(params)) continue
@@ -51,7 +101,23 @@ internal object Reflect {
     }
 
     /** Finds a declared no-argument method by walking the hierarchy. */
-    fun findNoArgMethod(cls: Class<*>?, name: String): Method? = findMethod(cls, name, emptyArray())
+    fun findNoArgMethod(cls: Class<*>?, name: String): Method? {
+        if (cls == null) return null
+        val key = ClassNameKey(cls, name)
+        val cached = noArgMethodCache[key]
+        if (cached != null) return cached as? Method
+        var resolved: Method? = null
+        for (type in hierarchyList(cls)) {
+            val method = runCatching { type.getDeclaredMethod(name) }.getOrNull()
+            if (method != null) {
+                runCatching { method.isAccessible = true }
+                resolved = method
+                break
+            }
+        }
+        noArgMethodCache[key] = resolved ?: MISSING
+        return resolved
+    }
 
     /**
      * Like [findMethod] but only accepts a declaration owned by the host (`com.oplus.*`). This keeps
@@ -60,7 +126,7 @@ internal object Reflect {
      */
     fun findHostDeclaredMethod(cls: Class<*>?, name: String, params: Array<Class<*>> = emptyArray()): Method? {
         if (cls == null) return null
-        for (type in hierarchyOf(cls)) {
+        for (type in hierarchyList(cls)) {
             if (!type.name.startsWith(HOST_PACKAGE_PREFIX)) continue
             val method = runCatching { type.getDeclaredMethod(name, *params) }.getOrNull() ?: continue
             runCatching { method.isAccessible = true }
@@ -82,7 +148,7 @@ internal object Reflect {
     /** Invokes a single-`int`-argument method by name (e.g. `PreferenceGroup.getPreference(int)`). */
     fun callWithInt(target: Any?, name: String, value: Int): Any? {
         if (target == null) return null
-        val method = findMethod(target.javaClass, name, arrayOf(Int::class.javaPrimitiveType!!)) ?: return null
+        val method = findMethod(target.javaClass, name, INT_PARAMS) ?: return null
         return runCatching { method.invoke(target, value) }.getOrNull()
     }
 
@@ -91,16 +157,10 @@ internal object Reflect {
     /** Invokes a single-argument method by name and returns its value (e.g. `PreferenceGroup.findPreference`). */
     fun callSingleArg(target: Any?, name: String, value: Any?): Any? {
         if (target == null) return null
-        for (owner in hierarchyOf(target.javaClass)) {
-            for (method in runCatching { owner.declaredMethods }.getOrNull().orEmpty()) {
-                if (method.name != name || method.parameterTypes.size != 1) continue
-                if (value != null && !method.parameterTypes[0].isInstance(value)) continue
-                val result = runCatching {
-                    method.isAccessible = true
-                    method.invoke(target, value)
-                }.getOrNull()
-                if (result != null) return result
-            }
+        for (method in singleArgMethodsOf(target.javaClass, name)) {
+            if (value != null && !method.parameterTypes[0].isInstance(value)) continue
+            val result = runCatching { method.invoke(target, value) }.getOrNull()
+            if (result != null) return result
         }
         return null
     }
@@ -109,17 +169,10 @@ internal object Reflect {
 
     /** Reads the first readable instance field matching one of [names] on the hierarchy. */
     fun readField(target: Any?, vararg names: String): Any? {
-        if (target == null) return null
-        for (type in hierarchyOf(target.javaClass)) {
-            for (field in runCatching { type.declaredFields }.getOrNull().orEmpty()) {
-                if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
-                if (names.none { it == field.name }) continue
-                val value = runCatching {
-                    field.isAccessible = true
-                    field.get(target)
-                }.getOrNull()
-                if (value != null) return value
-            }
+        if (target == null || names.isEmpty()) return null
+        for (field in fieldsForNames(target.javaClass, names)) {
+            val value = runCatching { field.get(target) }.getOrNull()
+            if (value != null) return value
         }
         return null
     }
@@ -133,16 +186,21 @@ internal object Reflect {
      */
     fun readFieldOfType(target: Any?, type: Class<*>): Any? {
         if (target == null) return null
-        for (owner in hierarchyOf(target.javaClass)) {
-            for (field in runCatching { owner.declaredFields }.getOrNull().orEmpty()) {
-                if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
-                if (!type.isAssignableFrom(field.type)) continue
-                val value = runCatching {
-                    field.isAccessible = true
-                    field.get(target)
-                }.getOrNull()
-                if (value != null) return value
+        val fields = typedFieldsCache.getOrPut(ClassPairKey(target.javaClass, type)) {
+            buildList {
+                for (owner in hierarchyList(target.javaClass)) {
+                    for (field in declaredFieldsOf(owner)) {
+                        if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
+                        if (!type.isAssignableFrom(field.type)) continue
+                        runCatching { field.isAccessible = true }
+                        add(field)
+                    }
+                }
             }
+        }
+        for (field in fields) {
+            val value = runCatching { field.get(target) }.getOrNull()
+            if (value != null) return value
         }
         return null
     }
@@ -150,16 +208,21 @@ internal object Reflect {
     /** Reads the first non-null `String` field on the hierarchy that satisfies [predicate]. */
     fun readStringFieldWhere(target: Any?, predicate: (String) -> Boolean): String? {
         if (target == null) return null
-        for (owner in hierarchyOf(target.javaClass)) {
-            for (field in runCatching { owner.declaredFields }.getOrNull().orEmpty()) {
-                if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
-                if (field.type != String::class.java) continue
-                val value = runCatching {
-                    field.isAccessible = true
-                    field.get(target) as? String
-                }.getOrNull() ?: continue
-                if (predicate(value)) return value
+        val fields = stringFieldsCache.getOrPut(target.javaClass) {
+            buildList {
+                for (owner in hierarchyList(target.javaClass)) {
+                    for (field in declaredFieldsOf(owner)) {
+                        if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
+                        if (field.type != String::class.java) continue
+                        runCatching { field.isAccessible = true }
+                        add(field)
+                    }
+                }
             }
+        }
+        for (field in fields) {
+            val value = runCatching { field.get(target) as? String }.getOrNull() ?: continue
+            if (predicate(value)) return value
         }
         return null
     }
@@ -171,18 +234,11 @@ internal object Reflect {
      * (`mProductId`, `mIsSupportSpp`, ...) are the ones the analysis report lists as stable.
      */
     fun writeField(target: Any?, names: Array<String>, value: Any?): Boolean {
-        if (target == null) return false
-        for (owner in hierarchyOf(target.javaClass)) {
-            for (field in runCatching { owner.declaredFields }.getOrNull().orEmpty()) {
-                if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
-                if (names.none { it == field.name }) continue
-                val coerced = coerce(value, field.type) ?: continue
-                val written = runCatching {
-                    field.isAccessible = true
-                    field.set(target, coerced)
-                }.isSuccess
-                if (written) return true
-            }
+        if (target == null || names.isEmpty()) return false
+        for (field in fieldsForNames(target.javaClass, names)) {
+            val coerced = coerce(value, field.type) ?: continue
+            val written = runCatching { field.set(target, coerced) }.isSuccess
+            if (written) return true
         }
         return false
     }
@@ -190,18 +246,42 @@ internal object Reflect {
     /** Invokes a single-argument method by name; `false` when it does not exist or throws. */
     fun invokeSingleArg(target: Any?, name: String, value: Any?): Boolean {
         if (target == null) return false
-        for (owner in hierarchyOf(target.javaClass)) {
-            for (method in runCatching { owner.declaredMethods }.getOrNull().orEmpty()) {
-                if (method.name != name || method.parameterTypes.size != 1) continue
-                val coerced = coerce(value, method.parameterTypes[0]) ?: continue
-                val invoked = runCatching {
-                    method.isAccessible = true
-                    method.invoke(target, coerced)
-                }.isSuccess
-                if (invoked) return true
-            }
+        for (method in singleArgMethodsOf(target.javaClass, name)) {
+            val coerced = coerce(value, method.parameterTypes[0]) ?: continue
+            val invoked = runCatching { method.invoke(target, coerced) }.isSuccess
+            if (invoked) return true
         }
         return false
+    }
+
+    private fun singleArgMethodsOf(cls: Class<*>, name: String): List<Method> =
+        singleArgMethodsCache.getOrPut(ClassNameKey(cls, name)) {
+            buildList {
+                for (owner in hierarchyList(cls)) {
+                    for (method in declaredMethodsOf(owner)) {
+                        if (method.name != name || method.parameterTypes.size != 1) continue
+                        runCatching { method.isAccessible = true }
+                        add(method)
+                    }
+                }
+            }
+        }
+
+    private fun fieldsForNames(cls: Class<*>, names: Array<out String>): List<Field> {
+        val nameList = names.toList()
+        return fieldsByNamesCache.getOrPut(ClassNamesKey(cls, nameList)) {
+            val nameSet = nameList.toHashSet()
+            buildList {
+                for (owner in hierarchyList(cls)) {
+                    for (field in declaredFieldsOf(owner)) {
+                        if (field.isSynthetic || Modifier.isStatic(field.modifiers)) continue
+                        if (field.name !in nameSet) continue
+                        runCatching { field.isAccessible = true }
+                        add(field)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -293,8 +373,8 @@ internal object Reflect {
         else -> null
     }
 
-    fun hierarchyOf(cls: Class<*>): Sequence<Class<*>> =
-        generateSequence(cls) { it.superclass }.takeWhile { it != Any::class.java }
+    fun hierarchyOf(cls: Class<*>): Sequence<Class<*>> = hierarchyList(cls).asSequence()
 
+    private val INT_PARAMS: Array<Class<*>> = arrayOf(Int::class.javaPrimitiveType!!)
     private const val HOST_PACKAGE_PREFIX = "com.oplus."
 }

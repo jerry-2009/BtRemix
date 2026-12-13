@@ -30,6 +30,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -76,6 +77,12 @@ internal class MelodyPanelInjection(
     private val resumed = IdentityHashMap<Activity, Boolean>()
     private var polling = false
     private var pollTicks = 0
+    private var stableTicks = 0
+
+    /** Main-thread caches to coalesce duplicate deferred applies and skip redundant graph walks. */
+    private val pendingApply = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+    private val resolvedMacs = WeakHashMap<Any, String>()
+    private val clickBinders = WeakHashMap<Any, Pair<String, MelodyRowClickBinder>>()
 
     /** Deduplicates the "nothing to do" diagnostics across the several anchors that can fire for one page. */
     private val lastSkipReason = HashMap<String, String>()
@@ -122,13 +129,18 @@ internal class MelodyPanelInjection(
             // capture proves both "the poll is alive" and "what the screen contains right now" without
             // guessing. Release stays quiet: the change-triggered `melody.panel.rows` is enough there.
             val heartbeat = BuildConfig.DEBUG && pollTicks % HEARTBEAT_TICKS == 0
-            runCatching { applyResumed(activities, heartbeat) }
+            val activeOrChanged = runCatching { applyResumed(activities, heartbeat) }
                 .onFailure { log.warn("melody.panel.poll_failed", it) }
+                .getOrDefault(true)
+            stableTicks = if (activeOrChanged) 0 else stableTicks + 1
             pollTicks++
-            // Fast phase while the host is filling the page, then a slow idle backstop for as long as
-            // the page stays resumed: a write that succeeds but whose push we miss (M4.4) still shows
-            // up within a few seconds instead of never.
-            val interval = if (pollTicks >= MAX_POLL_TICKS) IDLE_POLL_INTERVAL_MS else POLL_INTERVAL_MS
+            // Fast phase while the host is filling the page, then transition to the slow idle backstop
+            // as soon as the rows stay stable (snapshot pushes still trigger immediate refreshes).
+            val interval = if (pollTicks >= MAX_POLL_TICKS || stableTicks >= STABLE_POLL_TICKS) {
+                IDLE_POLL_INTERVAL_MS
+            } else {
+                POLL_INTERVAL_MS
+            }
             handler.postDelayed(this, interval)
         }
     }
@@ -180,11 +192,13 @@ internal class MelodyPanelInjection(
             MelodyBridgeClients.existing()?.requestLink("panel_screen")
             synchronized(resumedLock) { resumed[activity] = true }
             startPolling()
-            // One fast pass right after the page is up; the poll then covers the asynchronous fill.
-            scheduleApplyOnce(WeakReference<Any>(activity), reason = "activity.onResume")
             val fragments = runCatching { PreferenceTree.collectFragments(activity) }.getOrDefault(emptyList())
-            for (fragment in fragments) {
-                scheduleApplyOnce(WeakReference<Any>(fragment), reason = "fragment.scan")
+            if (fragments.isEmpty()) {
+                scheduleApplyOnce(WeakReference<Any>(activity), reason = "activity.onResume")
+            } else {
+                for (fragment in fragments) {
+                    scheduleApplyOnce(WeakReference<Any>(fragment), reason = "fragment.scan")
+                }
             }
         }
 
@@ -209,22 +223,24 @@ internal class MelodyPanelInjection(
         if (polling) return
         polling = true
         pollTicks = 0
+        stableTicks = 0
         handler.postDelayed(poll, POLL_INTERVAL_MS)
     }
 
-    private fun applyResumed(activities: List<Activity>, heartbeat: Boolean) {
+    private fun applyResumed(activities: List<Activity>, heartbeat: Boolean): Boolean {
         val applied = IdentityHashMap<Any, Boolean>()
         var hosts = 0
+        var activeOrChanged = false
         for (activity in activities) {
             val fragments = runCatching { PreferenceTree.collectFragments(activity) }.getOrDefault(emptyList())
             if (fragments.isEmpty()) {
                 hosts++
-                applyHost(activity, "poll", heartbeat)
+                if (applyHost(activity, "poll", heartbeat)) activeOrChanged = true
                 applied[activity] = true
             } else {
                 for (fragment in fragments) {
                     hosts++
-                    applyHost(fragment, "poll", heartbeat)
+                    if (applyHost(fragment, "poll", heartbeat)) activeOrChanged = true
                     applied[fragment] = true
                 }
             }
@@ -236,11 +252,12 @@ internal class MelodyPanelInjection(
             val activity = activityOf(host) ?: continue
             if (activities.none { it === activity }) continue
             hosts++
-            applyHost(host, "poll", heartbeat)
+            if (applyHost(host, "poll", heartbeat)) activeOrChanged = true
         }
         if (heartbeat) {
             log.event("melody.panel.poll", "activities" to activities.size, "hosts" to hosts, "tick" to pollTicks)
         }
+        return activeOrChanged
     }
 
     // --- layer 1: manifest-declared activities ----------------------------------------------------
@@ -261,7 +278,19 @@ internal class MelodyPanelInjection(
             }
             module.hook(method).intercept(XposedInterface.Hooker { chain ->
                 val result = chain.proceed()
-                runCatching { scheduleApplyOnce(WeakReference<Any>(chain.thisObject), "activity." + method.name) }
+                runCatching {
+                    val host = chain.thisObject
+                    val fragments = (host as? Activity)?.let {
+                        runCatching { PreferenceTree.collectFragments(it) }.getOrDefault(emptyList())
+                    }.orEmpty()
+                    if (fragments.isEmpty()) {
+                        scheduleApplyOnce(WeakReference<Any>(host), "activity." + method.name)
+                    } else {
+                        for (fragment in fragments) {
+                            scheduleApplyOnce(WeakReference<Any>(fragment), "activity." + method.name)
+                        }
+                    }
+                }
                 result
             })
             log.event("melody.anchor.hooked", "hook" to "inject.panel.activity", "class" to className, "method" to method.name)
@@ -380,28 +409,35 @@ internal class MelodyPanelInjection(
 
     // --- apply scheduling -------------------------------------------------------------------------
 
-    /** One deferred apply for an anchor; the poll keeps re-applying while the page stays resumed. */
+    /** One coalesced deferred apply for an anchor; the poll keeps re-applying while the page stays resumed. */
     private fun scheduleApplyOnce(ref: WeakReference<Any>, reason: String) {
+        val host = ref.get() ?: return
+        if (!pendingApply.add(host)) return
         handler.postDelayed({
-            runCatching { ref.get()?.let { applyHost(it, reason) } }
-                .onFailure { log.warn("melody.panel.inject_tick_failed", it) }
+            try {
+                runCatching { ref.get()?.let { applyHost(it, reason) } }
+                    .onFailure { log.warn("melody.panel.inject_tick_failed", it) }
+            } finally {
+                pendingApply.remove(host)
+            }
         }, FIRST_DELAY_MS)
     }
 
-    /** Resolves the screen for one host and applies the policy; every step is exception-guarded. */
-    private fun applyHost(host: Any, reason: String, forceLog: Boolean = false) {
-        if (!isRelevantHost(host)) return
+    /** Resolves the screen for one host and applies the policy; returns `true` when still filling or changed. */
+    private fun applyHost(host: Any, reason: String, forceLog: Boolean = false): Boolean {
+        if (!isRelevantHost(host)) return false
         val screen = runCatching { PreferenceTree.findScreen(host) }.getOrNull()
         if (screen == null) {
             if (reportedScreenMissing.add(host.javaClass.name)) {
                 log.event("melody.panel.screen_missing", "host" to host.javaClass.name, "reason" to reason)
             }
-            return
+            return true
         }
         rememberHost(host)
-        runCatching { applyScreen(screen, host, screenLabel(host), reason, forceLog) }
+        return runCatching { applyScreen(screen, host, screenLabel(host), reason, forceLog) }
             .getOrElse {
                 log.warn("melody.panel.apply_failed", it)
+                false
             }
     }
 
@@ -414,30 +450,31 @@ internal class MelodyPanelInjection(
     }
 
     /**
-     * Applies the policy for the page's device. Re-applied on every poll tick; the applier writes only
-     * rows whose live value still differs, so repeated calls are free once the panel is stable.
+     * Applies the policy for the page's device. Returns `true` while the screen is still populating or
+     * when this pass mutated rows/groups.
      */
-    private fun applyScreen(screen: Any, host: Any, screenId: String, reason: String, forceLog: Boolean = false) {
-        val roots = runCatching { MelodyPanelAdapter.rowsOf(screen) }.getOrDefault(emptyList())
-        logRowsOnce(screenId, roots, forceLog)
+    private fun applyScreen(screen: Any, host: Any, screenId: String, reason: String, forceLog: Boolean = false): Boolean {
+        val rawChildren = runCatching { PreferenceTree.childrenOf(screen) }.getOrDefault(emptyList())
+        val roots = MelodyPanelAdapter.rowsOfChildren(rawChildren)
+        val rowsChanged = logRowsOnce(screenId, roots, forceLog)
 
         val client = MelodyBridgeClients.existing() ?: run {
             noteSkip(screenId, "client")
-            return
+            return true
         }
         val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList()).toSet()
         if (managed.isEmpty()) {
             noteSkip(screenId, "no_managed")
-            return
+            return false
         }
 
         val mac = resolveManagedMac(host, managed) ?: run {
             noteSkip(screenId, "mac")
-            return
+            return roots.isEmpty()
         }
         val policy = client.panelFast(mac) ?: run {
             noteSkip(screenId, "envelope")
-            return
+            return true
         }
         if (!policy.present) {
             noteSkip(screenId, "policy:" + policy.missingReason)
@@ -447,7 +484,7 @@ internal class MelodyPanelInjection(
                 "mac" to mac,
                 "reason" to policy.missingReason,
             )
-            return
+            return false
         }
         clearSkip(screenId)
         logPolicyOnce(screenId, mac, policy)
@@ -471,52 +508,67 @@ internal class MelodyPanelInjection(
         val result = PanelVisibilityApplier.apply(policy, roots)
         if (!result.isEmpty) logApplied(screenId, mac, reason, result)
 
+        val clickBinder = clickBinders[screen]?.takeIf { it.first == mac }?.second
+            ?: createClickBinder(host, client, mac).also { clickBinders[screen] = mac to it }
+
         // M4.3c: keep the self-built「高级功能」card in sync (create after `sound`, re-fill the live
         // values, hide it when the policy no longer carries a group). Idempotent and fail-open.
-        runCatching {
+        val groupChanged = runCatching {
             MelodyPanelGroupApplier.apply(
-                screenId,
-                screen,
-                appContext,
-                policy,
-                MelodyRowStateText { state -> client.stateTextFast(mac, state) },
-                mac,
-                loader,
-                MelodyGroupLog { name, fields -> log.event(name, *fields.toTypedArray()) },
-                clickBinder = MelodyPanelActionBinder.binder(
-                    mac = mac,
-                    // Spec §7.4: the click re-checks the page's device before it writes.
-                    currentMac = { resolveManagedMac(host, managed) },
-                    stateText = MelodyRowStateText { state -> client.stateTextFast(mac, state) },
-                    executor = MelodyPanelExecutor { action, args, onResult ->
-                        client.executeAsync(mac, action, args) { code ->
-                            onResult(code)
-                            // A successful write is pushed by BtRemix, but the panel must not hinge on
-                            // that push reaching this process: pull once so the row refreshes even if
-                            // the listener was momentarily unattached (M4.4 consistency).
-                            if (code == MelodyBridgeResult.OK) client.refreshSnapshotAsync(mac)
-                        }
-                    },
-                    choicePresenter = picker,
-                    sliderPresenter = picker,
-                    loader = loader,
-                    log = MelodyGroupLog { name, fields -> log.event(name, *fields.toTypedArray()) },
-                    linkLauncher = MelodyPanelLinkLauncher { ctx, targetMac, targetTab ->
-                        val launcherContext = ctx ?: appContext ?: return@MelodyPanelLinkLauncher false
-                        val deepLink = Intent(MelodyDeepLinkContract.ACTION_OPEN_DEVICE_PANEL)
-                            .setPackage(MelodyDeepLinkContract.TARGET_PACKAGE)
-                            .putExtra(MelodyDeepLinkContract.EXTRA_MAC, targetMac)
-                            .putExtra(MelodyDeepLinkContract.EXTRA_TAB, targetTab)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching {
-                            launcherContext.startActivity(deepLink)
-                            true
-                        }.getOrDefault(false)
-                    },
-                ),
+                screenId = screenId,
+                screen = screen,
+                context = appContext,
+                policy = policy,
+                stateText = MelodyRowStateText { state -> client.stateTextFast(mac, state) },
+                mac = mac,
+                loader = loader,
+                log = MelodyGroupLog { name, fields -> log.event(name, *fields.toTypedArray()) },
+                clickBinder = clickBinder,
+                preloadedRoots = rawChildren,
             )
-        }.onFailure { log.warn("melody.panel.group_failed", it) }
+        }.onFailure { log.warn("melody.panel.group_failed", it) }.getOrDefault(false)
+
+        return roots.isEmpty() || rowsChanged || !result.isEmpty || groupChanged
     }
+
+    private fun createClickBinder(
+        host: Any,
+        client: MelodyBridgeClient,
+        mac: String,
+    ): MelodyRowClickBinder = MelodyPanelActionBinder.binder(
+        mac = mac,
+        // Spec §7.4: the click re-checks the page's device before it writes.
+        currentMac = {
+            val latestManaged = runCatching { client.managedMacsFast() }.getOrDefault(emptyList()).toSet()
+            resolveManagedMac(host, latestManaged)
+        },
+        stateText = MelodyRowStateText { state -> client.stateTextFast(mac, state) },
+        executor = MelodyPanelExecutor { action, args, onResult ->
+            client.executeAsync(mac, action, args) { code ->
+                onResult(code)
+                // A successful write is pushed by BtRemix, but the panel must not hinge on
+                // that push reaching this process: pull once so the row refreshes even if
+                // the listener was momentarily unattached (M4.4 consistency).
+                if (code == MelodyBridgeResult.OK) client.refreshSnapshotAsync(mac)
+            }
+        },
+        choicePresenter = picker,
+        sliderPresenter = picker,
+        loader = loader,
+        log = MelodyGroupLog { name, fields -> log.event(name, *fields.toTypedArray()) },
+        linkLauncher = MelodyPanelLinkLauncher { ctx, targetMac, targetTab ->
+            val launcherContext = ctx ?: appContext ?: return@MelodyPanelLinkLauncher false
+            val deepLink = Intent(MelodyDeepLinkContract.ACTION_OPEN_DEVICE_PANEL)
+                .setPackage(MelodyDeepLinkContract.TARGET_PACKAGE)
+                .putExtra(MelodyDeepLinkContract.EXTRA_MAC, targetMac)
+                .putExtra(MelodyDeepLinkContract.EXTRA_TAB, targetTab)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                launcherContext.startActivity(deepLink)
+                true
+            }.getOrDefault(false)
+        },
+    )
 
     /**
      * M4.4 consistency link: react to a pushed snapshot instead of waiting for the next 1 Hz tick, so a
@@ -542,12 +594,13 @@ internal class MelodyPanelInjection(
         log.event("melody.panel.snapshot_listener")
     }
 
-    /** Logs the screen's top-level keys whenever they change - this is what proves a late panel fill. */
-    private fun logRowsOnce(screenId: String, roots: List<PanelRow>, force: Boolean = false) {
+    /** Logs the screen's top-level keys whenever they change - returns `true` when the key list changed. */
+    private fun logRowsOnce(screenId: String, roots: List<PanelRow>, force: Boolean = false): Boolean {
         val keys = roots.joinToString(",") { it.key }
-        if (!force && lastTopKeys[screenId] == keys) return
-        lastTopKeys[screenId] = keys
+        val changed = lastTopKeys.put(screenId, keys) != keys
+        if (!force && !changed) return false
         log.event("melody.panel.rows", "screen" to screenId, "count" to roots.size, "keys" to keys)
+        return changed
     }
 
     /** One line per screen/device/policy so a logcat capture names the policy the panel is judged against. */
@@ -602,12 +655,28 @@ internal class MelodyPanelInjection(
      */
     private fun resolveManagedMac(host: Any, managed: Set<String>): String? {
         val activity = activityOf(host)
-        activity?.intent?.let { intent ->
-            macFromIntent(intent, managed)?.let { return it }
+        activity?.intent?.getStringExtra(EXTRA_DEVICE_MAC)?.let { raw ->
+            normalizeIfManaged(raw, managed)?.let { mac ->
+                resolvedMacs[host] = mac
+                return mac
+            }
         }
-        findManagedMac(host, MAX_MAC_SCAN_DEPTH, managed, IdentityHashMap())?.let { return it }
+        resolvedMacs[host]?.takeIf { it in managed }?.let { return it }
+        activity?.intent?.let { intent ->
+            macFromIntent(intent, managed)?.let { mac ->
+                resolvedMacs[host] = mac
+                return mac
+            }
+        }
+        findManagedMac(host, MAX_MAC_SCAN_DEPTH, managed, IdentityHashMap())?.let { mac ->
+            resolvedMacs[host] = mac
+            return mac
+        }
         if (activity != null && activity !== host) {
-            findManagedMac(activity, MAX_MAC_SCAN_DEPTH, managed, IdentityHashMap())?.let { return it }
+            findManagedMac(activity, MAX_MAC_SCAN_DEPTH, managed, IdentityHashMap())?.let { mac ->
+                resolvedMacs[host] = mac
+                return mac
+            }
         }
         return null
     }
@@ -664,8 +733,8 @@ internal class MelodyPanelInjection(
             }
         }
         if (!isHostPackage(value.javaClass)) return null
-        for (owner in Reflect.hierarchyOf(value.javaClass)) {
-            for (field in runCatching { owner.declaredFields }.getOrNull().orEmpty()) {
+        for (owner in Reflect.hierarchyList(value.javaClass)) {
+            for (field in Reflect.declaredFieldsOf(owner)) {
                 if (isSkippedField(field)) continue
                 val child = runCatching {
                     field.isAccessible = true
@@ -757,6 +826,9 @@ internal class MelodyPanelInjection(
 
         /** Fast-phase ticks (~2 minutes at 1 Hz): far past the host's asynchronous fill. */
         const val MAX_POLL_TICKS = 120
+
+        /** Consecutive unchanged ticks after rows appear before throttling down to the idle cadence. */
+        const val STABLE_POLL_TICKS = 8
 
         /** After the fast phase the panel only needs a cheap self-heal cadence while it stays visible. */
         const val IDLE_POLL_INTERVAL_MS = 5_000L

@@ -84,6 +84,7 @@ internal class DeviceInfoObservationHook(
             log.event("melody.anchor.renamed", "target" to anchor.label, "expected" to anchor.name, "resolved" to method.name)
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
+            if (!log.diagnosticsEnabled) return@Hooker chain.proceed()
             val args = runCatching { describeArgs(chain.args) }.getOrNull()
             var result: Any? = null
             var failure: Throwable? = null

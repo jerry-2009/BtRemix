@@ -12,6 +12,7 @@ import com.Fusion.Btremix.melody.hook.PreferenceTree
 import com.Fusion.Btremix.melody.hook.Reflect
 import com.Fusion.Btremix.melody.hook.anchor.MelodyAnchorCatalog
 import java.lang.reflect.Modifier
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.WeakHashMap
 
@@ -92,6 +93,16 @@ internal object MelodyPanelGroupApplier {
     private val boundRows = WeakHashMap<Any, MelodyPanelRow>()
 
     /**
+     * Last value mirrored into a popup-menu row (`COUIMenuPreference.i`) so steady-state ticks skip
+     * redundant reflection calls. Cleared by [clearMenuValue] whenever the user picks a popup item.
+     */
+    private val appliedMenuValues = Collections.synchronizedMap(WeakHashMap<Any, String>())
+
+    fun clearMenuValue(preference: Any) {
+        appliedMenuValues.remove(preference)
+    }
+
+    /**
      * Ensures the group matches [policy] and returns `true` when the screen changed (a row was added or
      * re-filled), so the caller can fold it into its own `melody.panel.applied` accounting.
      */
@@ -105,9 +116,10 @@ internal object MelodyPanelGroupApplier {
         loader: ClassLoader,
         log: MelodyGroupLog,
         clickBinder: MelodyRowClickBinder? = null,
+        preloadedRoots: List<Any>? = null,
     ): Boolean {
         val effectiveGroups = policy.effectiveGroups.take(MelodyPanelGroup.MAX_GROUPS)
-        val roots = runCatching { PreferenceTree.childrenOf(screen) }.getOrDefault(emptyList())
+        val roots = preloadedRoots ?: runCatching { PreferenceTree.childrenOf(screen) }.getOrDefault(emptyList())
         val existingByKey = LinkedHashMap<String, Any>().apply {
             roots.forEach { node ->
                 val key = keyOf(node)
@@ -176,19 +188,38 @@ internal object MelodyPanelGroupApplier {
             }
             screenGroups[group.key] = category
             clearFailure(screenId)
-            setVisible(category, true)
-            if (currentTitle(category) != group.title) setTitle(category, group.title)
-            if (existing == null) changed = true
+            var groupChanged = (existing == null)
+            if (!isVisible(category)) {
+                setVisible(category, true)
+                groupChanged = true
+                changed = true
+            }
+            if (currentTitle(category) != group.title) {
+                setTitle(category, group.title)
+                groupChanged = true
+            }
+
+            val existingChildren = runCatching { PreferenceTree.childrenOf(category) }.getOrDefault(emptyList())
+            val childByKey = HashMap<String, Any>(existingChildren.size)
+            for (child in existingChildren) {
+                val childKey = keyOf(child)
+                if (childKey.isNotEmpty() && childKey !in childByKey) childByKey[childKey] = child
+            }
 
             val wanted = group.rows.map { it.key }.toSet()
             group.rows.forEachIndexed { index, row ->
                 var builtHere = false
                 var addedHere = false
-                val preference = findRow(category, row.key) ?: buildRow(screenId, category, context, row, loader, log)?.also { built ->
-                    builtHere = true
-                    addedHere = addPreference(category, built)
-                    if (addedHere) changed = true
-                }
+                val preference = findRow(category, row.key, childByKey)
+                    ?: buildRow(screenId, category, context, row, loader, log)?.also { built ->
+                        builtHere = true
+                        addedHere = addPreference(category, built)
+                        if (addedHere) {
+                            changed = true
+                            groupChanged = true
+                            childByKey[row.key] = built
+                        }
+                    }
                 if (preference != null) {
                     rememberRow(category, row.key, preference)
                     val filled = fillRow(preference, row, index, stateText)
@@ -203,13 +234,15 @@ internal object MelodyPanelGroupApplier {
                     logItem(screenId, mac, row, null, built = false, added = false, filled = null, log = log)
                 }
             }
-            for (child in runCatching { PreferenceTree.childrenOf(category) }.getOrDefault(emptyList())) {
+            for (child in existingChildren) {
                 val key = keyOf(child)
-                if (key.isNotEmpty() && key.startsWith(MelodyPanelDefinition.CUSTOM_KEY_PREFIX) && key !in wanted) {
+                if (key.isNotEmpty() && key.startsWith(MelodyPanelDefinition.CUSTOM_KEY_PREFIX) && key !in wanted && isVisible(child)) {
                     setVisible(child, false)
+                    groupChanged = true
+                    changed = true
                 }
             }
-            notifyChanged(category)
+            if (groupChanged) notifyChanged(category)
             totalRows += group.rows.size
         }
         logGroup(screenId, mac, rows = totalRows, log)
@@ -471,7 +504,11 @@ internal object MelodyPanelGroupApplier {
                 setAssignment(preference, summary)
                 valueChanged = true
             }
-            if (row.kind == MelodyPanelRowKind.SEGMENTED && value != null) applyMenuValue(preference, value)
+            if (row.kind == MelodyPanelRowKind.SEGMENTED && value != null && appliedMenuValues[preference] != value) {
+                if (applyMenuValue(preference, value)) {
+                    appliedMenuValues[preference] = value
+                }
+            }
         } else if (summary != null && currentSummary(preference) != summary) {
             setSummary(preference, summary)
             valueChanged = true
@@ -548,11 +585,8 @@ internal object MelodyPanelGroupApplier {
             }
 
     /** A row we already inserted, verified against the live container before it is reused. */
-    private fun findRow(category: Any, key: String): Any? {
-        runCatching { PreferenceTree.childrenOf(category) }
-            .getOrDefault(emptyList())
-            .firstOrNull { keyOf(it) == key }
-            ?.let { return it }
+    private fun findRow(category: Any, key: String, childByKey: Map<String, Any>): Any? {
+        childByKey[key]?.let { return it }
         rows[category]?.get(key)?.let { remembered ->
             if (attachedTo(remembered, category)) return remembered
             rows[category]?.remove(key)
@@ -667,9 +701,9 @@ internal object MelodyPanelGroupApplier {
      * Mirrors the live value into a popup-menu row (`COUIMenuPreference.i`, R8-short in 17.6.3) so the
      * host marks the matching entry when the popup opens; the call is a no-op for every other row.
      */
-    private fun applyMenuValue(preference: Any, value: String) {
-        if (!isMenuRow(preference)) return
-        Reflect.invokeSingleArg(preference, "i", value)
+    private fun applyMenuValue(preference: Any, value: String): Boolean {
+        if (!isMenuRow(preference)) return false
+        return Reflect.invokeSingleArg(preference, "i", value)
     }
 
     private fun isMenuRow(preference: Any): Boolean = preference.javaClass.name == COUI_MENU_PREFERENCE

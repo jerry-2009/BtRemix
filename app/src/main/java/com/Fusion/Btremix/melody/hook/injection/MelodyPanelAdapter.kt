@@ -18,7 +18,10 @@ import com.Fusion.Btremix.melody.hook.Reflect
 internal object MelodyPanelAdapter {
 
     /** The top-level rows of a screen (or any container). */
-    fun rowsOf(container: Any): List<PanelRow> = PreferenceTree.childrenOf(container).map(::ReflectionPanelRow)
+    fun rowsOf(container: Any): List<PanelRow> = rowsOfChildren(PreferenceTree.childrenOf(container))
+
+    /** Wraps an already-fetched list of top-level child Preferences without re-walking the container. */
+    fun rowsOfChildren(children: List<Any>): List<PanelRow> = children.map(::ReflectionPanelRow)
 }
 
 /** One host `Preference` seen through the reflection surface above. */

@@ -252,6 +252,7 @@ internal object MelodyPanelActionBinder {
             fail(mac, row, "option_unknown", log)
             return false
         }
+        MelodyPanelGroupApplier.clearMenuValue(preference)
         row.optionLabels.getOrNull(index)?.let { Reflect.invokeSingleArg(preference, "setAssignment", it) }
         dispatch(row, action, MelodyPanelActionArgs.choice(row, picked), mac, inFlight, executor, log)
         return true

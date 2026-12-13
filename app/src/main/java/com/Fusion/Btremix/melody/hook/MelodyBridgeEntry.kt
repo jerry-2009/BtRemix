@@ -66,10 +66,15 @@ class MelodyBridgeEntry : XposedModule() {
         MelodyHostGateOverrides.version = modulePref(log, KEY_HOST_VERSION_OVERRIDE)
         beginAnchorSession(log, param, MelodyAnchorHost.Melody)
         // M5.4 D-29 (2026-10-05 revised): the diagnostics switch defaults OFF - the M5.5 matrix turns
-        // it on explicitly, and normal use pays nothing for the forwarding.
-        log.diagnosticsEnabled = diagnosticsEnabled(log)
-        if (!observationEnabled(log)) {
-            log.event("melody.observation.disabled", "process" to processName)
+        // it on explicitly, and normal use pays nothing for the forwarding or M1 observation hooks.
+        val diagnostics = diagnosticsEnabled(log)
+        log.diagnosticsEnabled = diagnostics
+        if (!diagnostics || !observationEnabled(log)) {
+            log.event(
+                "melody.observation.disabled",
+                "process" to processName,
+                "reason" to if (!diagnostics) "diagnostics_off" else "observation_off",
+            )
         } else {
             runCatching {
                 MelodyObservationInstaller(

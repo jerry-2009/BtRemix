@@ -58,6 +58,7 @@ internal class SupportObservationHook(
             return
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
+            if (!log.diagnosticsEnabled) return@Hooker chain.proceed()
             // The whole diagnostic path is best-effort: a failing log/probe must never surface as an
             // exception thrown into the caller of the host provider.
             runCatching {
@@ -117,6 +118,7 @@ internal class SupportObservationHook(
             return
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
+            if (!log.diagnosticsEnabled) return@Hooker chain.proceed()
             val methodName = chain.args.getOrNull(0)
             runCatching {
                 log.event(

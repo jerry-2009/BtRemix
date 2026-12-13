@@ -309,13 +309,31 @@ class MelodyPanelGroupApplierTest {
         screen.addGroup("sound", order = 1)
         val plan = policy(equalizerRow())
         apply(screen, plan, stateText = { "Off" })
-        val row = (requireNotNull(categoryOf(screen)) as COUIPreferenceCategory)
-            .children().filterIsInstance<COUIPreference>().single()
-        val before = row.notifyCount()
+        val category = requireNotNull(categoryOf(screen)) as COUIPreferenceCategory
+        val row = category.children().filterIsInstance<COUIPreference>().single()
+        val beforeRow = row.notifyCount()
+        val beforeCategory = category.notifyCount()
 
         apply(screen, plan, stateText = { "Off" })
 
-        assertEquals(before, row.notifyCount())
+        assertEquals(beforeRow, row.notifyCount())
+        assertEquals("unchanged ticks must not re-notify the category", beforeCategory, category.notifyCount())
+
+        // Changing only the group title notifies the category without rebuilding children.
+        apply(
+            screen,
+            MelodyPanelPolicy(
+                sectionTitle = "更多功能",
+                group = MelodyPanelGroup(
+                    key = MelodyPanelGroup.ADVANCED_KEY,
+                    title = "更多功能",
+                    rows = listOf(equalizerRow()),
+                ),
+            ),
+            stateText = { "Off" },
+        )
+        assertEquals("更多功能", category.getTitle())
+        assertTrue(category.notifyCount() > beforeCategory)
     }
 
     // --- drivers ----------------------------------------------------------------------------------

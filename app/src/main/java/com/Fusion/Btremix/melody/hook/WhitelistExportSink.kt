@@ -12,6 +12,7 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * M3.-1 whitelist export (`HANDOFF_MELODY_M3_PLAN.md` §4 M3.-1).
@@ -35,6 +36,9 @@ internal class WhitelistExportSink(private val log: MelodyLog) {
 
     private val summaries = LinkedHashMap<String, WhitelistExportSummary>()
     private val fingerprints = HashMap<String, String>()
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "BtRemixMelodyWhitelistIO").apply { isDaemon = true }
+    }
     private var hostVersion: String? = null
     private var hostVersionRead = false
 
@@ -47,11 +51,11 @@ internal class WhitelistExportSink(private val log: MelodyLog) {
     ) {
         // Self-guarded: the caller's runCatching would swallow a throw silently, and a diagnostic that
         // fails without saying so is worse than no diagnostic.
-        runCatching { exportLocked(context, target, caller, selection, cursor) }
+        runCatching { exportSyncCursorThenWriteAsync(context, target, caller, selection, cursor) }
             .onFailure { log.warn("melody.whitelist.export_failed", it) }
     }
 
-    private fun exportLocked(
+    private fun exportSyncCursorThenWriteAsync(
         context: Context?,
         target: WhitelistExportTarget,
         caller: String?,
@@ -77,8 +81,49 @@ internal class WhitelistExportSink(private val log: MelodyLog) {
             return
         }
 
-        val timestamp = timestamp()
+        val appContext = context.applicationContext ?: context
+        ioExecutor.execute {
+            runCatching {
+                writeExported(appContext, target, caller, selection, columns, rows)
+            }.onFailure {
+                log.warn("melody.whitelist.export_failed", it)
+            }
+        }
+    }
+
+    private fun writeExported(
+        context: Context,
+        target: WhitelistExportTarget,
+        caller: String?,
+        selection: String?,
+        columns: List<String>,
+        rows: List<List<WhitelistExportCell>>,
+    ) {
         val version = hostVersion(context)
+        // Render the timestamp-less document once to fingerprint before building/writing the stamped file.
+        val canonicalBytes = WhitelistExport.renderDocument(
+            target = target,
+            caller = caller,
+            selection = selection,
+            columns = columns,
+            rows = rows,
+            hostVersion = version,
+            timestamp = "",
+        ).toByteArray(Charsets.UTF_8)
+        if (canonicalBytes.size > WhitelistExport.MAX_FILE_BYTES) {
+            log.event(
+                "melody.whitelist.export_failed",
+                "path" to target.path,
+                "reason" to "too_large",
+                "bytes" to canonicalBytes.size,
+            )
+            return
+        }
+
+        val fingerprint = sha256(canonicalBytes)
+        if (fingerprints[target.fileName] == fingerprint) return
+
+        val timestamp = timestamp()
         val document = WhitelistExport.renderDocument(
             target = target,
             caller = caller,
@@ -99,15 +144,6 @@ internal class WhitelistExportSink(private val log: MelodyLog) {
             return
         }
 
-        // The document carries a timestamp, so comparing file hashes would never match. Fingerprint the
-        // payload instead (same rendering with an empty timestamp): a repeated identical query against
-        // an unchanged host whitelist stops here and never rewrites the file.
-        val fingerprint = sha256(
-            WhitelistExport.renderDocument(
-                target, caller, selection, columns, rows, version, "",
-            ).toByteArray(Charsets.UTF_8),
-        )
-        if (fingerprints[target.fileName] == fingerprint) return
         val digest = sha256(bytes)
 
         val directory = File(context.filesDir, WhitelistExport.DIRECTORY_NAME)

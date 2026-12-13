@@ -66,13 +66,48 @@ internal object MelodyAnchorSession {
     val processName: String? get() = state?.processName
     val installId: String? get() = state?.installId
 
+    private class LazyDexAnchorLookup(
+        private val apkPath: String,
+        private val factory: (String) -> DexAnchorLookup,
+    ) : DexAnchorLookup {
+        private val lock = Any()
+
+        @Volatile
+        private var initialized = false
+        private var delegate: DexAnchorLookup? = null
+
+        private fun ensureDelegate(): DexAnchorLookup {
+            delegate?.let { return it }
+            return synchronized(lock) {
+                delegate ?: runCatching { factory(apkPath) }
+                    .getOrDefault(NoDexAnchorLookup)
+                    .also {
+                        delegate = it
+                        initialized = true
+                    }
+            }
+        }
+
+        override fun findClasses(spec: MelodyAnchorSpec, resolveType: (MelodyTypeRef) -> Class<*>?): List<String> =
+            ensureDelegate().findClasses(spec, resolveType)
+
+        override fun close() {
+            synchronized(lock) {
+                if (initialized) {
+                    runCatching { delegate?.close() }
+                    delegate = null
+                }
+            }
+        }
+    }
+
     /**
      * Opens the session for one process. [cached] is the report already persisted for [installId] (empty
      * when the host was updated or the cache is cold). A blank [apkPath] disables the DexKit level; the
      * loader/baseline levels still work.
      */
     fun begin(
-        log: MelodyLog,
+        log: MelodyLog = MelodyLog(null),
         loader: ClassLoader,
         processName: String,
         host: MelodyAnchorHost,
@@ -82,8 +117,11 @@ internal object MelodyAnchorSession {
         lookupFactory: (String) -> DexAnchorLookup = { DexKitAnchorLookup(it) },
     ) {
         val cachedSameInstall = cached?.anchors?.associateBy { it.id }.orEmpty()
-        val lookup = if (apkPath.isNullOrBlank()) NoDexAnchorLookup else runCatching { lookupFactory(apkPath) }
-            .getOrDefault(NoDexAnchorLookup)
+        val lookup: DexAnchorLookup = if (apkPath.isNullOrBlank()) {
+            NoDexAnchorLookup
+        } else {
+            LazyDexAnchorLookup(apkPath, lookupFactory)
+        }
         state = State(
             log = log,
             loader = loader,

@@ -253,4 +253,43 @@ class MelodyAnchorSessionTest {
         assertEquals("com.oplus.test.AlphaTarget", MelodyAnchorSession.classOrNull("a")?.name)
         assertEquals("com.oplus.test.AlphaTarget", lookup.resolvedName)
     }
+
+    @Test
+    fun begin_defersLookupFactoryUntilDexKitIsActuallyNeeded() {
+        var factoryCalls = 0
+        val lookup = FakeLookup(emptyMap())
+        MelodyAnchorSession.begin(
+            loader = javaClass.classLoader,
+            processName = "com.oplus.melody",
+            host = MelodyAnchorHost.Melody,
+            installId = "test-install",
+            cached = com.Fusion.Btremix.melody.api.MelodyAnchorProcessReport(
+                processName = "com.oplus.melody",
+                anchors = listOf(
+                    MelodyAnchorEntry(
+                        MelodyAnchorCatalog.TRANSPORT_CLIENT,
+                        "com.oplus.test.AlphaTarget",
+                        "o",
+                        MelodyAnchorLevel.Dexkit,
+                    ),
+                ),
+            ),
+            apkPath = "/fake/host.apk",
+            lookupFactory = {
+                factoryCalls += 1
+                lookup
+            },
+        )
+
+        // Baseline/cache hits must not eagerly instantiate DexKit.
+        assertEquals("com.oplus.test.AlphaTarget", MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.TRANSPORT_CLIENT)?.name)
+        assertEquals(0, factoryCalls)
+        assertEquals(0, lookup.calls)
+
+        // When a non-baseline anchor misses, the factory runs lazily once.
+        MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.BTSDK_DEVICE_INFO)
+        assertEquals(1, factoryCalls)
+        assertEquals(1, lookup.calls)
+        MelodyAnchorSession.finish()
+    }
 }

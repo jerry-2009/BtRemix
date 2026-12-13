@@ -67,6 +67,7 @@ internal class DeviceCardObservationHook(
             return
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
+            if (!log.diagnosticsEnabled) return@Hooker chain.proceed()
             val methodName = chain.args.getOrNull(0)
             val arg = chain.args.getOrNull(1)
             val extras = chain.args.getOrNull(2) as? Bundle
@@ -107,6 +108,7 @@ internal class DeviceCardObservationHook(
             arrayOf(android.net.Uri::class.java, stringArray, Bundle::class.java, android.os.CancellationSignal::class.java),
         ) ?: return
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
+            if (!log.diagnosticsEnabled) return@Hooker chain.proceed()
             val uri = chain.args.getOrNull(0)
             val selection = chain.args.getOrNull(2)
             val selectionArgs = (chain.args.getOrNull(3) as? Array<*>)
@@ -141,6 +143,7 @@ internal class DeviceCardObservationHook(
             return
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
+            if (!log.diagnosticsEnabled) return@Hooker chain.proceed()
             val methodName = chain.args.getOrNull(1)
             val arg = chain.args.getOrNull(2)
             val extras = chain.args.getOrNull(3) as? Bundle
