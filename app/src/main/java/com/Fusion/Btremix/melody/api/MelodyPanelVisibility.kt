@@ -60,7 +60,7 @@ data class MelodyPanelApplyResult(
  *  1. `hideSections` -> whole group `setVisible(false)`;
  *  2. `hideKeys` -> row `setVisible(false)`;
  *  3. `greyKeys` -> row `setEnabled(false)` (stays visible);
- *  4. empty-group cleanup -> a group whose children all ended up invisible is hidden too.
+ *  4. empty-group cleanup -> collapse only groups emptied by this policy.
  *
  * Everything is fail-open: an inert policy ([MelodyPanelPolicy.present] is `false`) returns
  * [MelodyPanelApplyResult.NONE] without touching a single row, and the `melody_bridge_*` namespace is
@@ -95,7 +95,7 @@ object PanelVisibilityApplier {
             }
         }
 
-        roots.forEach { collapseEmptyGroups(it, hiddenEmpty) }
+        roots.forEach { collapseEmptyGroups(it, policy, hiddenEmpty) }
 
         return MelodyPanelApplyResult(
             hiddenSections = hiddenSections.toList(),
@@ -118,20 +118,21 @@ object PanelVisibilityApplier {
         }
     }
 
-    /**
-     * Post-order collapse: children are processed before their parent, so a nested group that just
-     * became empty also makes its parent eligible. A group with no enumerable children is left alone
-     * (we cannot tell "no children" from "children not visible to reflection"), which keeps the
-     * cleanup fail-open.
-     */
-    private fun collapseEmptyGroups(row: PanelRow, hidden: MutableSet<String>) {
-        if (!row.isGroup) return
+    // A host row may be invisible while its capability loads. Hiding its parent then
+    // would keep the row inaccessible even after the host makes it visible again.
+    private fun collapseEmptyGroups(
+        row: PanelRow,
+        policy: MelodyPanelPolicy,
+        hidden: MutableSet<String>,
+    ): Boolean {
+        if (!row.isGroup) return matches(policy.hideKeys, row.key) && !row.isVisible
         val children = row.children()
-        children.forEach { collapseEmptyGroups(it, hidden) }
-        if (row.isVisible && children.isNotEmpty() && children.none { it.isVisible }) {
-            row.setVisible(false)
-            hidden += row.key
+        var allHiddenByPolicy = children.isNotEmpty()
+        for (child in children) {
+            if (!collapseEmptyGroups(child, policy, hidden)) allHiddenByPolicy = false
         }
+        if (allHiddenByPolicy && row.hide()) hidden += row.key
+        return (allHiddenByPolicy || matches(policy.hideSections, row.key)) && !row.isVisible
     }
 
     private fun PanelRow.hide(): Boolean {

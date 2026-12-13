@@ -68,6 +68,20 @@ class MelodyPanelVisibilityTest {
     }
 
     @Test
+    fun apply_keepsSoundGroupWhileHostLoadsSpatialAudio() {
+        val spatial = row("pref_spatial_audio", visible = false)
+        val sound = row("sound", group = true).add(spatial)
+        val plan = policy(hideSections = setOf("earphone", "about"))
+
+        PanelVisibilityApplier.apply(plan, listOf(sound))
+        spatial.setVisible(true)
+        PanelVisibilityApplier.apply(plan, listOf(sound))
+
+        assertTrue(sound.isVisible)
+        assertEquals(0, sound.visibleWrites)
+    }
+
+    @Test
     fun apply_collapsesNestedEmptyGroupsBottomUp() {
         val inner = row("inner", group = true).add(row("pref_a"))
         val outer = row("outer", group = true).add(inner)

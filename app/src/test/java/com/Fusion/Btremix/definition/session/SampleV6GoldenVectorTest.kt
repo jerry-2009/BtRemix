@@ -1,12 +1,17 @@
 package com.Fusion.Btremix.definition.session
 
+import com.Fusion.Btremix.definition.json.JsonParser
+import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
 import com.Fusion.Btremix.definition.simulator.DeviceSimulator
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.melody.config.MelodyManagedDevice
 import com.Fusion.Btremix.melody.projection.MelodyCapabilityMap
+import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
+import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
 import com.Fusion.Btremix.melody.projection.MelodyUiRouting
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
@@ -83,6 +88,36 @@ class SampleV6GoldenVectorTest {
             byteArrayOf(0x04, 0x00, 0x0B, 0x02),
         ) as DecodeOutcome.Decoded
         assertEquals(StateValue.StringValue("transparency"), noiseOutcome.values["noiseMode"])
+    }
+
+    @Test
+    fun melodySampleReleases_keepSpatialAudioAcrossSchemaUpgrades() {
+        val samples = findSamplesDir()
+        val builder = MelodyProjectionBuilder(MelodyTemplateSource { path ->
+            Files.readString(Path.of("src/main").resolve(path))
+        })
+        val series = samples.resolve("sony").toFile()
+        val originals = series.listFiles().orEmpty().filter { it.name.endsWith("-1.0.0.dcpkg") }
+        assertTrue("Missing device series", originals.isNotEmpty())
+        val releases = originals.map { file ->
+            series.resolve(file.name.removeSuffix("-1.0.0.dcpkg") + "-1.0.1.dcpkg")
+        } + listOf(
+            "sony.wf1000xm3-1.4.3.dcpkg",
+            "sony.wf1000xm3-1.5.0.dcpkg",
+            "xiaomi.redmi_buds6-1.4.3.dcpkg",
+        ).map { samples.resolve(it).toFile() }
+        val packaged = releases.map { validator.validate(DevicePackageReader().read(it)).definition }
+        val compiled = listOf("sony.wf1000xm3", "xiaomi.redmi_buds6", "lab.multifeature").map(::compileSample)
+        for (definition in packaged + compiled) {
+            val melody = requireNotNull(definition.melody)
+            val device = MelodyManagedDevice("00:11:22:33:44:55", melody.support.name, definition, melody)
+            val envelope = JsonParser.parse(builder.build(device)) as JsonValue.Object
+            val whitelist = envelope.values.getValue("whitelist") as JsonValue.Object
+            val function = whitelist.values.getValue("function") as JsonValue.Object
+            val label = "${definition.manifest.id}@${definition.manifest.version}"
+            assertEquals(label, JsonParser.parse("[0,1]"), function.values["spatialTypes"])
+            assertTrue(label, "sound" !in melody.panel.hideSections)
+        }
     }
 
     @Test
