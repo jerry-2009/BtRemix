@@ -43,6 +43,7 @@ import com.Fusion.Btremix.definition.api.TransportDefinition
 import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.definition.api.TriggerDefinition
 import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.api.UiLayoutMode
 import com.Fusion.Btremix.definition.api.UiSchema
 import com.Fusion.Btremix.protocol.api.ChecksumCoverage
 import com.Fusion.Btremix.protocol.api.ChecksumSpec
@@ -1232,6 +1233,10 @@ object DefinitionJsonCodec {
     ): UiSchema {
         collectUnknownKeys(obj, "ui", UI_KEYS, unknownOut)
         return UiSchema(
+            mode = obj.optionalString("mode")?.let { raw ->
+                UiLayoutMode.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+                    ?: throw DefinitionJsonException("ui.mode", "expected explicit, auto or merge")
+            },
             title = obj.optionalString("title"),
             children = obj.optionalArray("children")?.values?.mapIndexed { index, value ->
                 parseUiNode(value.obj("ui.children[$index]"), "ui.children[$index]", unknownOut)
@@ -1403,6 +1408,7 @@ object DefinitionJsonCodec {
         collectUnknownKeys(obj, "melody.panel", MELODY_PANEL_KEYS, unknownOut)
         return MelodyPanelDefinition(
             sectionTitle = obj.optionalString("sectionTitle"),
+            hasExplicitHideSections = "hideSections" in obj.values,
             hideSections = parseStringList(obj.values["hideSections"], "melody.panel.hideSections"),
             hideKeys = parseStringList(obj.values["hideKeys"], "melody.panel.hideKeys"),
             greyKeys = parseStringList(obj.values["greyKeys"], "melody.panel.greyKeys"),
@@ -1779,7 +1785,7 @@ object DefinitionJsonCodec {
     private val PARAMETER_KEYS = setOf(
         "name", "type", "required", "displayName", "label", "enumValues", "enumRef", "min", "max", "step",
     )
-    private val UI_KEYS = setOf("title", "children")
+    private val UI_KEYS = setOf("title", "children", "mode")
     private val MELODY_KEYS = setOf("support", "panel", "anc", "bindings")
     private val MELODY_BINDINGS_KEYS = setOf("battery", "anc", "wear", "nativeRoutedStates", "nativeRoutedActions")
     private val MELODY_BATTERY_BINDING_KEYS = setOf("left", "right", "case", "leftCharging", "rightCharging", "caseCharging")

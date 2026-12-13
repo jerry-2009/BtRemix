@@ -36,6 +36,31 @@ class StudioPreviewTest {
     }
 
     @Test
+    fun autoLayout_usesProjectedTitleAndGeneratedGates() {
+        val result = validateStudioDocument(
+            """
+            {
+              "manifest":$manifest,
+              "states":{
+                "ancMode":{"type":"enum","enumValues":{"off":"关闭","anc":"降噪"}},
+                "ancLevel":{"type":"integer","min":1,"max":3},
+                "wear.autoPause":{"type":"boolean"}
+              },
+              "actions":{"anc.setLevel":{"parameters":[{"name":"value","type":"integer"}]}},
+              "melody":{"support":{"name":"Lab"}}
+            }
+            """.trimIndent(),
+            registry,
+        )
+        val preview = StudioPreview(requireNotNull(result.definition), emptyMap())
+        assertEquals(listOf("ancMode"), preview.keys)
+        val group = requireNotNull(preview.panel).groups.single()
+        assertEquals("高级功能", group.title)
+        assertEquals("自动暂停", group.rows.single().title)
+        assertNotNull(preview.withOverride("ancMode", "anc"))
+    }
+
+    @Test
     fun typedOverrides_rejectInvalidInputsAndPreserveDeclaredTypes() {
         val keys = listOf("gain", "ratio", "mode", "name", "bytes")
         val nodes = keys.joinToString(",") { key ->

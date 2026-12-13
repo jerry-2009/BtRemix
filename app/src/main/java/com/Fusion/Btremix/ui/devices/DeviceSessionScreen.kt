@@ -230,5 +230,5 @@ internal fun LoadedDeviceDefinition.visibleSection(
         }
         return null
     }
-    return find(ui.children)
+    return find(effectiveUi.children)
 }

@@ -142,7 +142,7 @@ object DefinitionValidator {
         manifest.matchers.forEachIndexed { index, matcher ->
             validateMatcher(matcher, "manifest.matchers[$index]", manifest.schemaVersion, errors)
         }
-        definition.melody?.let { melody -> validateMelody(melody, definition, errors, warnings) }
+        definition.effectiveMelody?.let { melody -> validateMelody(melody, definition, errors, warnings) }
 
         validateEnums(definition, errors)
         if (definition.protocol.tlvLayouts.isNotEmpty()) {
@@ -293,7 +293,14 @@ object DefinitionValidator {
                 )
             }
         }
-        validateUi(definition.ui.children, "ui.children", definition, errors, warnings)
+        if (definition.ui.mode != null && !isV6) {
+            errors += DefinitionValidationError("ui.mode", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")
+        }
+        // AUTO may ignore manual rows, but must not mask invalid references.
+        if (isV6 && definition.ui.mode == UiLayoutMode.AUTO) {
+            validateUi(definition.ui.children, "ui.children", definition, errors, warnings)
+        }
+        validateUi(definition.effectiveUi.children, "ui.children", definition, errors, warnings)
 
         definition.protocol.transport?.let { transport ->
             if (manifest.schemaVersion < DefinitionSchema.VERSION_DECLARATIVE) {
@@ -1224,7 +1231,7 @@ object DefinitionValidator {
             }
         }
         validateMelodyAnc(melody.anc, melody.bindings, definition, errors, warnings)
-        if (isV6 && (melody.anc.modes.isNotEmpty() || melody.anc.strength != null) && melody.bindings?.anc?.modeState.isNullOrBlank()) {
+        if (isV6 && (melody.anc.modes.isNotEmpty() || melody.anc.strength != null) && definition.melody?.bindings?.anc?.modeState.isNullOrBlank()) {
             warnings += DefinitionValidationError(
                 "melody.bindings.anc",
                 "v6 definitions with melody.anc should explicitly declare melody.bindings.anc.modeState",
@@ -1276,7 +1283,7 @@ object DefinitionValidator {
         bindings.anc?.let { a ->
             checkStateType(a.modeState, "melody.bindings.anc.modeState", setOf(StateDefinitionType.ENUM))
             checkActionAndParam(a.modeAction, a.modeParam, "melody.bindings.anc.modeAction", "melody.bindings.anc.modeParam")
-            checkStateType(a.levelState, "melody.bindings.anc.levelState", numeric)
+            checkStateType(a.levelState, "melody.bindings.anc.levelState", numeric + StateDefinitionType.ENUM)
             checkActionAndParam(a.levelAction, a.levelParam, "melody.bindings.anc.levelAction", "melody.bindings.anc.levelParam")
         }
         val wearTypes = setOf(StateDefinitionType.BOOLEAN, StateDefinitionType.INTEGER)
@@ -2551,7 +2558,10 @@ object DefinitionValidator {
                         }
                     }
                 }
-                is UiNode.Progress -> checkState(node.state)
+                is UiNode.Progress -> {
+                    checkState(node.state)
+                    node.chargingState?.let { checkState(it) }
+                }
                 is UiNode.Link -> {
                     if (!isV6) {
                         errors += DefinitionValidationError(nodePath, "link UI node requires manifest.schemaVersion ${DefinitionSchema.VERSION_V6}")

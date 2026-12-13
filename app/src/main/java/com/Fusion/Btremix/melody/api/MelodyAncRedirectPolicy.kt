@@ -76,7 +76,8 @@ object MelodyAncRedirectPolicy {
         anc.strength?.levels?.firstOrNull { it.protocolIndex == protocolIndex }?.let { level ->
             val action = anc.strength.action.takeIf { it.isNotBlank() } ?: return Decision.Skip(REASON_UNMAPPED)
             val param = anc.strengthParam?.takeIf { it.isNotBlank() } ?: return Decision.Skip(REASON_UNMAPPED)
-            return Decision.Redirect(action, mapOf(param to StateValue.IntValue(level.level)))
+            val value = level.enumValue?.let { StateValue.StringValue(it) } ?: StateValue.IntValue(level.level)
+            return Decision.Redirect(action, mapOf(param to value))
         }
 
         return Decision.Skip(REASON_UNMAPPED)

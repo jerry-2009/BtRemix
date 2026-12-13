@@ -166,6 +166,34 @@ class BtxcCompilerTest {
     }
 
     @Test
+    fun autoLayout_roundTripPreservesSourceAndExplicitEmptyPanel() {
+        val file = tempFolder.newFile("auto.btdsl.json5").toPath()
+        Files.writeString(
+            file,
+            """
+            {
+              manifest: {
+                id: "test.auto", displayName: "Test", version: "1",
+                matchers: [{ type: "nameExact", value: "Test" }]
+              },
+              states: { "battery.left": { type: "integer" } },
+              ui: { mode: "auto" },
+              melody: { support: { name: "Test" }, panel: { hideSections: [] } }
+            }
+            """.trimIndent(),
+        )
+        val compiled = BtxcCompiler().compile(file, targetSchema = 6, failOnWarnings = true)
+        val pack = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes))
+        val definition = pack.definition
+        assertEquals("AUTO", definition.ui.mode?.name)
+        assertTrue(definition.ui.children.isEmpty())
+        assertEquals("std.battery", definition.effectiveUi.children.single().id)
+        assertTrue(requireNotNull(definition.effectiveMelody).panel.hideSections.isEmpty())
+        assertFalse(compiled.definitionJson.contains("std.battery"))
+        assertFalse(compiled.definitionJson.contains("bindings"))
+    }
+
+    @Test
     fun btxcCompiler_supportsTargetSchema5_andRejectsIncompatibleRuntimeApi2() {
         val dir = tempFolder.newFolder("compat").toPath()
         val v5Compatible = dir.resolve("compat.btdsl.json5")

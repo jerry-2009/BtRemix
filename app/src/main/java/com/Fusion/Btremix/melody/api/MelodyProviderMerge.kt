@@ -286,7 +286,7 @@ object MelodyProviderMerge {
         val protocolIndex = (obj.values["protocolIndex"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
             ?: return null
         val level = (obj.values["level"] as? JsonValue.NumberValue)?.raw?.toIntOrNull() ?: return null
-        return MelodyAncStrengthLevel(modeType = modeType, protocolIndex = protocolIndex, level = level)
+        return MelodyAncStrengthLevel(modeType, protocolIndex, level, stringField(obj, "enumValue"))
     }
 
     private fun modeOf(value: JsonValue): MelodyAncMode? {
@@ -387,6 +387,8 @@ object MelodyProviderMerge {
             ancLevelAction = anc?.let { stringField(it, "levelAction") },
             ancLevelParam = anc?.let { stringField(it, "levelParam") },
             wearKeys = wearKeys,
+            wearLeft = wear?.let { stringField(it, "leftInEar") },
+            wearRight = wear?.let { stringField(it, "rightInEar") },
             nativeRoutedStates = stringList(obj.values["nativeRoutedStates"]).toSet(),
             nativeRoutedActions = stringList(obj.values["nativeRoutedActions"]).toSet(),
         )

@@ -260,7 +260,7 @@ class MelodyProjectionBuilder(
         device: MelodyManagedDevice,
         liveState: Map<String, StateEntry>,
     ): JsonValue.Object {
-        val panel = device.melody.panel
+        val panel = device.definition.effectiveMelody?.panel ?: device.melody.panel
         val sectionTitle = panel.sectionTitle ?: device.definition.manifest.displayName
         val fields = linkedMapOf<String, JsonValue>(
             "sectionTitle" to JsonValue.StringValue(sectionTitle),
@@ -299,7 +299,10 @@ class MelodyProjectionBuilder(
         val wear = linkedMapOf<String, JsonValue>(
             "bothInEar" to JsonValue.StringValue(bindings.wearKeys.first()),
             "keys" to strings(bindings.wearKeys),
-        )
+        ).apply {
+            bindings.wearLeft?.let { put("leftInEar", JsonValue.StringValue(it)) }
+            bindings.wearRight?.let { put("rightInEar", JsonValue.StringValue(it)) }
+        }
         return JsonValue.Object(
             linkedMapOf<String, JsonValue>(
                 "battery" to JsonValue.Object(battery),
@@ -407,11 +410,13 @@ class MelodyProjectionBuilder(
             "levels" to JsonValue.Array(
                 strength.levels.map { level ->
                     JsonValue.Object(
-                        linkedMapOf(
+                        linkedMapOf<String, JsonValue>(
                             "modeType" to JsonValue.NumberValue(level.modeType.toString()),
                             "protocolIndex" to JsonValue.NumberValue(level.protocolIndex.toString()),
                             "level" to JsonValue.NumberValue(level.level.toString()),
-                        ),
+                        ).apply {
+                            level.enumValue?.let { put("enumValue", JsonValue.StringValue(it)) }
+                        },
                     )
                 },
             ),

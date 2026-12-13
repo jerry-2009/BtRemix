@@ -1,10 +1,12 @@
 package com.Fusion.Btremix.ui.renderer
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
@@ -26,9 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
+import com.Fusion.Btremix.definition.api.UiLayoutMode
 import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
 import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
+import com.Fusion.Btremix.definition.ui.stateLabel
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateValue
@@ -48,9 +52,12 @@ fun DefinitionDevicePage(
 ) {
     val stateValues = remember(state) { state.mapValues { (_, entry) -> entry.value } }
     Column(modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
-        Text(definition.ui.title ?: definition.displayName, style = MaterialTheme.typography.headlineMedium)
-        definition.ui.children.forEach { node ->
-            DefinitionNode(node, definition, state, stateValues, actionsEnabled, onAction, onOpenLink, sectionModifier)
+        val layout = definition.effectiveUi
+        Text(layout.title ?: definition.displayName, style = MaterialTheme.typography.headlineMedium)
+        layout.children.forEachIndexed { index, node ->
+            val generated = layout.mode == UiLayoutMode.AUTO ||
+                (layout.mode == UiLayoutMode.MERGE && index >= definition.ui.children.size)
+            DefinitionNode(node, definition, state, stateValues, actionsEnabled, onAction, onOpenLink, sectionModifier, generated)
         }
     }
 }
@@ -65,6 +72,7 @@ private fun DefinitionNode(
     onAction: (DeviceAction) -> Unit,
     onOpenLink: ((String) -> Unit)?,
     sectionModifier: (UiNode.Section) -> Modifier,
+    generated: Boolean,
 ) {
     val gate = UiNodeGateEvaluator.evaluate(node, parentEnabled, definition, stateValues)
     if (!gate.visible) return
@@ -72,7 +80,7 @@ private fun DefinitionNode(
     when (node) {
         is UiNode.Column -> Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
             node.children.forEach {
-                DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink, sectionModifier)
+                DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink, sectionModifier, generated)
             }
         }
         is UiNode.Section -> Surface(
@@ -83,7 +91,7 @@ private fun DefinitionNode(
             Column(Modifier.padding(DcSpacing.md), verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
                 Text(node.title, style = MaterialTheme.typography.titleMedium)
                 node.children.forEach {
-                    DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink, sectionModifier)
+                    DefinitionNode(it, definition, state, stateValues, enabled, onAction, onOpenLink, sectionModifier, generated)
                 }
             }
         }
@@ -96,12 +104,12 @@ private fun DefinitionNode(
             val definitionState = definition.states[node.state]
             Column {
                 Text(
-                    definitionState?.displayName ?: node.state,
+                    definition.stateLabel(node.state, generated),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    displayValue(entry?.value) + (definitionState?.unit?.let { " $it" } ?: ""),
+                    displayValue(entry?.value, generated) + (definitionState?.unit?.let { " $it" } ?: ""),
                     style = MaterialTheme.typography.headlineSmall,
                 )
             }
@@ -109,7 +117,7 @@ private fun DefinitionNode(
         is UiNode.Switch -> {
             val checked = (state[node.state]?.value as? StateValue.BooleanValue)?.value ?: false
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(definition.states[node.state]?.displayName ?: node.state)
+                Text(definition.stateLabel(node.state, generated))
                 Switch(
                     checked = checked,
                     enabled = enabled,
@@ -126,8 +134,8 @@ private fun DefinitionNode(
             LaunchedEffect(external, dragging) { if (!dragging) local = external }
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(model?.displayName ?: node.state)
-                    Text(displayValue(state[node.state]?.value), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(definition.stateLabel(node.state, generated))
+                    Text(displayValue(state[node.state]?.value, generated), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Slider(
                     value = local.coerceIn(range.start, range.endInclusive),
@@ -155,11 +163,12 @@ private fun DefinitionNode(
         is UiNode.Segmented -> Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
             val effectiveOptions = gate.allowedOptions
             Text(
-                definition.states[node.state]?.displayName ?: node.state,
+                definition.stateLabel(node.state, generated),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+            val modifier = if (generated) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 effectiveOptions.forEach { option ->
                     val selected = (state[node.state]?.value as? StateValue.StringValue)?.value == option
                     Surface(
@@ -169,7 +178,10 @@ private fun DefinitionNode(
                         contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         shape = DcShapes.pill,
                     ) {
-                        Text(option, Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+                        val label = if (!generated) option else {
+                            definition.states[node.state]?.effectiveEnumValues(definition.enums)?.get(option) ?: option
+                        }
+                        Text(label, Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
                     }
                 }
             }
@@ -179,12 +191,15 @@ private fun DefinitionNode(
         // belonged to the next row, so definitions should use `progress` alone for that state.
         is UiNode.Progress -> {
             val model = definition.states[node.state]
-            val progress = numericValue(state[node.state]?.value).toFloat().coerceIn(0f, 100f) / 100f
+            val value = state[node.state]?.value
+            val progress = numericValue(value).toFloat().coerceIn(0f, 100f) / 100f
+            val charging = node.chargingState?.let { state[it]?.value } == StateValue.BooleanValue(true)
+            val unit = model?.unit?.let { " $it" } ?: if (generated && value != null) "%" else ""
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(model?.displayName ?: node.state, style = MaterialTheme.typography.labelLarge)
+                    Text(definition.stateLabel(node.state, generated), style = MaterialTheme.typography.labelLarge)
                     Text(
-                        displayValue(state[node.state]?.value) + (model?.unit?.let { " $it" } ?: ""),
+                        displayValue(value, generated) + unit + if (charging) " · 充电中" else "",
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -223,13 +238,16 @@ private fun DefinitionNode(
     }
 }
 
-private fun displayValue(value: StateValue?): String = when (value) {
+private fun displayValue(value: StateValue?, generated: Boolean = false): String = when (value) {
     null -> "--"
     is StateValue.BooleanValue -> if (value.value) "On" else "Off"
     is StateValue.BytesValue -> value.value.joinToString(" ") { "%02X".format(it) }
     is StateValue.ListValue -> value.value.joinToString()
     is StateValue.MapValue -> value.value.toString()
-    else -> value.toString().substringAfter("(").removeSuffix(")")
+    else -> {
+        val text = value.toString().substringAfter("(").removeSuffix(")")
+        if (generated) text.removePrefix("value=") else text
+    }
 }
 
 private fun numericValue(value: StateValue?): Double = when (value) {

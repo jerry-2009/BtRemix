@@ -24,6 +24,8 @@ import com.Fusion.Btremix.protocol.extension.ExtensionValue
 import com.Fusion.Btremix.protocol.extension.ProtocolExtension
 import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateSource
+import com.Fusion.Btremix.definition.ui.AutoMelodyDeriver
+import com.Fusion.Btremix.definition.ui.AutoUiDeriver
 import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.scripting.api.ExpressionLookupContext
 import com.Fusion.Btremix.scripting.api.ScriptExpression
@@ -281,6 +283,8 @@ sealed interface UiNode {
         override val id: String? = null,
         override val visibleWhen: ScriptExpression? = null,
         override val enabledWhen: ScriptExpression? = null,
+        /** Optional companion status for automatically derived battery meters. */
+        val chargingState: String? = null,
     ) : UiNode
 
     data class Link(
@@ -297,7 +301,14 @@ sealed interface UiNode {
     }
 }
 
-data class UiSchema(val title: String? = null, val children: List<UiNode> = emptyList())
+enum class UiLayoutMode { EXPLICIT, AUTO, MERGE }
+
+data class UiSchema(
+    val title: String? = null,
+    val children: List<UiNode> = emptyList(),
+    /** Null preserves omission, distinct from an intentionally empty EXPLICIT layout. */
+    val mode: UiLayoutMode? = null,
+)
 
 /** A stable contract shared by built-in and loaded definitions. */
 interface DeviceDefinition {
@@ -789,6 +800,10 @@ data class LoadedDeviceDefinition(
     /** v6+: shared bidirectional enums referenced by `enumRef` and expressions. */
     val enums: Map<String, EnumDefinition> = emptyMap(),
 ) : DeviceDefinition by manifest {
+    // Keep the source tree intact for diagnostics. A copy gets its own derived views.
+    val effectiveUi: UiSchema by lazy { AutoUiDeriver.resolve(this) }
+    val effectiveMelody: MelodySectionDefinition? by lazy { AutoMelodyDeriver.resolve(this) }
+
     fun protocolFactory(): DefinitionProtocolFactory = DefinitionProtocolFactory(this)
 }
 

@@ -238,7 +238,7 @@ internal class MelodyBridgeClient(
             val bound = bindingsFast(key)
             val rawValues = MelodyStateTexts.rawValuesOfSnapshot(snapshot)
             val ancMode = MelodyAncStates.ofSnapshot(snapshot, bound.ancModeState)
-            val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState)
+            val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState, ancFast(key).strength)
             cache.recordSnapshot(
                 key,
                 snapshot.lifecycle,
@@ -405,7 +405,7 @@ internal class MelodyBridgeClient(
         }
         val bound = bindingsFast(key)
         val ancMode = MelodyAncStates.ofSnapshot(snapshot, bound.ancModeState)
-        val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState)
+        val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState, ancFast(key).strength)
         cache.recordSnapshot(
             key,
             snapshot.lifecycle,
@@ -579,7 +579,7 @@ internal class MelodyBridgeClient(
         val rawValues = cached.rawValues
         val battery = if (rawValues.isNotEmpty()) MelodyEarphoneBattery.ofStates(rawValues, bound) else cached.battery
         val ancMode = if (rawValues.isNotEmpty()) MelodyAncStates.ofStates(rawValues, bound.ancModeState) else cached.ancMode
-        val ancLevel = if (rawValues.isNotEmpty()) MelodyAncStates.levelOfStates(rawValues, bound.ancLevelState) else cached.ancLevel
+        val ancLevel = if (rawValues.isNotEmpty()) MelodyAncStates.levelOfStates(rawValues, bound.ancLevelState, anc.strength) else cached.ancLevel
         val projection = MelodyEarphoneProjection.from(
             cached.lifecycle,
             battery,
@@ -634,7 +634,7 @@ internal class MelodyBridgeClient(
         val rawValues = cached.rawValues
         val battery = if (rawValues.isNotEmpty()) MelodyEarphoneBattery.ofStates(rawValues, bound) else cached.battery
         val ancMode = if (rawValues.isNotEmpty()) MelodyAncStates.ofStates(rawValues, bound.ancModeState) else cached.ancMode
-        val ancLevel = if (rawValues.isNotEmpty()) MelodyAncStates.levelOfStates(rawValues, bound.ancLevelState) else cached.ancLevel
+        val ancLevel = if (rawValues.isNotEmpty()) MelodyAncStates.levelOfStates(rawValues, bound.ancLevelState, anc.strength) else cached.ancLevel
         return MelodyEarphoneProjection.from(
             cached.lifecycle,
             battery,
@@ -670,7 +670,7 @@ internal class MelodyBridgeClient(
             payload.stateKeys,
             MelodyEarphoneBattery.ofSnapshot(payload, bound),
             MelodyAncStates.ofSnapshot(payload, bound.ancModeState),
-            MelodyAncStates.levelOfSnapshot(payload, bound.ancLevelState),
+            MelodyAncStates.levelOfSnapshot(payload, bound.ancLevelState, ancFast(mac).strength),
             MelodyStateTexts.ofSnapshot(payload),
             MelodyStateTexts.rawValuesOfSnapshot(payload),
         )
@@ -970,20 +970,18 @@ internal class MelodyBridgeClient(
         snapshot: MelodySnapshot,
         bindings: MelodyBindingsPolicy = MelodyBindingsPolicy.DEFAULT,
     ): Boolean? {
-        val key = bindings.wearKeys.firstOrNull { candidate ->
-            snapshot.state.containsKey(candidate)
-        } ?: snapshot.state.keySet()
-            .firstOrNull { name -> bindings.wearKeys.any { it.equals(name, ignoreCase = true) } }
-            ?: return null
-        // `state` maps a state name to the **entry** bundle (`{value, ts, src, q}`), not to the raw
-        // value bundle - decoding the entry itself silently yields `Text("")` and loses every state.
-        val entry = snapshot.state.getBundle(key) ?: return null
-        return when (val value = MelodyBundleCodec.decodeEntry(entry).value) {
-            is WireValue.Bool -> value.value
-            is WireValue.Int32 -> value.value != 0
-            is WireValue.Int64 -> value.value != 0L
-            is WireValue.Text -> value.value.equals("true", ignoreCase = true)
-            else -> null
+        return bindings.bothInEar { candidate ->
+            val key = if (snapshot.state.containsKey(candidate)) candidate else {
+                snapshot.state.keySet().firstOrNull { it.equals(candidate, ignoreCase = true) }
+            }
+            val entry = key?.let { snapshot.state.getBundle(it) } ?: return@bothInEar null
+            when (val value = MelodyBundleCodec.decodeEntry(entry).value) {
+                is WireValue.Bool -> value.value
+                is WireValue.Int32 -> value.value != 0
+                is WireValue.Int64 -> value.value != 0L
+                is WireValue.Text -> value.value.equals("true", ignoreCase = true)
+                else -> null
+            }
         }
     }
 

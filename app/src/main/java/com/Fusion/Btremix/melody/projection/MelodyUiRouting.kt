@@ -6,6 +6,7 @@ import com.Fusion.Btremix.definition.api.MelodySectionPresentation
 import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
 import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
+import com.Fusion.Btremix.definition.ui.stateLabel
 import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.melody.api.MelodyDeepLinkContract
@@ -55,7 +56,7 @@ object MelodyUiRouting {
                 buckets += (null as String?) to it
             }
 
-        definition.ui.children.forEach { top ->
+        definition.effectiveUi.children.forEach { top ->
             val topEval = UiNodeGateEvaluator.evaluate(top, parentEnabled = true, definition = definition, stateValues = stateValues)
             if (!topEval.visible) return@forEach
             when (top) {
@@ -241,8 +242,7 @@ object MelodyUiRouting {
         // panel is useful), but greyed so the user cannot mistake it for a working control.
         val unavailable = (state != null && stateDefinition == null) || !actionKnown || extraUnavailable
         val resolvedTitle = title?.takeIf { it.isNotBlank() }
-            ?: stateDefinition?.displayName?.takeIf { it.isNotBlank() }
-            ?: state
+            ?: state?.let { definition.stateLabel(it) }
             ?: action
             ?: return null
         val optionLabels = options.map { option ->

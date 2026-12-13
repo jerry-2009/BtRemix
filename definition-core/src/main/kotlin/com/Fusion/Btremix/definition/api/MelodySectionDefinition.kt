@@ -144,6 +144,8 @@ data class MelodyAncStrengthLevel(
     val modeType: Int,
     val protocolIndex: Int,
     val level: Int,
+    /** Original enum key for derived positions. Numeric mappings retain their wire format. */
+    val enumValue: String? = null,
 ) {
     companion object {
         /** Host child `modeType` values that `Ba.r.b` renders a title for (Low/High/Auto/Moderate). */
@@ -198,6 +200,7 @@ data class MelodyPanelDefinition(
     val hideSections: List<String> = emptyList(),
     val hideKeys: List<String> = emptyList(),
     val greyKeys: List<String> = emptyList(),
+    val hasExplicitHideSections: Boolean = hideSections.isNotEmpty(),
 ) {
     companion object {
         /**

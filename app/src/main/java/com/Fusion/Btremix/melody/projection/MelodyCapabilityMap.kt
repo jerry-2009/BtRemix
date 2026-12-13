@@ -6,6 +6,7 @@ import com.Fusion.Btremix.definition.api.MelodyAncStrengthDefinition
 import com.Fusion.Btremix.definition.api.MelodyAncStrengthLevel
 import com.Fusion.Btremix.definition.api.MelodyAncMode
 import com.Fusion.Btremix.definition.api.MelodyBindingsDefinition
+import com.Fusion.Btremix.definition.api.StandardCapabilityCatalog
 import com.Fusion.Btremix.definition.api.StateDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
 import com.Fusion.Btremix.definition.api.UiNode
@@ -110,6 +111,7 @@ object MelodyCapabilityMap {
     private const val LOW_MODE_TYPE: Int = 3
     private const val MODERATE_MODE_TYPE: Int = 8
     private const val HIGH_MODE_TYPE: Int = 4
+    private const val AUTO_MODE_TYPE: Int = 7
 
     /** First `protocolIndex` the derived child table reserves; declared tables pick their own. */
     private const val DERIVED_CHILD_INDEX_BASE: Int = 100
@@ -124,6 +126,8 @@ object MelodyCapabilityMap {
         "anc" to 5,
         "ambient" to 2,
         "wind" to 10,
+        "transparency" to 2,
+        "adaptive" to 10,
     )
 
     /** `modeType` the host falls back to when the projected protocol index matches nothing. */
@@ -155,7 +159,7 @@ object MelodyCapabilityMap {
 
     /** Resolves the D2 explicit binding contract with v4/v5 convention defaults. */
     fun resolveBindings(definition: LoadedDeviceDefinition): MelodyBindingsPolicy {
-        val declared = definition.melody?.bindings
+        val declared = definition.effectiveMelody?.bindings
         val anc = ancPlan(definition)
         val ancStateKey = declared?.anc?.modeState ?: ancStateOf(definition, declared)?.key
             ?: MelodyBindingsPolicy.DEFAULT_ANC_MODE_STATE
@@ -185,6 +189,8 @@ object MelodyCapabilityMap {
             ancLevelAction = levelAction,
             ancLevelParam = levelParam,
             wearKeys = wearKeys,
+            wearLeft = declared?.wear?.leftInEar,
+            wearRight = declared?.wear?.rightInEar,
             nativeRoutedStates = declared?.nativeRoutedStates.orEmpty(),
             nativeRoutedActions = declared?.nativeRoutedActions.orEmpty(),
         )
@@ -194,8 +200,8 @@ object MelodyCapabilityMap {
         definition: LoadedDeviceDefinition,
         liveState: Map<String, StateEntry> = emptyMap(),
     ): MelodyAncPlan {
-        val declared = definition.melody?.anc
-        val bindings = definition.melody?.bindings
+        val declared = definition.effectiveMelody?.anc
+        val bindings = definition.effectiveMelody?.bindings
         val uiVersion = declared?.uiVersion ?: MelodyAncDefinition.DEFAULT_UI_VERSION
         val declaredModes = declared?.modes.orEmpty()
         val baseModes = if (declaredModes.isNotEmpty()) declaredModes else deriveAncModes(definition, bindings)
@@ -208,9 +214,9 @@ object MelodyCapabilityMap {
             UiNodeGateEvaluator.isVisible(mode.visibleWhen, definition, snapshotValues)
         }
         val state = ancStateOf(definition, bindings)
-        val strength = declared?.strength ?: deriveAncStrength(definition, bindings)
+        val strength = declared?.strength ?: deriveAncStrength(definition, bindings, baseModes)
         val modeAction = bindings?.anc?.modeAction
-            ?: state?.key?.let { key -> uiNodeForState(definition.ui, key) }?.let(::actionOf)
+            ?: state?.key?.let { key -> uiNodeForState(definition.effectiveUi, key) }?.let(::actionOf)
         return MelodyAncPlan(
             uiVersion = uiVersion,
             modes = modes.map { mode ->
@@ -304,7 +310,7 @@ object MelodyCapabilityMap {
     }
 
     private fun stateDomainOf(definition: LoadedDeviceDefinition, key: String): MelodyUiDomain {
-        val bindings = definition.melody?.bindings
+        val bindings = definition.effectiveMelody?.bindings
         val battery = bindings?.battery
         val isBoundBattery = key == battery?.left ||
             key == battery?.right ||
@@ -325,7 +331,8 @@ object MelodyCapabilityMap {
         if (anc.isEmpty) return MelodyUiDomain.ADVANCED
         return when {
             key == ancStateKeyOf(definition) -> MelodyUiDomain.ANC_MODE
-            key == bindings?.anc?.levelState || key == anc.strength?.state -> MelodyUiDomain.ANC_STRENGTH
+            key == anc.strength?.state -> MelodyUiDomain.ANC_STRENGTH
+            key == bindings?.anc?.levelState -> MelodyUiDomain.ADVANCED
             // Any other state the package keeps in the ANC namespace still belongs to the native group.
             key.substringBefore('.').equals(ANC_NAMESPACE, ignoreCase = true) -> MelodyUiDomain.ANC_MODE
             else -> MelodyUiDomain.ADVANCED
@@ -333,17 +340,18 @@ object MelodyCapabilityMap {
     }
 
     private fun actionDomainOf(definition: LoadedDeviceDefinition, id: String): MelodyUiDomain {
-        val bindings = definition.melody?.bindings
+        val bindings = definition.effectiveMelody?.bindings
         if (id.startsWith(BATTERY_NAMESPACE, ignoreCase = true)) return MelodyUiDomain.BATTERY
         if (id in bindings?.nativeRoutedActions.orEmpty()) return MelodyUiDomain.ANC_MODE
         val anc = ancPlan(definition)
         if (anc.isEmpty) return MelodyUiDomain.ADVANCED
+        if (id == anc.strength?.action) return MelodyUiDomain.ANC_STRENGTH
+        if (id == bindings?.anc?.levelAction || id == "anc.setLevel") return MelodyUiDomain.ADVANCED
         if (id == bindings?.anc?.modeAction || id == anc.modeAction) return MelodyUiDomain.ANC_MODE
         definition.actions[id]?.resultState?.let { result ->
             val byState = stateDomainOf(definition, result)
             if (byState != MelodyUiDomain.ADVANCED) return byState
         }
-        if (id == bindings?.anc?.levelAction || id == anc.strength?.action) return MelodyUiDomain.ANC_STRENGTH
         // `anc.refresh`-style actions (no result state, ANC namespace) are part of the native group.
         if (id.substringBefore('.').equals(ANC_NAMESPACE, ignoreCase = true)) return MelodyUiDomain.ANC_MODE
         return MelodyUiDomain.ADVANCED
@@ -351,12 +359,11 @@ object MelodyCapabilityMap {
 
     private fun deriveAncStrength(
         definition: LoadedDeviceDefinition,
-        bindings: MelodyBindingsDefinition? = definition.melody?.bindings,
+        bindings: MelodyBindingsDefinition?,
+        modes: List<MelodyAncMode>,
     ): MelodyAncStrengthDefinition? {
         val explicitKey = bindings?.anc?.levelState
-        val state = explicitKey?.let { definition.states[it] }
-            ?.takeIf { it.type == StateDefinitionType.INTEGER }
-            ?: definition.states[LEVEL_STATE_KEY]?.takeIf { it.type == StateDefinitionType.INTEGER }
+        val state = definition.states[explicitKey ?: LEVEL_STATE_KEY]
             ?: definition.states.values.firstOrNull { candidate ->
                 candidate.type == StateDefinitionType.INTEGER &&
                     candidate.key != (bindings?.anc?.modeState ?: ANC_STATE_KEY) &&
@@ -364,21 +371,56 @@ object MelodyCapabilityMap {
                     candidate.min != null && candidate.max != null
             }
             ?: return null
-        val low = (state.min ?: return null).toInt()
-        val high = (state.max ?: return null).toInt()
-        if (high <= low) return null
         val actionId = bindings?.anc?.levelAction
-            ?: definition.actions.values.firstOrNull { it.resultState == state.key }?.id
+            ?: StandardCapabilityCatalog.writer(definition, state, "anc.setLevel")?.id
+            ?: definition.actions.values.firstOrNull {
+                it.resultState == state.key && (it.parameters.isEmpty() && state.type == StateDefinitionType.INTEGER ||
+                    StandardCapabilityCatalog.writer(definition, state, it.id) != null)
+            }?.id
             ?: return null
-        return MelodyAncStrengthDefinition(
-            state = state.key,
-            action = actionId,
-            levels = listOf(
-                MelodyAncStrengthLevel(LOW_MODE_TYPE, DERIVED_CHILD_INDEX_BASE, low),
-                MelodyAncStrengthLevel(MODERATE_MODE_TYPE, DERIVED_CHILD_INDEX_BASE + 1, (low + high) / 2),
-                MelodyAncStrengthLevel(HIGH_MODE_TYPE, DERIVED_CHILD_INDEX_BASE + 2, high),
-            ),
-        )
+        val reserved = modes.mapTo(mutableSetOf()) { it.protocolIndex }
+        var next = DERIVED_CHILD_INDEX_BASE
+        fun index(): Int {
+            while (next in reserved) next++
+            return next++
+        }
+        val levels: List<MelodyAncStrengthLevel> = when (state.type) {
+            StateDefinitionType.ENUM -> {
+                val keys = state.effectiveEnumValues(definition.enums).keys
+                val types = listOf(LOW_MODE_TYPE, MODERATE_MODE_TYPE, HIGH_MODE_TYPE, AUTO_MODE_TYPE)
+                val byType = keys.associateBy { key ->
+                    when (key.lowercase()) {
+                        "low" -> LOW_MODE_TYPE
+                        "medium", "moderate" -> MODERATE_MODE_TYPE
+                        "high" -> HIGH_MODE_TYPE
+                        "auto" -> AUTO_MODE_TYPE
+                        else -> return null
+                    }
+                }
+                if (keys.size != byType.size) return null
+                types.mapIndexedNotNull { ordinal, type ->
+                    val key = byType[type] ?: return@mapIndexedNotNull null
+                    MelodyAncStrengthLevel(type, index(), ordinal, key)
+                }
+            }
+            StateDefinitionType.INTEGER -> {
+                val low = (state.min ?: return null).toInt()
+                val high = (state.max ?: return null).toInt()
+                val step = state.step?.toInt()?.coerceAtLeast(1) ?: 1
+                val steps = (high.toLong() - low) / step
+                if (steps < 1) return null
+                buildList {
+                    add(MelodyAncStrengthLevel(LOW_MODE_TYPE, index(), low))
+                    if (steps > 1) {
+                        add(MelodyAncStrengthLevel(MODERATE_MODE_TYPE, index(), (low + steps / 2 * step).toInt()))
+                    }
+                    add(MelodyAncStrengthLevel(HIGH_MODE_TYPE, index(), (low + steps * step).toInt()))
+                }
+            }
+            else -> return null
+        }
+        if (levels.isEmpty()) return null
+        return MelodyAncStrengthDefinition(state.key, actionId, levels)
     }
 
     /** The `noiseReductionMode` array in the shape the host's `NoiseReductionMode` parser expects. */
@@ -417,31 +459,33 @@ object MelodyCapabilityMap {
     /** The definition's ANC enum state: explicit binding first, else `ancMode`, else ANC-shaped enum. */
     private fun ancStateOf(
         definition: LoadedDeviceDefinition,
-        bindings: MelodyBindingsDefinition? = definition.melody?.bindings,
+        bindings: MelodyBindingsDefinition? = definition.effectiveMelody?.bindings,
     ): StateDefinition? {
         bindings?.anc?.modeState?.let { key ->
             definition.states[key]?.takeIf { it.type == StateDefinitionType.ENUM }?.let { return it }
         }
         definition.states[ANC_STATE_KEY]?.takeIf { it.type == StateDefinitionType.ENUM }?.let { return it }
+        // A standard EQ or touch preset named "off" must not become a native ANC selector.
         return definition.states.values.firstOrNull { state ->
             state.type == StateDefinitionType.ENUM &&
+                (definition.effectiveUi === definition.ui || StandardCapabilityCatalog.match(state) == null) &&
                 state.effectiveEnumValues(definition.enums).keys.any { it.lowercase() in MODE_TYPES }
         }
     }
 
     private fun deriveAncModes(
         definition: LoadedDeviceDefinition,
-        bindings: MelodyBindingsDefinition? = definition.melody?.bindings,
+        bindings: MelodyBindingsDefinition? = definition.effectiveMelody?.bindings,
     ): List<MelodyAncMode> {
         val state = ancStateOf(definition, bindings) ?: return emptyList()
         return state.effectiveEnumValues(definition.enums).entries.mapIndexedNotNull { index, (value, label) ->
             val modeType = MODE_TYPES[value.lowercase()] ?: return@mapIndexedNotNull null
             MelodyAncMode(modeType = modeType, protocolIndex = index, state = value, label = label)
-        }
+        }.distinctBy { it.modeType }
     }
 
     private fun providesBattery(definition: LoadedDeviceDefinition): Boolean {
-        val b = definition.melody?.bindings?.battery
+        val b = definition.effectiveMelody?.bindings?.battery
         val hasBoundBattery = b != null && listOfNotNull(b.left, b.right, b.caseState).any { it in definition.states }
         return hasBoundBattery ||
             definition.manifest.capabilities.any { it.equals("battery", ignoreCase = true) } ||
@@ -454,7 +498,8 @@ object MelodyCapabilityMap {
      * `docs/melody-capability-map.md` §3 M4.1), and the host only tests it for `null`.
      */
     private fun providesSpatialPanel(definition: LoadedDeviceDefinition): Boolean =
-        definition.manifest.capabilities.any { it.equals(CAPABILITY_SPATIAL, ignoreCase = true) }
+        definition.manifest.capabilities.any { it.equals(CAPABILITY_SPATIAL, ignoreCase = true) } ||
+            "audio.spatial" in definition.states
 
     private fun spatialTypesValue(): JsonValue = JsonValue.Array(
         listOf(JsonValue.NumberValue("0"), JsonValue.NumberValue("1")),

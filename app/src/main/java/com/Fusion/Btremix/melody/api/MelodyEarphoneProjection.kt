@@ -224,21 +224,29 @@ object MelodyAncStates {
     fun levelOfSnapshot(
         snapshot: MelodySnapshot,
         stateKey: String = LEVEL_STATE_KEY,
+        strength: MelodyAncStrengthDefinition? = null,
     ): Int? {
         if (snapshot.state.isEmpty) return null
         val entry = snapshot.state.getBundle(stateKey) ?: return null
-        return decodeLevelValue(MelodyBundleCodec.decodeEntry(entry).value)
+        return decodeLevelValue(MelodyBundleCodec.decodeEntry(entry).value, strength)
     }
 
     fun levelOfStates(
         states: Map<String, WireValue>,
         stateKey: String = LEVEL_STATE_KEY,
-    ): Int? = states[stateKey]?.let(::decodeLevelValue)
+        strength: MelodyAncStrengthDefinition? = null,
+    ): Int? = states[stateKey]?.let { decodeLevelValue(it, strength) }
 
-    private fun decodeLevelValue(value: WireValue): Int? = when (value) {
-        is WireValue.Int32 -> value.value
-        is WireValue.Int64 -> value.value.toInt()
-        is WireValue.Text -> value.value.trim().toIntOrNull()
-        else -> null
+    private fun decodeLevelValue(value: WireValue, strength: MelodyAncStrengthDefinition?): Int? {
+        if (strength?.levels?.firstOrNull()?.enumValue != null) {
+            val key = (value as? WireValue.Text)?.value ?: return null
+            return strength.levels.firstOrNull { it.enumValue == key }?.level
+        }
+        return when (value) {
+            is WireValue.Int32 -> value.value
+            is WireValue.Int64 -> value.value.toInt()
+            is WireValue.Text -> value.value.trim().toIntOrNull()
+            else -> null
+        }
     }
 }

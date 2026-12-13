@@ -90,7 +90,7 @@ object UiNodeGateEvaluator {
                 }
             }
         }
-        walk(definition.ui.children)
+        walk(definition.effectiveUi.children)
         definition.melody?.anc?.modes?.forEach { mode -> record(mode.visibleWhen) }
         return keys
     }

@@ -49,7 +49,7 @@ data class PanelPreview(val groups: List<PreviewGroup>, val modes: List<String>)
 
 /** Project the exact same immutable snapshot as the renderer, without a host connection. */
 internal fun previewPanel(definition: LoadedDeviceDefinition, entries: Map<String, StateEntry>): PanelPreview? {
-    val melody = definition.melody ?: return null
+    val melody = definition.effectiveMelody ?: return null
     val groups = MelodyUiRouting.advancedGroups(definition, melody.panel.sectionTitle, entries)
     val modes = MelodyCapabilityMap.ancPlan(definition, entries).modes
     return PanelPreview(

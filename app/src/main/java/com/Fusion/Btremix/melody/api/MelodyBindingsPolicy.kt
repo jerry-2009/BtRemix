@@ -21,7 +21,16 @@ data class MelodyBindingsPolicy(
     val wearKeys: List<String> = DEFAULT_WEAR_KEYS,
     val nativeRoutedStates: Set<String> = emptySet(),
     val nativeRoutedActions: Set<String> = emptySet(),
+    val wearLeft: String? = null,
+    val wearRight: String? = null,
 ) {
+    fun bothInEar(read: (String) -> Boolean?): Boolean? {
+        wearKeys.firstNotNullOfOrNull(read)?.let { return it }
+        val left = wearLeft?.let(read) ?: return null
+        val right = wearRight?.let(read) ?: return null
+        return left && right
+    }
+
     companion object {
         const val DEFAULT_BATTERY_LEFT: String = "battery.left"
         const val DEFAULT_BATTERY_RIGHT: String = "battery.right"
