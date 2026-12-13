@@ -9,12 +9,23 @@ data class BleDevice(
     val address: String = id,
 )
 
+/** Requested BLE connection interval priority. */
+enum class BleConnectionPriority {
+    BALANCED,
+    HIGH,
+    LOW_POWER,
+}
+
 /** One observation produced by a BLE scan. */
 data class BleScanResult(
     val device: BleDevice,
     val rssi: Int,
     val manufacturerData: Map<Int, ByteArray> = emptyMap(),
     val serviceUuids: List<UUID> = emptyList(),
+    val serviceData: Map<UUID, ByteArray> = emptyMap(),
+    val txPowerLevel: Int? = null,
+    val isConnectable: Boolean? = null,
+    val rawBytes: ByteArray? = null,
 )
 
 data class BleService(

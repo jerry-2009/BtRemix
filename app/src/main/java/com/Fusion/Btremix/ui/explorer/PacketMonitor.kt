@@ -19,21 +19,29 @@ data class MonitorEntry(
     val characteristicUuid: UUID,
     val payload: ByteArray,
     val detail: String? = null,
+    val seqId: Long = 0L,
+    val previousPayload: ByteArray? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is MonitorEntry &&
         timestamp == other.timestamp && direction == other.direction && serviceUuid == other.serviceUuid &&
-        characteristicUuid == other.characteristicUuid && detail == other.detail && payload.contentEquals(other.payload)
+        characteristicUuid == other.characteristicUuid && detail == other.detail &&
+        seqId == other.seqId && payload.contentEquals(other.payload)
 
     override fun hashCode(): Int =
         31 * (31 * (31 * (31 * timestamp.hashCode() + direction.hashCode()) + serviceUuid.hashCode()) +
             characteristicUuid.hashCode()) + payload.contentHashCode()
 
-    fun matches(query: String): Boolean {
+    fun matches(query: String): Boolean = matches(query, MonitorDirection.entries.toSet())
+
+    fun matches(query: String, directions: Set<MonitorDirection>): Boolean {
+        if (direction !in directions) return false
         val needle = query.trim().lowercase()
         if (needle.isEmpty()) return true
         return direction.name.lowercase().contains(needle) ||
-            characteristicUuid.toString().contains(needle) ||
-            serviceUuid.toString().contains(needle) ||
+            characteristicUuid.toString().lowercase().contains(needle) ||
+            serviceUuid.toString().lowercase().contains(needle) ||
+            BleUuidCatalog.shortUuid(characteristicUuid).lowercase().contains(needle) ||
+            (BleUuidCatalog.displayName(characteristicUuid)?.lowercase()?.contains(needle) == true) ||
             (detail?.lowercase()?.contains(needle) == true) ||
             payload.toHex().lowercase().contains(needle)
     }
@@ -120,3 +128,16 @@ class ProtocolDebugger(private val definition: LoadedDeviceDefinition) {
 }
 
 fun ByteArray.toHex(): String = joinToString(" ") { "%02X".format(it.toInt() and 0xff) }
+
+fun formatMonitorExport(entries: List<MonitorEntry>, debugger: ProtocolDebugger?): String =
+    entries.joinToString("\n") { entry ->
+        val hex = entry.payload.toHex()
+        val decoded = if (entry.direction == MonitorDirection.DIAGNOSTIC || debugger == null) {
+            entry.detail.orEmpty()
+        } else {
+            val decode = debugger.decode(entry.payload)
+            if (decode.error != null) decode.error else "${decode.messageName}: " +
+                decode.fields.joinToString(", ") { "${it.name}=${it.value}" }
+        }
+        "${entry.timestamp} #${entry.seqId} ${entry.direction.name} ${BleUuidCatalog.shortUuid(entry.characteristicUuid)} [$hex] $decoded".trim()
+    }

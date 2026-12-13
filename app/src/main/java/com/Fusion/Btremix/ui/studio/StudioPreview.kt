@@ -70,6 +70,7 @@ data class StudioPreview(
     val overrides: Map<String, StateEntry> = emptyMap(),
 ) {
     val keys = UiNodeGateEvaluator.collectGatingStateKeys(definition).filter { it in definition.states }
+    val allKeys = definition.states.keys.toList()
     val entries = base + overrides
     val panel = previewPanel(definition, entries)
 
@@ -78,9 +79,19 @@ data class StudioPreview(
         return copy(overrides = overrides + (key to StateEntry(value, Instant.EPOCH)))
     }
 
+    /** Overrides any declared state key (used by Studio v2 full-state playground). */
+    fun withStateOverride(key: String, text: String): StudioPreview? {
+        val value = parseStateValue(key, text) ?: return null
+        return copy(overrides = overrides + (key to StateEntry(value, Instant.EPOCH)))
+    }
+
     internal fun parseValue(key: String, text: String): StateValue? {
         if (key !in keys) return null
-        val model = definition.states.getValue(key)
+        return parseStateValue(key, text)
+    }
+
+    internal fun parseStateValue(key: String, text: String): StateValue? {
+        val model = definition.states[key] ?: return null
         fun allowed(number: Double) = number.isFinite() &&
             number >= (model.min ?: Double.NEGATIVE_INFINITY) && number <= (model.max ?: Double.POSITIVE_INFINITY)
         return when (model.type) {

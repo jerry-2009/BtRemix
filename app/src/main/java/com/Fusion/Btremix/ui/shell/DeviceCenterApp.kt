@@ -136,9 +136,8 @@ private fun DeviceCenterShell(
         manager?.isLowRamDevice == true
     }
     val glassEnabled = !settings.reduceTransparency && !lowRam
-    // D-UI-2 keeps the bar on second-level pages, but the device session is a full-screen
-    // control surface: it hides the bar so the capability controls get the whole height.
-    val showNavBar = currentRoute != Routes.DEVICE_SESSION
+    // D-UI-2 keeps the bar on second-level pages, while full-screen control/debug surfaces hide it.
+    val showNavBar = currentRoute !in setOf(Routes.DEVICE_SESSION, Routes.EXPLORER, Routes.STUDIO)
 
     fun selectTab(tab: AppTab) {
         navController.navigate(tab.route) {
@@ -450,12 +449,27 @@ private fun DeviceCenterShell(
                     val explorerViewModel: ExplorerViewModel = viewModel()
                     Column(Modifier.fillMaxSize()) {
                         BackBar(title = "BLE Explorer", onBack = { navController.popBackStack() })
-                        ExplorerScreen(explorerViewModel, Modifier.weight(1f))
+                        ExplorerScreen(
+                            viewModel = explorerViewModel,
+                            onOpenInStudio = { json ->
+                                app.pendingStudioSeedJson.value = json
+                                navController.navigate(Routes.STUDIO)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
 
                 composable(Routes.STUDIO) {
                     val studioViewModel: StudioViewModel = viewModel()
+                    val pendingSeed by app.pendingStudioSeedJson.collectAsState()
+                    LaunchedEffect(pendingSeed) {
+                        val seed = pendingSeed
+                        if (seed != null) {
+                            studioViewModel.loadSeedJson(seed)
+                            app.pendingStudioSeedJson.value = null
+                        }
+                    }
                     Column(Modifier.fillMaxSize()) {
                         BackBar(title = "定义 Studio", onBack = { navController.popBackStack() })
                         StudioScreen(studioViewModel, Modifier.weight(1f))

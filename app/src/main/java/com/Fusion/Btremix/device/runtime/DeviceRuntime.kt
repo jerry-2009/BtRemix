@@ -2,11 +2,13 @@ package com.Fusion.Btremix.device.runtime
 
 import com.Fusion.Btremix.core.bluetooth.api.BleCharacteristic
 import com.Fusion.Btremix.core.bluetooth.api.BleConnection
+import com.Fusion.Btremix.core.bluetooth.api.BleConnectionPriority
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.bluetooth.api.BleService
 import com.Fusion.Btremix.core.bluetooth.api.ConnectionState
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
@@ -114,6 +116,12 @@ interface DeviceSession : ProtocolSession {
     fun notifications(characteristic: BleCharacteristic): Flow<ByteArray>
 
     suspend fun requestMtu(mtu: Int): Int = BleConnection.DEFAULT_ATT_MTU
+
+    suspend fun readRssi(): Int? = null
+
+    suspend fun readDescriptor(characteristic: BleCharacteristic, descriptorUuid: UUID): ByteArray? = null
+
+    fun requestConnectionPriority(priority: BleConnectionPriority): Boolean = false
 
     override suspend fun emitScriptEvent(name: String, value: StateValue)
 }
@@ -330,6 +338,14 @@ private class DeviceSessionImpl(
     }
 
     override suspend fun requestMtu(mtu: Int): Int = connection.requestMtu(mtu)
+
+    override suspend fun readRssi(): Int? = connection.readRssi()
+
+    override suspend fun readDescriptor(characteristic: BleCharacteristic, descriptorUuid: UUID): ByteArray? =
+        connection.readDescriptor(characteristic, descriptorUuid)
+
+    override fun requestConnectionPriority(priority: BleConnectionPriority): Boolean =
+        connection.requestConnectionPriority(priority)
 
     override suspend fun emitScriptEvent(name: String, value: StateValue) {
         require(name.isNotBlank())

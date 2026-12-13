@@ -67,6 +67,18 @@ class DeviceSessionOpener(
         definition: LoadedDeviceDefinition?,
     ): ProtocolSession = open(BleDevice(id = mac, name = name, address = mac), definition)
 
+    /**
+     * Opens a plain Raw GATT session without attaching or matching any Definition.
+     * Used by BLE Explorer when inspecting a device at the raw GATT level.
+     */
+    suspend fun openRawGatt(mac: String, name: String?): DeviceSession {
+        val device = BleDevice(id = mac, name = name, address = mac)
+        val connection = ble.connect(device)
+        val plain = runtime.open(device, connection)
+        identityCache?.probeBleDeviceInformation(device.address, plain)
+        return plain
+    }
+
     private suspend fun open(device: BleDevice, definition: LoadedDeviceDefinition?): ProtocolSession {
         val transport = definition?.protocol?.transport
         if (transport != null) {

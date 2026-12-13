@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.Fusion.Btremix.ui.explorer.ConnectionDetails
 import com.Fusion.Btremix.ui.explorer.DeviceList
 import com.Fusion.Btremix.ui.explorer.ExplorerViewModel
-import com.Fusion.Btremix.ui.explorer.LogPanel
 import com.Fusion.Btremix.ui.melody.MelodyDiagnosticsScreen
 import com.Fusion.Btremix.ui.studio.DefinitionStudioScreen
 import com.Fusion.Btremix.ui.studio.StudioViewModel
@@ -46,7 +45,11 @@ import com.Fusion.Btremix.ui.theme.DcSpacing
  * point changed.
  */
 @Composable
-fun ExplorerScreen(viewModel: ExplorerViewModel, modifier: Modifier = Modifier) {
+fun ExplorerScreen(
+    viewModel: ExplorerViewModel,
+    modifier: Modifier = Modifier,
+    onOpenInStudio: (String) -> Unit = {},
+) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -69,13 +72,12 @@ fun ExplorerScreen(viewModel: ExplorerViewModel, modifier: Modifier = Modifier) 
 
     Column(modifier.fillMaxSize().padding(horizontal = DcSpacing.screenPadding)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = DcSpacing.sm, bottom = DcSpacing.md),
+            modifier = Modifier.fillMaxWidth().padding(top = DcSpacing.xs, bottom = DcSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // The page title lives in the shell's top bar; this row only carries the scan action.
             Text(
-                "Raw Bluetooth Low Energy tools",
+                if (state.connectedDevice == null) "BLE 调试台 · 扫描 / Raw AD / 直连" else "BLE 调试台 · 实时会话",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -84,29 +86,43 @@ fun ExplorerScreen(viewModel: ExplorerViewModel, modifier: Modifier = Modifier) 
                 Button(onClick = {
                     if (state.permissionGranted) viewModel.toggleScan()
                     else permissionLauncher.launch(viewModel.requiredPermissions())
-                }) { Text(if (state.scanning) "Stop scan" else "Scan") }
+                }) { Text(if (state.scanning) "停止扫描" else "扫描") }
             } else {
-                OutlinedButton(onClick = viewModel::disconnect) { Text("Disconnect") }
+                OutlinedButton(onClick = viewModel::disconnect) { Text("断开连接") }
             }
         }
         state.error?.let { message ->
             Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
-                    TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                    Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = viewModel::clearError) { Text("关闭") }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
         if (!state.permissionGranted) {
             Text(
-                "Bluetooth permission is needed to find and connect to nearby devices.",
+                "需要蓝牙权限才能搜索并连接附近设备。",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
             )
-            TextButton(onClick = { permissionLauncher.launch(viewModel.requiredPermissions()) }) { Text("Grant permission") }
+            TextButton(onClick = { permissionLauncher.launch(viewModel.requiredPermissions()) }) { Text("授予权限") }
         }
         if (state.connectedDevice == null) {
-            DeviceList(state, onConnect = viewModel::connect, modifier = Modifier.weight(1f))
+            DeviceList(
+                state = state,
+                onConnect = { viewModel.connect(it, rawOnly = false) },
+                onConnectRaw = { viewModel.connect(it, rawOnly = true) },
+                onQueryChange = viewModel::setScanQuery,
+                onToggleHideUnnamed = viewModel::toggleHideUnnamed,
+                onMinRssiChange = viewModel::setMinRssi,
+                onToggleOnlyMatched = viewModel::toggleOnlyMatched,
+                onToggleSortLocked = viewModel::toggleSortLocked,
+                onSourceChange = viewModel::setScanSource,
+                onTogglePin = viewModel::togglePinDevice,
+                onConnectByMac = { mac -> viewModel.connectByMac(mac, rawOnly = true) },
+                modifier = Modifier.weight(1f),
+            )
         } else {
             ConnectionDetails(
                 state = state,
@@ -118,12 +134,25 @@ fun ExplorerScreen(viewModel: ExplorerViewModel, modifier: Modifier = Modifier) 
                 onClearActionError = viewModel::clearActionError,
                 onMonitorQuery = viewModel::setMonitorQuery,
                 onClearMonitor = viewModel::clearMonitor,
+                onWriteBytes = viewModel::writeBytes,
+                onReadDescriptor = viewModel::readDescriptor,
+                onReadAllReadable = viewModel::readAllReadable,
+                onSubscribeAllNotifiable = viewModel::subscribeAllNotifiable,
+                onUnsubscribeAll = viewModel::unsubscribeAll,
+                onRequestMtu = viewModel::requestMtu,
+                onRefreshRssi = viewModel::refreshRssi,
+                onSetPriority = viewModel::setConnectionPriority,
+                onToggleMonitorDirection = viewModel::toggleMonitorDirection,
+                onToggleMonitorPaused = viewModel::toggleMonitorPaused,
+                onToggleMonitorDiff = viewModel::toggleMonitorShowDiff,
+                onSavePreset = viewModel::savePreset,
+                onDeletePreset = viewModel::deletePreset,
+                onClearLogs = viewModel::clearLogs,
+                onGenerateToStudio = { onOpenInStudio(viewModel.generateDefinitionSkeleton()) },
+                onClearStatusMessage = viewModel::clearStatusMessage,
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Divider()
-        LogPanel(state.logs, viewModel::clearLogs)
     }
 }
 
@@ -148,6 +177,18 @@ fun StudioScreen(viewModel: StudioViewModel, modifier: Modifier = Modifier) {
         onInject = viewModel::injectNotification,
         onExport = viewModel::export,
         onDismissMessage = viewModel::dismissMessage,
+        onSelectTab = viewModel::selectTab,
+        onJumpToFinding = viewModel::jumpToFinding,
+        onPatch = viewModel::applyVisualPatch,
+        onUndo = viewModel::undo,
+        onRedo = viewModel::redo,
+        onFormatJson = viewModel::formatJson,
+        onSelectTemplate = viewModel::loadTemplate,
+        onSelectInstalledPackage = viewModel::loadFromInstalledPackage,
+        onImportJson = viewModel::importJson,
+        onInstallToApp = viewModel::installToApp,
+        onDismissInstallConflict = viewModel::dismissInstallConflict,
+        onTogglePreviewScope = viewModel::togglePreviewScope,
         modifier = modifier,
     )
 }

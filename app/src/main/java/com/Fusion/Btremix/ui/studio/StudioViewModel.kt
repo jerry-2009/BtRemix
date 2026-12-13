@@ -8,10 +8,19 @@ import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.initialState
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
+import com.Fusion.Btremix.definition.json.JsonParser
+import com.Fusion.Btremix.definition.json.JsonValue
+import com.Fusion.Btremix.definition.json.JsonWriter
+import com.Fusion.Btremix.definition.loader.AndroidAssetBuiltInDefinitionSource
+import com.Fusion.Btremix.definition.packages.DevicePackageReader
+import com.Fusion.Btremix.definition.packages.DevicePackageStore
 import com.Fusion.Btremix.definition.packages.DevicePackageWriter
+import com.Fusion.Btremix.definition.packages.PackageException
+import com.Fusion.Btremix.definition.packages.PackageInstallResult
 import com.Fusion.Btremix.definition.simulator.DeviceSimulator
 import com.Fusion.Btremix.definition.simulator.SimulatorNotifyTarget
 import com.Fusion.Btremix.definition.validator.DefinitionValidationFinding
+import com.Fusion.Btremix.definition.validator.ValidationSeverity
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import java.io.File
@@ -19,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,8 +37,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Studio workspace tabs. */
+enum class StudioTab(val label: String) {
+    INFO("基础"),
+    PROTOCOL("协议"),
+    LOGIC("状态动作"),
+    UI("界面"),
+    PREVIEW("预览模拟"),
+    CODE("源码"),
+}
+
 /** One saved draft on disk. */
 data class DraftSummary(val name: String, val definitionId: String?, val version: String?)
+
+/** One installed/built-in package that can be cloned into Studio. */
+data class InstalledPackageSummary(
+    val packageId: String,
+    val displayName: String,
+    val version: String,
+    val isBuiltIn: Boolean,
+)
 
 data class SimulatorUiState(
     val definition: LoadedDeviceDefinition,
@@ -49,55 +77,197 @@ data class StudioUiState(
     val drafts: List<DraftSummary> = emptyList(),
     val simulator: SimulatorUiState? = null,
     val busy: Boolean = false,
+    // v2 visual workbench fields
+    val activeTab: StudioTab = StudioTab.INFO,
+    val parsedRoot: JsonValue.Object? = StudioDocumentPatcher.parseRootObject(DEFAULT_STUDIO_TEMPLATE).getOrNull(),
+    val jsonParseError: String? = null,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val installedPackages: List<InstalledPackageSummary> = emptyList(),
+    val pendingInstallConflict: String? = null,
+    val showAllPreviewStates: Boolean = false,
 ) {
     val definitionId get() = preview?.definition?.id
     val version get() = preview?.definition?.manifest?.version
     val schemaVersion get() = preview?.definition?.manifest?.schemaVersion
+    val errorCount get() = errors.size + findings.count { it.severity == ValidationSeverity.ERROR }
+    val warningCount get() = findings.count { it.severity == ValidationSeverity.WARNING }
 }
 
 /**
- * Developer studio: edit a Definition as JSON, validate it with the production validator, run it
- * against an in-memory device simulator and export it as a `.dcpkg`.
- *
- * The editor deliberately edits raw JSON: a structured form would duplicate the schema and lag
- * behind new fields, while the validator already produces precise, path-tagged errors.
+ * Developer studio v2: visual + lossless JSON-AST bidirectional workbench with instant validation,
+ * live preview, in-memory device simulator, templates, drafts, `.dcpkg` export, and direct local install.
  */
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as BtRemixApplication
     private val draftsDirectory = File(application.filesDir, DRAFTS_DIRECTORY)
     private val mutableState = MutableStateFlow(StudioUiState())
     val state: StateFlow<StudioUiState> = mutableState.asStateFlow()
 
-    private val registry = (application as BtRemixApplication).protocolExtensions
+    private val registry = app.protocolExtensions
     private var simulator: DeviceSimulator? = null
     private var simulationJob: Job? = null
+    private var autoValidateJob: Job? = null
+    private val undoStack = ArrayDeque<String>()
+    private val redoStack = ArrayDeque<String>()
 
     init {
         refreshDrafts()
+        validate(showSuccessMessage = false)
+        viewModelScope.launch {
+            app.packageRepository.packages.collect { list ->
+                val summaries = list.map { pkg ->
+                    InstalledPackageSummary(
+                        packageId = pkg.packageId,
+                        displayName = pkg.devicePackage.displayName,
+                        version = pkg.devicePackage.version,
+                        isBuiltIn = pkg.isBuiltIn,
+                    )
+                }
+                mutableState.update { it.copy(installedPackages = summaries) }
+            }
+        }
+    }
+
+    fun selectTab(tab: StudioTab) {
+        mutableState.update { it.copy(activeTab = tab) }
+    }
+
+    fun jumpToFinding(path: String) {
+        val target = when {
+            path == "$" -> StudioTab.CODE
+            path.startsWith("manifest") -> StudioTab.INFO
+            path.startsWith("protocol") || path.startsWith("enums") -> StudioTab.PROTOCOL
+            path.startsWith("states") || path.startsWith("actions") || path.startsWith("triggers") -> StudioTab.LOGIC
+            path.startsWith("ui") || path.startsWith("melody") -> StudioTab.UI
+            else -> StudioTab.CODE
+        }
+        mutableState.update { it.copy(activeTab = target) }
     }
 
     fun updateEditor(text: String) {
-        if (simulationJob != null) stopSimulation()
-        mutableState.update { StudioUiState(editor = text, drafts = it.drafts) }
+        updateEditorInternal(text, recordHistory = true, debounceValidate = true)
     }
 
-    fun validate(): Boolean {
-        val result = validateStudioDocument(state.value.editor, registry)
+    private fun updateEditorInternal(
+        text: String,
+        recordHistory: Boolean,
+        debounceValidate: Boolean,
+    ) {
+        if (simulationJob != null) stopSimulation()
+        val prevText = mutableState.value.editor
+        if (recordHistory && prevText != text) {
+            pushUndo(prevText)
+            redoStack.clear()
+        }
+        val parseResult = StudioDocumentPatcher.parseRootObject(text)
+        mutableState.update { current ->
+            current.copy(
+                editor = text,
+                errors = emptyList(),
+                findings = emptyList(),
+                preview = null,
+                message = null,
+                parsedRoot = parseResult.getOrNull(),
+                jsonParseError = parseResult.exceptionOrNull()?.message,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+        autoValidateJob?.cancel()
+        if (debounceValidate) {
+            autoValidateJob = viewModelScope.launch {
+                delay(AUTO_VALIDATE_DEBOUNCE_MS)
+                validate(showSuccessMessage = false)
+            }
+        }
+    }
+
+    fun applyVisualPatch(transform: (JsonValue.Object) -> JsonValue.Object) {
+        val currentText = mutableState.value.editor
+        val root = StudioDocumentPatcher.parseRootObject(currentText).getOrElse {
+            mutableState.update { it.copy(message = "当前 JSON 存在语法错误，请先在源码页修复") }
+            return
+        }
+        val nextRoot = transform(root)
+        val pretty = StudioDocumentPatcher.writeRoot(nextRoot)
+        updateEditorInternal(pretty, recordHistory = true, debounceValidate = false)
+        validate(showSuccessMessage = false)
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        val currentText = mutableState.value.editor
+        val previous = undoStack.removeLast()
+        redoStack.addLast(currentText)
+        updateEditorInternal(previous, recordHistory = false, debounceValidate = false)
+        validate(showSuccessMessage = false)
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        val currentText = mutableState.value.editor
+        val next = redoStack.removeLast()
+        pushUndo(currentText)
+        updateEditorInternal(next, recordHistory = false, debounceValidate = false)
+        validate(showSuccessMessage = false)
+    }
+
+    fun formatJson() {
+        val parsed = runCatching { JsonParser.parse(mutableState.value.editor) }.getOrElse { err ->
+            mutableState.update { it.copy(message = "格式化失败：${err.message}") }
+            return
+        }
+        val pretty = JsonWriter.writePretty(parsed)
+        updateEditorInternal(pretty, recordHistory = true, debounceValidate = false)
+        validate(showSuccessMessage = false)
+        mutableState.update { it.copy(message = "JSON 已格式化") }
+    }
+
+    fun validate(showSuccessMessage: Boolean = true): Boolean {
+        autoValidateJob?.cancel()
+        val text = state.value.editor
+        val parseResult = StudioDocumentPatcher.parseRootObject(text)
+        val result = validateStudioDocument(text, registry)
         val definition = result.definition
         mutableState.update { current ->
+            val previousOverrides = current.preview?.overrides.orEmpty()
+            val nextPreview = definition?.let { def ->
+                val base = if (current.preview?.definition?.id == def.id) {
+                    current.preview.base
+                } else {
+                    def.initialState()
+                }
+                StudioPreview(def, base, previousOverrides.filterKeys { it in def.states })
+            }
             current.copy(
                 errors = emptyList(),
                 findings = result.findings,
-                preview = definition?.let { current.preview ?: StudioPreview(it, it.initialState()) },
-                message = if (definition == null) null else "Valid definition",
+                preview = nextPreview,
+                parsedRoot = parseResult.getOrNull(),
+                jsonParseError = parseResult.exceptionOrNull()?.message,
+                message = when {
+                    definition == null -> null
+                    showSuccessMessage -> "校验通过：${definition.id} v${definition.manifest.version}"
+                    else -> current.message
+                },
             )
         }
         return definition != null
     }
 
+    fun togglePreviewScope() {
+        mutableState.update { it.copy(showAllPreviewStates = !it.showAllPreviewStates) }
+    }
+
     fun changeGate(key: String, value: String) {
         mutableState.update { current ->
-            val next = current.preview?.withOverride(key, value)
-            if (next == null) current.copy(message = "Invalid value for $key")
+            val next = if (current.showAllPreviewStates || current.preview?.keys?.isEmpty() == true) {
+                current.preview?.withStateOverride(key, value)
+            } else {
+                current.preview?.withOverride(key, value)
+            }
+            if (next == null) current.copy(message = "无效的状态值：$key")
             else current.copy(preview = next, message = null)
         }
     }
@@ -106,9 +276,59 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         mutableState.update { it.copy(preview = it.preview?.copy(overrides = emptyMap()), message = null) }
     }
 
+    fun loadTemplate(templateId: String) {
+        val template = StudioTemplates.all.firstOrNull { it.id == templateId } ?: return
+        loadSeedJson(template.json, message = "已套用模板「${template.title}」")
+    }
+
+    fun loadSeedJson(json: String, message: String = "已从 BLE Explorer 导入定义骨架") {
+        updateEditorInternal(json, recordHistory = true, debounceValidate = false)
+        validate(showSuccessMessage = false)
+        mutableState.update { it.copy(activeTab = StudioTab.INFO, message = message) }
+    }
+
+    fun loadFromInstalledPackage(packageId: String) {
+        viewModelScope.launch {
+            val rawJson = withContext(Dispatchers.IO) {
+                val store = DevicePackageStore(File(app.filesDir, DevicePackageStore.DIRECTORY_NAME))
+                val file = store.packageFile(packageId)
+                if (file.isFile) {
+                    runCatching { DevicePackageReader().read(file).definitionJson }.getOrNull()
+                } else {
+                    val builtIns = AndroidAssetBuiltInDefinitionSource(app.assets)
+                    builtIns.list().firstNotNullOfOrNull { name ->
+                        val text = runCatching { builtIns.read(name) }.getOrNull() ?: return@firstNotNullOfOrNull null
+                        val def = runCatching { DefinitionJsonCodec.decode(text, validate = false) }.getOrNull()
+                        if (def?.id == packageId) text else null
+                    }
+                }
+            }
+            if (rawJson != null) {
+                loadSeedJson(rawJson, message = "已载入定义包「$packageId」的副本")
+            } else {
+                mutableState.update { it.copy(message = "未能读取定义包「$packageId」的原始 JSON") }
+            }
+        }
+    }
+
+    fun importJson(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (text != null) {
+                loadSeedJson(text, message = "已导入外部 JSON 文件")
+            } else {
+                mutableState.update { it.copy(message = "无法读取选中的文件") }
+            }
+        }
+    }
+
     fun saveDraft(name: String) {
         val trimmed = name.trim().ifBlank { return }
-        if (!validate()) return
+        if (!validate(showSuccessMessage = false)) return
         val text = state.value.editor
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -116,7 +336,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 File(draftsDirectory, "${sanitize(trimmed)}.json").writeText(text)
             }
             refreshDrafts()
-            mutableState.update { it.copy(message = "Saved draft $trimmed") }
+            mutableState.update { it.copy(message = "已保存草稿「$trimmed」") }
         }
     }
 
@@ -126,8 +346,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching { File(draftsDirectory, "$name.json").readText() }.getOrNull()
             }
             if (text != null) {
-                updateEditor(text)
-                validate()
+                updateEditorInternal(text, recordHistory = true, debounceValidate = false)
+                validate(showSuccessMessage = false)
+                mutableState.update { it.copy(message = "已载入草稿「$name」") }
             }
         }
     }
@@ -159,7 +380,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startSimulation() {
-        if (!validate() || simulationJob?.isActive == true) return
+        if (!validate(showSuccessMessage = false) || simulationJob?.isActive == true) return
         val definition = state.value.preview?.definition ?: return
         simulationJob = viewModelScope.launch {
             mutableState.update { it.copy(busy = true, message = null) }
@@ -172,7 +393,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     it.copy(
                         busy = false,
                         simulator = SimulatorUiState(definition, notifyTargets = active.notifyTargets),
-                        message = "Simulating ${definition.id}",
+                        message = "正在模拟 ${definition.id}",
                     )
                 }
                 session.state.entries.collect { entries ->
@@ -183,7 +404,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             } catch (error: Exception) {
                 simulator = null
                 mutableState.update {
-                    it.copy(busy = false, simulator = null, errors = listOf(error.message ?: "Simulation failed"))
+                    it.copy(busy = false, simulator = null, errors = listOf(error.message ?: "模拟启动失败"))
                 }
             } finally {
                 withContext(NonCancellable) { active?.stop() }
@@ -240,19 +461,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val target = ui.notifyTargets.getOrNull(ui.selectedTarget) ?: return
         val bytes = parseHex(ui.notificationHex)
         if (bytes == null) {
-            mutableState.update { it.copy(simulator = ui.copy(message = "Enter valid HEX bytes")) }
+            mutableState.update { it.copy(simulator = ui.copy(message = "请输入有效的 HEX 字节")) }
             return
         }
         viewModelScope.launch {
             active.injectNotification(target, bytes)
             if (simulator !== active) return@launch
-            mutableState.update { it.copy(simulator = it.simulator?.copy(message = "Injected ${bytes.size} bytes")) }
+            mutableState.update { it.copy(simulator = it.simulator?.copy(message = "已注入 ${bytes.size} 字节")) }
         }
     }
 
     /** Writes the current definition as a `.dcpkg` to the SAF destination chosen by the user. */
     fun export(uri: Uri) {
-        if (!validate()) return
+        if (!validate(showSuccessMessage = false)) return
         val definition = state.value.preview?.definition ?: return
         val bytes = DevicePackageWriter.encode(
             packageId = definition.id,
@@ -262,22 +483,73 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        ?: error("cannot open the selected file")
+                    app.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("无法打开所选文件")
                 }
             }
             mutableState.update {
                 it.copy(
                     message = outcome.fold(
-                        onSuccess = { "Exported ${definition.id} v${definition.manifest.version}" },
-                        onFailure = { error -> "Export failed: ${error.message}" },
+                        onSuccess = { "已导出 ${definition.id} v${definition.manifest.version}" },
+                        onFailure = { error -> "导出失败: ${error.message}" },
                     ),
                 )
             }
         }
     }
 
+    /** Directly installs or updates the current definition package inside BtRemix. */
+    fun installToApp(replace: Boolean = false) {
+        if (!validate(showSuccessMessage = false)) {
+            mutableState.update { it.copy(message = "请先修复校验错误后再安装") }
+            return
+        }
+        val definition = state.value.preview?.definition ?: return
+        val bytes = DevicePackageWriter.encode(
+            packageId = definition.id,
+            version = definition.manifest.version,
+            definitionJson = mutableState.value.editor,
+        )
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.packageRepository.install(bytes, "studio:${definition.id}.dcpkg", replace)
+                }
+            }
+            outcome.onSuccess { result ->
+                when (result) {
+                    is PackageInstallResult.Installed -> {
+                        mutableState.update {
+                            it.copy(
+                                pendingInstallConflict = null,
+                                message = "已安装 ${definition.id} v${definition.manifest.version} 到本机",
+                            )
+                        }
+                    }
+                    is PackageInstallResult.Conflict -> {
+                        mutableState.update { it.copy(pendingInstallConflict = definition.id) }
+                    }
+                }
+            }.onFailure { error ->
+                val detail = if (error is PackageException && error.error.detail.contains("built-in", ignoreCase = true)) {
+                    "内置包「${definition.id}」不可覆盖，请在「基础」修改包 ID 后安装"
+                } else {
+                    "安装失败：${error.message}"
+                }
+                mutableState.update { it.copy(pendingInstallConflict = null, message = detail) }
+            }
+        }
+    }
+
+    fun dismissInstallConflict() = mutableState.update { it.copy(pendingInstallConflict = null) }
+
     fun dismissMessage() = mutableState.update { it.copy(message = null) }
+
+    private fun pushUndo(snapshot: String) {
+        if (undoStack.lastOrNull() == snapshot) return
+        if (undoStack.size >= MAX_HISTORY) undoStack.removeFirst()
+        undoStack.addLast(snapshot)
+    }
 
     private fun sanitize(name: String): String = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(64).ifBlank { "draft" }
 
@@ -289,71 +561,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private companion object {
         const val DRAFTS_DIRECTORY = "definition-drafts"
+        const val MAX_HISTORY = 30
+        const val AUTO_VALIDATE_DEBOUNCE_MS = 250L
     }
 }
 
-private val DEFAULT_STUDIO_TEMPLATE = """
-            {
-              "manifest": {
-                "id": "vendor.sample",
-                "displayName": "Sample Device",
-                "version": "1.0.0",
-                "schemaVersion": 2,
-                "matchers": [{ "type": "namePrefix", "value": "Sample" }]
-              },
-              "protocol": {
-                "packet": { "includesSequence": true },
-                "transport": {
-                  "service": "0000ffe0-0000-1000-8000-00805f9b34fb",
-                  "characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb"
-                },
-                "messages": {
-                  "setMode": {
-                    "fields": [
-                      { "name": "mode", "type": "uint8" }
-                    ]
-                  }
-                },
-                "transactions": {
-                  "mode.set": {
-                    "requestCommand": 17,
-                    "requestMessage": "setMode",
-                    "expectedCommand": 145,
-                    "responseMessage": "setMode"
-                  }
-                }
-              },
-              "states": {
-                "enabled": { "type": "boolean", "displayName": "Enabled", "default": false },
-                "battery": {
-                  "type": "integer",
-                  "displayName": "Battery",
-                  "unit": "%",
-                  "default": 100,
-                  "notify": {
-                    "service": "0000180f-0000-1000-8000-00805f9b34fb",
-                    "characteristic": "00002a19-0000-1000-8000-00805f9b34fb",
-                    "decode": { "at": [{ "var": "raw" }, 0] }
-                  }
-                }
-              },
-              "actions": {
-                "power.set": {
-                  "displayName": "Set power",
-                  "parameters": [{ "name": "value", "type": "boolean" }],
-                  "resultState": "enabled",
-                  "transaction": "mode.set",
-                  "arguments": { "mode": { "arg": "value" } }
-                }
-              },
-              "ui": {
-                "title": "Sample Device",
-                "children": [
-                  { "type": "progress", "state": "battery" },
-                  { "type": "switch", "state": "enabled", "action": "power.set" }
-                ]
-              }
-            }
-""".trimIndent()
+private val DEFAULT_STUDIO_TEMPLATE = StudioTemplates.all.first().json
 
 private fun ByteArray.toHex(): String = joinToString(" ") { "%02X".format(it.toInt() and 0xff) }

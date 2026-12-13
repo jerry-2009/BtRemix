@@ -117,6 +117,10 @@ class BtRemixApplication : Application() {
     /** Structured log bus shared by the BLE Explorer and (later) the Melody bridge. */
     val logger: InMemoryLogger = InMemoryLogger()
 
+    /** One-shot seed JSON passed from BLE Explorer into Definition Studio. */
+    val pendingStudioSeedJson: kotlinx.coroutines.flow.MutableStateFlow<String?> =
+        kotlinx.coroutines.flow.MutableStateFlow(null)
+
     /** Home "最近活动": merges the transport log with explicit package/hook events. */
     val activity: ActivityRepository by lazy { ActivityRepository(logger) }
 

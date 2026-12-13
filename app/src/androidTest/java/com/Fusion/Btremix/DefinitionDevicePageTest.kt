@@ -67,9 +67,9 @@ class DefinitionDevicePageTest {
         )
         composeRule.setContent { BtRemixTheme { DeviceList(state, onConnect = {}) } }
 
-        composeRule.onNodeWithText("Matched Fusion Demo Device v1.0.1").assertIsDisplayed()
-        composeRule.onNodeWithText("demo.fusion · priority 10 · name starts with \"Fusion\"").assertIsDisplayed()
-        composeRule.onNodeWithText("Unrecognized device").assertIsDisplayed()
+        composeRule.onNodeWithText("已匹配 Fusion Demo Device v1.0.1").assertIsDisplayed()
+        composeRule.onNodeWithText("demo.fusion · 优先级 10 · name starts with \"Fusion\"").assertIsDisplayed()
+        composeRule.onNodeWithText("未匹配定义").assertIsDisplayed()
     }
 
     @Test
@@ -93,17 +93,19 @@ class DefinitionDevicePageTest {
         }
 
         composeRule.onNodeWithText(CHARACTERISTIC_UUID.toString()).assertIsDisplayed()
-        composeRule.onNodeWithText("Read").assertIsDisplayed()
-        composeRule.onNodeWithText("Raw GATT").assertDoesNotExist()
+        composeRule.onNodeWithText("抓包 (0)").assertIsDisplayed()
+        composeRule.onNodeWithText("设备面板").assertDoesNotExist()
     }
 
     @Test
     fun connectionDetails_withDefinition_offersRawGattTab() {
-        var toggled = false
+        var selectedView: ExplorerView? = null
         val state = ExplorerUiState(
             connectedDevice = BleDevice("AA:BB", "Fusion Buds"),
             connectedDefinition = definition,
             definitionState = mapOf("muted" to entry(StateValue.BooleanValue(false))),
+            services = listOf(service),
+            view = ExplorerView.DEVICE,
         )
         composeRule.setContent {
             BtRemixTheme {
@@ -113,17 +115,17 @@ class DefinitionDevicePageTest {
                     onWrite = { _, _, _ -> },
                     onToggleNotifications = {},
                     onAction = {},
-                    onSelectView = { toggled = true },
+                    onSelectView = { selectedView = it },
                     onClearActionError = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("Definition demo.fusion v1.0.0").assertIsDisplayed()
-        composeRule.onNodeWithText("Raw GATT").assertIsDisplayed()
-        composeRule.onNodeWithText("Raw GATT").performClick()
+        composeRule.onNodeWithText("定义 demo.fusion v1.0.0").assertIsDisplayed()
+        composeRule.onNodeWithText("GATT (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("GATT (1)").performClick()
 
-        assertEquals(true, toggled)
+        assertEquals(ExplorerView.GATT, selectedView)
     }
 
     private fun entry(value: StateValue) = StateEntry(value, Instant.parse("2026-10-02T00:00:00Z"), StateSource.INITIAL)

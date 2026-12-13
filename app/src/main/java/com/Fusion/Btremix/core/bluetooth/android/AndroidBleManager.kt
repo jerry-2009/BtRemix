@@ -12,11 +12,13 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
 import com.Fusion.Btremix.core.bluetooth.api.BleCharacteristic
 import com.Fusion.Btremix.core.bluetooth.api.BleCharacteristicProperty
 import com.Fusion.Btremix.core.bluetooth.api.BleConnection
+import com.Fusion.Btremix.core.bluetooth.api.BleConnectionPriority
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.bluetooth.api.BleDescriptor
 import com.Fusion.Btremix.core.bluetooth.api.BleError
@@ -77,7 +79,10 @@ class AndroidBleManager(context: Context) : BleManager {
             throw BleException(BleError.InvalidState("A BLE scan is already active"))
         }
         try {
-            scanner.startScan(callback)
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            scanner.startScan(null, settings, callback)
         } catch (error: SecurityException) {
             activeScan.compareAndSet(callback, null)
             close(BleException(BleError.PermissionDenied(error.message ?: "Bluetooth scan permission denied")))
@@ -141,6 +146,17 @@ class AndroidBleManager(context: Context) : BleManager {
                 for (index in 0 until sparse.size()) put(sparse.keyAt(index), sparse.valueAt(index).clone())
             }
         }
+        val serviceData = buildMap {
+            record?.serviceData?.forEach { (parcelUuid, data) ->
+                if (data != null) put(parcelUuid.uuid, data.clone())
+            }
+        }
+        val txPowerValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT }
+        } else {
+            record?.txPowerLevel?.takeIf { it != Int.MIN_VALUE }
+        }
+        val connectable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) isConnectable else null
         val resultDevice = device
         return BleScanResult(
             device = BleDevice(
@@ -151,6 +167,10 @@ class AndroidBleManager(context: Context) : BleManager {
             rssi = rssi,
             manufacturerData = manufacturer,
             serviceUuids = record?.serviceUuids.orEmpty().map { it.uuid },
+            serviceData = serviceData,
+            txPowerLevel = txPowerValue,
+            isConnectable = connectable,
+            rawBytes = record?.bytes?.clone(),
         )
     }
 
@@ -184,6 +204,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = AtomicReference<CompletableDeferred<GattResult>?>(null)
     private val pendingMtu = AtomicReference<CompletableDeferred<GattResult>?>(null)
+    private val pendingRssi = AtomicReference<CompletableDeferred<GattResult>?>(null)
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var services: Map<Pair<UUID, UUID>, BluetoothGattCharacteristic> = emptyMap()
     @Volatile private var connectContinuation: kotlinx.coroutines.CancellableContinuation<BleConnection>? = null
@@ -208,6 +229,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
             val error = BleException(BleError.Gatt(status))
             pending.getAndSet(null)?.completeExceptionally(error)
             pendingMtu.getAndSet(null)?.completeExceptionally(error)
+            pendingRssi.getAndSet(null)?.completeExceptionally(error)
             mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
             connectContinuation?.takeIf { it.isActive }?.resumeWithException(error)
             connectContinuation = null
@@ -227,6 +249,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
                 val lost = BleException(BleError.DeviceUnavailable("The BLE connection was lost"))
                 pending.getAndSet(null)?.completeExceptionally(lost)
                 pendingMtu.getAndSet(null)?.completeExceptionally(lost)
+                pendingRssi.getAndSet(null)?.completeExceptionally(lost)
                 mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
                 gatt.close()
                 this.gatt = null
@@ -265,8 +288,30 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
         complete(GattResult(status = status))
     }
 
+    @Suppress("DEPRECATION")
+    override fun onDescriptorRead(
+        gatt: BluetoothGatt,
+        descriptor: BluetoothGattDescriptor,
+        status: Int,
+    ) {
+        complete(GattResult(status = status, data = descriptor.value?.clone()))
+    }
+
+    override fun onDescriptorRead(
+        gatt: BluetoothGatt,
+        descriptor: BluetoothGattDescriptor,
+        status: Int,
+        value: ByteArray,
+    ) {
+        complete(GattResult(status = status, data = value.clone()))
+    }
+
     override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
         complete(GattResult(status = status))
+    }
+
+    override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+        pendingRssi.get()?.complete(GattResult(status = status, rssi = rssi))
     }
 
     @Suppress("DEPRECATION")
@@ -381,12 +426,37 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
         return result.mtu ?: mutableMtu.value
     }
 
+    @SuppressLint("MissingPermission")
+    override suspend fun readRssi(): Int? {
+        val result = performWith(pendingRssi, "read RSSI") { current -> current.readRemoteRssi() }
+        return result.rssi
+    }
+
+    @SuppressLint("MissingPermission")
+    override suspend fun readDescriptor(characteristic: BleCharacteristic, descriptorUuid: UUID): ByteArray? {
+        val native = findCharacteristic(characteristic)
+        val descriptor = native.getDescriptor(descriptorUuid)
+            ?: throw BleException(BleError.InvalidState("Descriptor $descriptorUuid not found"))
+        return perform("read descriptor") { current -> current.readDescriptor(descriptor) }.data
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun requestConnectionPriority(priority: BleConnectionPriority): Boolean {
+        val androidPriority = when (priority) {
+            BleConnectionPriority.BALANCED -> BluetoothGatt.CONNECTION_PRIORITY_BALANCED
+            BleConnectionPriority.HIGH -> BluetoothGatt.CONNECTION_PRIORITY_HIGH
+            BleConnectionPriority.LOW_POWER -> BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER
+        }
+        return runCatching { checkGatt().requestConnectionPriority(androidPriority) }.getOrDefault(false)
+    }
+
     override suspend fun disconnect() {
         val current = gatt ?: return
         mutableState.value = ConnectionState.Disconnecting
         val closed = BleException(BleError.DeviceUnavailable("The BLE connection was closed"))
         pending.getAndSet(null)?.completeExceptionally(closed)
         pendingMtu.getAndSet(null)?.completeExceptionally(closed)
+        pendingRssi.getAndSet(null)?.completeExceptionally(closed)
         mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
         runCatching { current.disconnect() }
         current.close()
@@ -399,6 +469,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
         val closed = BleException(BleError.DeviceUnavailable("The BLE connection was closed"))
         pending.getAndSet(null)?.completeExceptionally(closed)
         pendingMtu.getAndSet(null)?.completeExceptionally(closed)
+        pendingRssi.getAndSet(null)?.completeExceptionally(closed)
         mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
         gatt?.let { runCatching { it.disconnect(); it.close() } }
         gatt = null
@@ -435,6 +506,7 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
                 mutableState.value = ConnectionState.Error(timeout)
                 pending.getAndSet(null)?.completeExceptionally(BleException(timeout))
                 pendingMtu.getAndSet(null)?.completeExceptionally(BleException(timeout))
+                pendingRssi.getAndSet(null)?.completeExceptionally(BleException(timeout))
                 mutableMtu.value = BleConnection.DEFAULT_ATT_MTU
                 runCatching { current.disconnect(); current.close() }
                 gatt = null
@@ -475,7 +547,12 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
     private fun checkGatt(): BluetoothGatt = gatt
         ?: throw BleException(BleError.InvalidState("BLE connection is closed"))
 
-    private data class GattResult(val status: Int, val data: ByteArray? = null, val mtu: Int? = null)
+    private data class GattResult(
+        val status: Int,
+        val data: ByteArray? = null,
+        val mtu: Int? = null,
+        val rssi: Int? = null,
+    )
 
     private companion object {
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
