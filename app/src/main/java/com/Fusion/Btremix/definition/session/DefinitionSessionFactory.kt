@@ -91,6 +91,11 @@ class DefinitionSessionException(
     cause: Throwable? = null,
 ) : IllegalStateException("${error.code}: ${error.message}", cause)
 
+/** Implemented by sessions bound to a [LoadedDeviceDefinition] by [DefinitionSessionFactory]. */
+interface DefinitionBoundSession : ProtocolSession {
+    val definition: LoadedDeviceDefinition
+}
+
 /**
  * Opens a runtime session and wires a Definition while keeping protocol-controlled initialization
  * between `Initializing` and `Ready`.
@@ -175,6 +180,7 @@ class DefinitionSessionFactory(
             gattBindings.startLegacyInitialization()
             return BoundDefinitionSession(
                 session,
+                definition,
                 gattBindings,
                 triggers,
                 protocolExtensions,
@@ -397,6 +403,7 @@ class DefinitionSessionFactory(
             streamBindings.startLegacyInitialization()
             return BoundCompositeSession(
                 compositeSession,
+                definition,
                 streamBindings,
                 triggers,
                 protocolExtensions,
@@ -480,6 +487,7 @@ class DefinitionSessionFactory(
             streamBindings.startLegacyInitialization()
             return BoundStreamSession(
                 session,
+                definition,
                 streamBindings,
                 triggers,
                 protocolExtensions,
@@ -941,12 +949,13 @@ private class GattProtocolTransport(
 
 private class BoundDefinitionSession(
     private val delegate: DeviceSession,
+    override val definition: LoadedDeviceDefinition,
     private val bindings: DefinitionBindings,
     private val triggers: TriggerRuntime?,
     private val protocolExtensions: ProtocolExtensionSession?,
     private val sessionIo: DefinitionSessionIo?,
     private val transformHolder: SessionFrameTransformHolder,
-) : DeviceSession by delegate {
+) : DeviceSession by delegate, DefinitionBoundSession {
     override suspend fun close() {
         triggers?.close()
         bindings.close()
@@ -959,12 +968,13 @@ private class BoundDefinitionSession(
 
 private class BoundStreamSession(
     private val delegate: StreamDeviceSession,
+    override val definition: LoadedDeviceDefinition,
     private val bindings: StreamDefinitionBindings,
     private val triggers: TriggerRuntime?,
     private val protocolExtensions: ProtocolExtensionSession?,
     private val sessionIo: DefinitionSessionIo?,
     private val transformHolder: SessionFrameTransformHolder,
-) : ProtocolSession by delegate {
+) : ProtocolSession by delegate, DefinitionBoundSession {
     override suspend fun close() {
         triggers?.close()
         bindings.close()
@@ -977,12 +987,13 @@ private class BoundStreamSession(
 
 private class BoundCompositeSession(
     private val delegate: CompositeProtocolSession,
+    override val definition: LoadedDeviceDefinition,
     private val bindings: StreamDefinitionBindings,
     private val triggers: TriggerRuntime?,
     private val protocolExtensions: ProtocolExtensionSession?,
     private val sessionIo: DefinitionSessionIo?,
     private val transformHolder: SessionFrameTransformHolder,
-) : ProtocolSession by delegate {
+) : ProtocolSession by delegate, DefinitionBoundSession {
     override suspend fun close() {
         triggers?.close()
         bindings.close()

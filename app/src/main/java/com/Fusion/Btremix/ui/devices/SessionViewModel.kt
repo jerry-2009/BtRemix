@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.session.DefinitionBoundSession
+import com.Fusion.Btremix.device.registry.DeviceEntry
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.DeviceEvent
@@ -20,9 +22,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class SessionUiState(
     val mac: String = "",
@@ -40,6 +45,41 @@ data class SessionUiState(
     val error: String? = null,
     val opening: Boolean = true,
 )
+
+internal data class ResolvedSessionDescriptor(
+    val entry: DeviceEntry?,
+    val definition: LoadedDeviceDefinition?,
+    val displayName: String?,
+)
+
+internal suspend fun resolveSessionDescriptor(
+    mac: String,
+    name: String?,
+    packagesReady: StateFlow<Boolean>,
+    devices: StateFlow<List<DeviceEntry>>,
+    refreshDevices: () -> Unit,
+    existingSession: ProtocolSession?,
+    findPackageDefinition: (String) -> LoadedDeviceDefinition?,
+    lookupTimeoutMs: Long = 500L,
+): ResolvedSessionDescriptor {
+    packagesReady.first { it }
+    val entry = devices.value.firstOrNull { it.key == mac }
+        ?: if (existingSession == null) {
+            refreshDevices()
+            withTimeoutOrNull(lookupTimeoutMs) {
+                devices.mapNotNull { list -> list.firstOrNull { it.key == mac } }.first()
+            }
+        } else {
+            null
+        }
+    val definition = entry?.let { findPackageDefinition(it.packageId) }
+        ?: (existingSession as? DefinitionBoundSession)?.definition
+    return ResolvedSessionDescriptor(
+        entry = entry,
+        definition = definition,
+        displayName = name ?: entry?.name,
+    )
+}
 
 /**
  * Device Session (DEVICE_CENTER_UI_PLAN §5.3, D-UI-3).
@@ -77,9 +117,18 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             mutableState.update { it.copy(opening = true, error = null) }
-            val entry = app.deviceRegistry.devices.value.firstOrNull { it.key == normalized }
-            val definition = entry?.let { app.packages.registry.find(it.packageId)?.definition }
-            val displayName = name ?: entry?.name
+            val resolved = resolveSessionDescriptor(
+                mac = normalized,
+                name = name,
+                packagesReady = app.packageBootstrap.ready,
+                devices = app.deviceRegistry.devices,
+                refreshDevices = app.deviceRegistry::refresh,
+                existingSession = app.sessions.find(normalized),
+                findPackageDefinition = { id -> app.packages.registry.find(id)?.definition },
+            )
+            val entry = resolved.entry
+            val definition = resolved.definition
+            val displayName = resolved.displayName
             app.activity.registerDeviceName(normalized, displayName ?: entry?.packageDisplayName)
             runCatching {
                 app.sessionManager.noteHeld(normalized)
@@ -93,14 +142,15 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 session = active
                 currentMac = normalized
                 startedAtMillis = System.currentTimeMillis()
+                val resolvedDefinition = definition ?: (active as? DefinitionBoundSession)?.definition
                 mutableState.update {
                     it.copy(
                         mac = normalized,
                         name = displayName,
-                        packageDisplayName = entry?.packageDisplayName,
-                        author = entry?.author,
-                        deviceType = entry?.deviceType,
-                        definition = definition,
+                        packageDisplayName = entry?.packageDisplayName ?: resolvedDefinition?.displayName,
+                        author = entry?.author ?: resolvedDefinition?.manifest?.author,
+                        deviceType = entry?.deviceType ?: resolvedDefinition?.manifest?.deviceType,
+                        definition = resolvedDefinition,
                         lifecycle = active.lifecycle.value,
                         state = active.state.entries.value,
                         opening = false,

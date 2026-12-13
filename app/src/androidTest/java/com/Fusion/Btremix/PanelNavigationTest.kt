@@ -5,8 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -86,18 +84,12 @@ class PanelIntentTest {
             .putExtra(DevicePanelDeepLink.EXTRA_MAC, address)
             .putExtra(DevicePanelDeepLink.EXTRA_TAB, tab)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        // The unnamed virtual device uses its address for both the card title and the address line.
-        fun assertCurrentAddress() {
-            val matches = rule.onAllNodesWithText(mac).assertCountEquals(2)
-            matches[0].assertIsDisplayed()
-            matches[1].assertIsDisplayed()
-            rule.onNodeWithText(other).assertDoesNotExist()
-        }
         val simulator = DeviceSimulator(panelDefinition)
         app.sessions.register(mac, runBlocking { simulator.start() })
         try {
             ActivityScenario.launch<MainActivity>(intent(mac, "eq")).use { scenario ->
-                assertCurrentAddress()
+                rule.onNodeWithText("EQ controls").assertIsDisplayed()
+                rule.onNodeWithText(other).assertDoesNotExist()
                 assertEquals(2, app.sessions.refCount(mac))
                 scenario.onActivity { it.startActivity(intent(mac, "gestures")) }
                 rule.waitUntil(15_000) {
@@ -105,7 +97,9 @@ class PanelIntentTest {
                     scenario.onActivity { current = it.intent.getStringExtra(DevicePanelDeepLink.EXTRA_TAB) }
                     current == "gestures"
                 }
-                assertCurrentAddress()
+                rule.onNodeWithText("Open EQ").assertIsDisplayed()
+                rule.onNodeWithText(mac).assertIsDisplayed()
+                rule.onNodeWithText(other).assertDoesNotExist()
                 assertEquals(2, app.sessions.refCount(mac))
                 scenario.onActivity { it.startActivity(intent(other, "arbitrary_route")) }
                 rule.waitUntil(15_000) {
@@ -113,7 +107,9 @@ class PanelIntentTest {
                     scenario.onActivity { current = it.intent.getStringExtra(DevicePanelDeepLink.EXTRA_MAC) }
                     current == other
                 }
-                assertCurrentAddress()
+                rule.onNodeWithText("Open EQ").assertIsDisplayed()
+                rule.onNodeWithText(mac).assertIsDisplayed()
+                rule.onNodeWithText(other).assertDoesNotExist()
                 assertEquals(0, app.sessions.refCount(other))
             }
         } finally {
