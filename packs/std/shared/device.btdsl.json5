@@ -1,0 +1,12 @@
+{
+  $requiredParams: [
+    { name: "id", type: "string", description: "Package ID" },
+    { name: "displayName", type: "string", description: "Device name and exact match" },
+  ],
+  $params: { version: "1.0.0", ackTimeoutMs: 1500, channel: "default" },
+  manifest: {
+    id: "$id", displayName: "$displayName", version: "$version",
+    schemaVersion: 6, runtimeApi: 2, deviceType: "earbuds",
+    matchers: [{ type: "nameExact", value: "$displayName" }],
+  },
+}

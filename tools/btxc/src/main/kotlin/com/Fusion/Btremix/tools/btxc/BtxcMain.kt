@@ -1,94 +1,164 @@
 package com.Fusion.Btremix.tools.btxc
 
 import com.Fusion.Btremix.definition.api.DefinitionSchema
+import com.Fusion.Btremix.definition.json.JsonValue
+import com.Fusion.Btremix.definition.json.JsonWriter
+import com.Fusion.Btremix.definition.packages.PackageException
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.streams.toList
 import kotlin.system.exitProcess
 
-/**
- * CLI entrypoint for `:tools:btxc`.
- *
- * Usage: `btxc --input <file-or-dir> --out <output-dir> [--target-schema 5|6]`
- */
+private const val USAGE = """Usage:
+  btxc [compile] --input <file-or-dir> --out <dir> [--target-schema 5|6] [--std-lib <dir>]
+  btxc list-templates [--std-lib <dir>]
+  btxc init --family <name> --id <pkg.id> --name <displayName> [--mixins <m1,m2>] --out <dir> [--std-lib <dir>]"""
+
 fun main(args: Array<String>) {
     val exitCode = runCli(args)
     if (exitCode != 0) exitProcess(exitCode)
 }
 
 internal fun runCli(args: Array<String>): Int {
-    var inputArg: String? = null
-    var outArg: String? = null
-    var targetSchema = DefinitionSchema.VERSION_V6
-    var i = 0
-    while (i < args.size) {
-        when (args[i]) {
-            "--input" -> {
-                inputArg = args.getOrNull(++i) ?: return usageError("Missing value for --input")
-            }
-            "--out" -> {
-                outArg = args.getOrNull(++i) ?: return usageError("Missing value for --out")
-            }
-            "--target-schema" -> {
-                val raw = args.getOrNull(++i) ?: return usageError("Missing value for --target-schema")
-                targetSchema = raw.toIntOrNull() ?: return usageError("Invalid --target-schema '$raw'")
-            }
-            "--help", "-h" -> {
-                println("Usage: btxc --input <file-or-dir> --out <dir> [--target-schema 5|6]")
-                return 0
-            }
-            else -> return usageError("Unknown argument '${args[i]}'")
+    if (args.any { it == "--help" || it == "-h" }) {
+        println(USAGE)
+        return 0
+    }
+    return try {
+        val command = args.firstOrNull()?.takeUnless { it.startsWith("-") }
+        val allowed = when (command) {
+            null, "compile" -> setOf("--input", "--out", "--target-schema")
+            "list-templates" -> emptySet()
+            "init" -> setOf("--family", "--id", "--name", "--mixins", "--out")
+            else -> throw BtxcException("Unknown command '$command'\n$USAGE")
         }
-        i++
+        val options = mutableMapOf<String, String>()
+        var i = if (command == null) 0 else 1
+        while (i < args.size) {
+            val flag = args[i++]
+            if (flag != "--std-lib" && flag !in allowed) throw BtxcException("Unknown argument '$flag'\n$USAGE")
+            options[flag] = args.getOrNull(i++)?.takeUnless { it.startsWith("--") || it.isBlank() }
+                ?: throw BtxcException("Missing value for $flag")
+        }
+        fun required(key: String) = options[key] ?: throw BtxcException("Missing required $key\n$USAGE")
+        val library = StdLibraryResolver(options["--std-lib"]?.let { Path.of(it) })
+        when (command) {
+            "list-templates" -> listTemplates(library)
+            "init" -> initialize(
+                library, Path.of(required("--out")), required("--id"), required("--name"),
+                required("--family"), options["--mixins"]?.split(',')?.map { it.trim() }.orEmpty(),
+            )
+            else -> compilePackages(
+                library, Path.of(required("--input")).toAbsolutePath().normalize(),
+                Path.of(required("--out")).toAbsolutePath().normalize(),
+                options["--target-schema"]?.let {
+                    it.toIntOrNull() ?: throw BtxcException("Invalid --target-schema '$it'")
+                } ?: DefinitionSchema.VERSION_V6,
+            )
+        }
+        0
+    } catch (error: IllegalArgumentException) {
+        System.err.println("btxc error: ${error.message}")
+        1
+    } catch (error: PackageException) {
+        System.err.println("btxc package error: ${error.message}")
+        1
+    } catch (error: IOException) {
+        System.err.println("btxc I/O error: ${error.message}")
+        1
     }
-    val inputPath = Path.of(inputArg ?: return usageError("Missing required --input"))
-        .toAbsolutePath().normalize()
-    val outDir = Path.of(outArg ?: return usageError("Missing required --out"))
-        .toAbsolutePath().normalize()
+}
 
-    if (!Files.exists(inputPath)) {
-        System.err.println("btxc: input path does not exist: $inputPath")
-        return 1
+private fun listTemplates(library: StdLibraryResolver) {
+    for (ref in library.templates()) {
+        val layer = TemplateExpander.describe(ref, library)
+        println(ref)
+        for (param in layer.required.distinctBy { it.name }) {
+            val type = param.type?.let { " ($it)" }.orEmpty()
+            val desc = param.description?.let { " — $it" }.orEmpty()
+            println("  ${param.name}$type$desc")
+        }
+        if (layer.params.isNotEmpty()) println("  defaults: ${layer.params.keys.joinToString()}")
     }
+}
 
-    val inputs: List<Path> = if (Files.isDirectory(inputPath)) {
+private fun initialize(
+    library: StdLibraryResolver,
+    out: Path,
+    id: String,
+    name: String,
+    family: String,
+    mixins: List<String>,
+) {
+    val available = library.templates()
+    fun select(input: String, group: String, suffix: String): String {
+        val ref = if (input.startsWith("@std/")) input else "@std/$group/$input.$suffix.btdsl.json5"
+        if (ref !in available || !ref.startsWith("@std/$group/")) {
+            throw BtxcException("Unknown $group template '$input'. Run btxc list-templates.")
+        }
+        return ref
+    }
+    val base = select(family, "families", "base")
+    val extras = mixins.map { select(it, "mixins", "mixin") }.distinct()
+    val layers = (listOf(base) + extras).map { TemplateExpander.describe(it, library) }
+    // CLI arguments are literal data even when they contain template placeholders.
+    fun literal(value: String) = JsonValue.StringValue(value.replace("$", "\$\$"))
+    val params = linkedMapOf<String, JsonValue>(
+        "id" to literal(id),
+        "displayName" to literal(name),
+    )
+    for (param in layers.flatMap { it.required }) {
+        if (param.name in params || layers.any { param.name in it.params }) continue
+        params[param.name] = param.example
+            ?: throw BtxcException("Missing scaffold example for '${param.name}'", param.span)
+    }
+    val source = JsonValue.Object(buildMap {
+        put("\$extends", JsonValue.StringValue(base))
+        if (extras.isNotEmpty()) put("\$mixins", JsonValue.Array(extras.map { JsonValue.StringValue(it) }))
+        put("\$params", JsonValue.Object(params))
+    })
+    val entry = out.resolve("device.btdsl.json5")
+    if (Files.exists(entry)) throw BtxcException("Refusing to overwrite $entry")
+    Files.createDirectories(out)
+    val draft = Files.createTempFile(out, ".btxc-", ".json5")
+    try {
+        val notice = "// Offline example only. Verify UUIDs, commands, payloads and bridge IDs before device use."
+        Files.writeString(draft, "$notice\n" + JsonWriter.writePretty(source) + "\n")
+        BtxcCompiler(library = library).compile(draft)
+        Files.createDirectories(out.resolve("fixtures"))
+        Files.move(draft, entry)
+        println("Created $entry")
+    } finally {
+        Files.deleteIfExists(draft)
+    }
+}
+
+private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir: Path, targetSchema: Int) {
+    if (!Files.exists(inputPath)) throw BtxcException("Input path does not exist: $inputPath")
+    val inputs = if (Files.isDirectory(inputPath)) {
         Files.walk(inputPath).use { stream ->
-            stream.filter { Files.isRegularFile(it) }
-                .filter { it.fileName.toString().endsWith(".btdsl.json5") }
-                .filter { !it.toString().contains("/_templates/") && !it.toString().contains("\\_templates\\") }
+            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".btdsl.json5") }
+                .filter { file -> file.none { it.toString() == "_templates" } && !library.contains(file) }
                 .sorted()
                 .toList()
         }
     } else {
         listOf(inputPath)
     }
-
-    if (inputs.isEmpty()) {
-        System.err.println("btxc: no *.btdsl.json5 files found under $inputPath")
-        return 1
-    }
-
+    if (inputs.isEmpty()) throw BtxcException("No *.btdsl.json5 files found under $inputPath")
     Files.createDirectories(outDir)
-    val compiler = BtxcCompiler()
-    return try {
-        inputs.forEach { file ->
-            val compiled = compiler.compile(file, targetSchema = targetSchema)
-            val dcpkgPath = outDir.resolve("${compiled.packageId}-${compiled.version}.dcpkg")
-            val jsonDir = outDir.resolve(compiled.packageId)
-            Files.createDirectories(jsonDir)
-            Files.write(dcpkgPath, compiled.dcpkgBytes)
-            Files.writeString(jsonDir.resolve("definition.json"), compiled.definitionJson)
-            println("Compiled ${compiled.packageId} (${compiled.version}, schema v${compiled.schemaVersion}) -> ${dcpkgPath.fileName}")
+    val compiler = BtxcCompiler(library = library)
+    for (file in inputs) {
+        val compiled = compiler.compile(file, targetSchema = targetSchema)
+        if (compiled.version.any { it == '/' || it == '\\' }) {
+            throw BtxcException("Invalid output filename for version '${compiled.version}' in $file")
         }
-        0
-    } catch (error: BtxcException) {
-        System.err.println("btxc error: ${error.message}")
-        1
+        val dcpkgPath = outDir.resolve("${compiled.packageId}-${compiled.version}.dcpkg")
+        val jsonDir = outDir.resolve(compiled.packageId)
+        Files.createDirectories(jsonDir)
+        Files.write(dcpkgPath, compiled.dcpkgBytes)
+        Files.writeString(jsonDir.resolve("definition.json"), compiled.definitionJson)
+        println("Compiled ${compiled.packageId} (${compiled.version}, schema v${compiled.schemaVersion}) -> ${dcpkgPath.fileName}")
     }
-}
-
-private fun usageError(message: String): Int {
-    System.err.println("btxc: $message")
-    System.err.println("Usage: btxc --input <file-or-dir> --out <dir> [--target-schema 5|6]")
-    return 1
 }

@@ -1,0 +1,50 @@
+// Three consecutive bytes, high bit = charging, 0xff = unavailable.
+{
+  $requiredParams: [
+    { name: "batteryRequest", type: "integer", description: "Battery query command", example: 0x10 },
+    { name: "batteryResponse", type: "integer", description: "Battery reply command", example: 0x90 },
+    { name: "batteryPayload", type: "string", description: "Query payload (hex)", example: "" },
+    { name: "batteryMatcher", type: "object", description: "Battery report matcher", example: { command: "$batteryResponse" } },
+    { name: "batteryLeftIndex", type: "integer", description: "Left battery byte index", example: 0 },
+    { name: "batteryRightIndex", type: "integer", description: "Right battery byte index", example: 1 },
+    { name: "batteryCaseIndex", type: "integer", description: "Case battery byte index", example: 2 },
+  ],
+  states: {
+    "battery.left": { type: "integer", displayName: "左耳", min: 0, max: 100, unit: "%" },
+    "battery.right": { type: "integer", displayName: "右耳", min: 0, max: 100, unit: "%" },
+    "battery.case": { type: "integer", displayName: "充电盒", min: 0, max: 100, unit: "%" },
+    "battery.leftCharging": { type: "boolean", displayName: "左耳充电中" },
+    "battery.rightCharging": { type: "boolean", displayName: "右耳充电中" },
+    "battery.caseCharging": { type: "boolean", displayName: "充电盒充电中" },
+  },
+  protocol: {
+    transactions: {
+      "battery.get": {
+        channel: "$channel", requestCommand: "$batteryRequest", requestPayload: "$batteryPayload",
+        expectedCommand: "$batteryResponse", timeoutMs: "$ackTimeoutMs",
+      },
+    },
+    inboundDecoders: {
+      battery: {
+        channel: "$channel", matcher: "$batteryMatcher",
+        writes: {
+          "battery.left": "@expr(raw[$batteryLeftIndex] & 0x7f)",
+          "battery.right": "@expr(raw[$batteryRightIndex] & 0x7f)",
+          "battery.case": "@expr(raw[$batteryCaseIndex] & 0x7f)",
+          "battery.leftCharging": "@expr((raw[$batteryLeftIndex] & 0x80) == 0x80)",
+          "battery.rightCharging": "@expr((raw[$batteryRightIndex] & 0x80) == 0x80)",
+          "battery.caseCharging": "@expr((raw[$batteryCaseIndex] & 0x80) == 0x80)",
+        },
+        skipWhen: {
+          "battery.left": "@expr(raw[$batteryLeftIndex] == 0xff)",
+          "battery.right": "@expr(raw[$batteryRightIndex] == 0xff)",
+          "battery.case": "@expr(raw[$batteryCaseIndex] == 0xff)",
+          "battery.leftCharging": "@expr(raw[$batteryLeftIndex] == 0xff)",
+          "battery.rightCharging": "@expr(raw[$batteryRightIndex] == 0xff)",
+          "battery.caseCharging": "@expr(raw[$batteryCaseIndex] == 0xff)",
+        },
+      },
+    },
+  },
+  actions: { "battery.refresh": { transaction: "battery.get" } },
+}

@@ -1,0 +1,46 @@
+// Synthetic GATT example for offline tests only. Replace all device-specific values.
+{
+  $extends: "@std/families/gatt-tlv.base.btdsl.json5",
+  $mixins: [
+    "@std/mixins/battery-lrc.mixin.btdsl.json5",
+    "@std/mixins/anc-3mode.mixin.btdsl.json5",
+    "@std/mixins/anc-strength.mixin.btdsl.json5",
+    "@std/mixins/wear-detection.mixin.btdsl.json5",
+    "@std/mixins/melody-standard.mixin.btdsl.json5",
+  ],
+  $params: {
+    id: "demo.earbuds",
+    displayName: "Demo Earbuds",
+    serviceUuid: "64dc2000-803a-438f-bfa7-20c6fcb0f08a",
+    writeUuid: "64dc2001-803a-438f-bfa7-20c6fcb0f08a",
+    notifyUuid: "64dc2002-803a-438f-bfa7-20c6fcb0f08a",
+    // AA 55 | command | length LE16 | payload. No checksum in this example.
+    framing: "$plainFraming",
+    ackTimeoutMs: 1200,
+
+    batteryRequest: 0x10,
+    batteryResponse: 0x90,
+    batteryPayload: "",
+    batteryMatcher: { command: "$batteryResponse" },
+    batteryLeftIndex: 0,
+    batteryRightIndex: 1,
+    batteryCaseIndex: 2,
+
+    ancRequest: 0x30,
+    ancResponse: 0xb0,
+    ancReport: 0x41,
+    offCode: 0, ancCode: 5, ambientCode: 2,
+    levelRequest: 0x31,
+    levelResponse: 0xb1,
+    levelReport: 0x42,
+    levelMin: 1, levelMax: 5,
+
+    wearRequest: 0x32,
+    wearResponse: 0xb2,
+    wearReport: 0x43,
+
+    melodyBrand: "Example",
+    melodyUuid: "$serviceUuid",
+    productId: "10001",
+  },
+}

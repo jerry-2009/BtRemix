@@ -1,0 +1,17 @@
+{
+  $extends: "../shared/length-prefixed.btdsl.json5",
+  $params: {
+    psm: 0x81, secure: true, transport: "$staticTransport",
+    staticTransport: { type: "l2cap", l2capMode: "le_coc", psm: "$psm", secure: "$secure" },
+    // Select with transport: "$handoffTransport". Bootstrap must populate the declared integer state.
+    handoffTransport: {
+      type: "dual", mode: "handoff", bootstrapChannel: "bootstrap", primaryChannel: "data",
+      channels: {
+        bootstrap: "$bootstrapChannel",
+        data: { type: "l2cap", l2capMode: "le_coc", dynamicPsmState: "$psmState", secure: "$secure" },
+      },
+    },
+  },
+  manifest: { requires: { $append: ["transport.l2cap"] } },
+  protocol: { transport: "$transport" },
+}

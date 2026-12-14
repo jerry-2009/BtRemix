@@ -1,0 +1,14 @@
+{
+  $extends: "../shared/length-prefixed.btdsl.json5",
+  $requiredParams: [
+    { name: "serviceUuid", type: "string", description: "RFCOMM service", example: "00001101-0000-1000-8000-00805f9b34fb" },
+  ],
+  $params: {
+    fallbackChannels: [], framing: "$checkedFraming",
+    checksum: { function: "crc", width: 16, polynomial: 0x1021, initial: 0xffff },
+    checksumBytes: 2,
+  },
+  protocol: {
+    transport: { type: "rfcomm", service: "$serviceUuid", bonded: true, fallbackChannels: "$fallbackChannels" },
+  },
+}

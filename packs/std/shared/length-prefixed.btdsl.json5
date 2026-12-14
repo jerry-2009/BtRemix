@@ -1,0 +1,32 @@
+{
+  $extends: "device.btdsl.json5",
+  $params: {
+    magic: "AA 55", magicWidth: 2, lengthOrder: "little", maxFrameBytes: 4096,
+    plainSegments: [
+      { role: "magic", width: "$magicWidth", hex: "$magic" },
+      { role: "command", width: 1 },
+      { role: "length", width: 2, order: "$lengthOrder" },
+      { role: "payload", inLength: true },
+    ],
+    checkedSegments: [
+      { role: "magic", width: "$magicWidth", hex: "$magic" },
+      { role: "command", width: 1, inChecksum: true },
+      { role: "length", width: 2, order: "$lengthOrder", inChecksum: true },
+      { role: "payload", inLength: true, inChecksum: true },
+      { role: "checksum", width: "$checksumBytes", order: "$checksumOrder" },
+    ],
+    checksum: { function: "sum8" }, checksumBytes: 1, checksumOrder: "big",
+    splitter: { function: "lengthPrefixed", maxFrameBytes: "$maxFrameBytes" },
+    plainFraming: {
+      codec: "segmented", splitter: "$splitter",
+      request: "$plainSegments", response: "$plainSegments",
+    },
+    checkedFraming: {
+      codec: "segmented", splitter: "$splitter", checksum: "$checksum",
+      request: "$checkedSegments", response: "$checkedSegments",
+    },
+    framing: "$plainFraming",
+  },
+  manifest: { requires: ["framing.segmented", "splitter.lengthPrefixed"] },
+  protocol: { framing: "$framing" },
+}

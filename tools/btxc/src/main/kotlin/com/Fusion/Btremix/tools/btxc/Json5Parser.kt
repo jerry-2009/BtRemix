@@ -10,8 +10,12 @@ import java.math.BigInteger
  * single-quoted and double-quoted strings, and `0x`/`0X` hex integer literals.
  */
 object Json5Parser {
-    fun parse(text: String, fileName: String = "<input>"): JsonValue {
-        val reader = Reader(text, fileName)
+    fun parse(
+        text: String,
+        fileName: String = "<input>",
+        spans: MutableMap<JsonValue, SourceSpan>? = null,
+    ): JsonValue {
+        val reader = Reader(text, fileName, spans)
         reader.skipWhitespaceAndComments()
         val value = reader.readValue()
         reader.skipWhitespaceAndComments()
@@ -24,6 +28,7 @@ object Json5Parser {
     private class Reader(
         private val text: String,
         private val fileName: String,
+        private val spans: MutableMap<JsonValue, SourceSpan>?,
     ) {
         private var index = 0
         private var line = 1
@@ -89,6 +94,7 @@ object Json5Parser {
         fun readValue(): JsonValue {
             skipWhitespaceAndComments()
             if (eof()) error("Unexpected end of input")
+            val start = span()
             return when (val ch = peek()) {
                 '{' -> readObject()
                 '[' -> readArray()
@@ -108,7 +114,7 @@ object Json5Parser {
                 '+', '-', '.' -> readNumber()
                 in '0'..'9' -> readNumber()
                 else -> error("Unexpected character '$ch'")
-            }
+            }.also { spans?.put(it, start) }
         }
 
         private fun readObject(): JsonValue.Object {

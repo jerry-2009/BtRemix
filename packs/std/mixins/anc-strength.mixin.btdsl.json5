@@ -1,0 +1,30 @@
+// AutoUiDeriver gates ancLevel on ancMode == "anc" when the mode is present.
+{
+  $requiredParams: [
+    { name: "levelRequest", type: "integer", description: "Set strength command", example: 0x31 },
+    { name: "levelResponse", type: "integer", description: "Strength reply command", example: 0xb1 },
+    { name: "levelReport", type: "integer", description: "Strength notification command", example: 0x42 },
+  ],
+  $params: { levelMin: 1, levelMax: 3 },
+  states: {
+    ancLevel: { type: "integer", displayName: "降噪强度", min: "$levelMin", max: "$levelMax", step: 1 },
+  },
+  protocol: {
+    messages: { ancLevel: { fields: [{ name: "level", type: "uint8" }] } },
+    transactions: {
+      "anc.level": {
+        channel: "$channel", requestCommand: "$levelRequest", requestMessage: "ancLevel",
+        expectedCommand: "$levelResponse", timeoutMs: "$ackTimeoutMs",
+      },
+    },
+    inboundDecoders: {
+      ancLevel: { channel: "$channel", matcher: { command: "$levelReport" }, writes: { ancLevel: "@expr(raw[0])" } },
+    },
+  },
+  actions: {
+    "anc.setLevel": {
+      parameters: [{ name: "level", type: "integer", min: "$levelMin", max: "$levelMax", step: 1 }],
+      transaction: "anc.level", arguments: { level: "@expr(args.level)" }, resultState: "ancLevel",
+    },
+  },
+}

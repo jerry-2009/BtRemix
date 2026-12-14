@@ -1,0 +1,23 @@
+{
+  $extends: "../shared/device.btdsl.json5",
+  $requiredParams: [
+    { name: "serviceUuid", type: "string", description: "RFCOMM service", example: "00001101-0000-1000-8000-00805f9b34fb" },
+  ],
+  $params: {
+    fallbackChannels: [], header: 0x3e, trailer: 0x3c, escape: 0x3d, escapeMask: 0xef,
+    checksum: { function: "sum8" }, sequence: "toggle", sequenceStart: 0,
+    messageTypes: [12, 14], replyType: 1, ackSequence: "complement",
+  },
+  manifest: { requires: ["splitter.delimited", "sequence.$sequence"] },
+  protocol: {
+    packet: { includesSequence: true },
+    transport: { type: "rfcomm", service: "$serviceUuid", bonded: true, fallbackChannels: "$fallbackChannels" },
+    framing: {
+      codec: "framed", header: "$header", trailer: "$trailer", escape: "$escape", escapeMask: "$escapeMask",
+      checksum: "$checksum", splitter: { function: "delimited", maxFrameBytes: 8192 },
+      sequence: { function: "$sequence", start: "$sequenceStart" },
+      layout: { messageTypeOffset: 0, sequenceOffset: 1, lengthOffset: 2, lengthBytes: 4, lengthByteOrder: "big" },
+      acknowledge: { messageTypes: "$messageTypes", replyMessageType: "$replyType", sequence: "$ackSequence" },
+    },
+  },
+}

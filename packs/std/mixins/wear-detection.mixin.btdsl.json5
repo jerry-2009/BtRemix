@@ -1,0 +1,41 @@
+// Example report payload: left, right, autoPause (one byte each, 0/1).
+{
+  $requiredParams: [
+    { name: "wearRequest", type: "integer", description: "Set automatic pause command", example: 0x32 },
+    { name: "wearResponse", type: "integer", description: "Automatic pause reply command", example: 0xb2 },
+    { name: "wearReport", type: "integer", description: "Wear notification command", example: 0x43 },
+  ],
+  states: {
+    "wear.left": { type: "boolean", displayName: "左耳佩戴" },
+    "wear.right": { type: "boolean", displayName: "右耳佩戴" },
+    "wear.both": { type: "boolean", displayName: "双耳佩戴" },
+    "wear.autoPause": { type: "boolean", displayName: "自动暂停" },
+  },
+  protocol: {
+    messages: { autoPause: { fields: [{ name: "enabled", type: "uint8" }] } },
+    transactions: {
+      "wear.pause": {
+        channel: "$channel", requestCommand: "$wearRequest", requestMessage: "autoPause",
+        expectedCommand: "$wearResponse", timeoutMs: "$ackTimeoutMs",
+      },
+    },
+    inboundDecoders: {
+      wear: {
+        channel: "$channel", matcher: { command: "$wearReport" },
+        writes: {
+          "wear.left": "@expr(raw[0] == 1)",
+          "wear.right": "@expr(raw[1] == 1)",
+          "wear.both": "@expr(raw[0] == 1 && raw[1] == 1)",
+          "wear.autoPause": "@expr(raw[2] == 1)",
+        },
+      },
+    },
+  },
+  actions: {
+    "wear.setAutoPause": {
+      parameters: [{ name: "enabled", type: "boolean" }],
+      transaction: "wear.pause", arguments: { enabled: "@expr(args.enabled ? 1 : 0)" },
+      resultState: "wear.autoPause",
+    },
+  },
+}

@@ -1,0 +1,35 @@
+{
+  $requiredParams: [
+    { name: "ancRequest", type: "integer", description: "Set mode command", example: 0x30 },
+    { name: "ancResponse", type: "integer", description: "Mode reply command", example: 0xb0 },
+    { name: "ancReport", type: "integer", description: "Mode notification command", example: 0x41 },
+  ],
+  $params: { offCode: 0, ancCode: 1, ambientCode: 2 },
+  enums: {
+    ancMode: [
+      { key: "off", code: "$offCode", label: "关闭" },
+      { key: "anc", code: "$ancCode", label: "降噪" },
+      { key: "ambient", code: "$ambientCode", label: "通透" },
+    ],
+  },
+  states: { ancMode: { type: "enum", enumRef: "ancMode", displayName: "降噪模式" } },
+  protocol: {
+    messages: { ancMode: { fields: [{ name: "mode", type: "uint8" }] } },
+    transactions: {
+      "anc.mode": {
+        channel: "$channel", requestCommand: "$ancRequest", requestMessage: "ancMode",
+        expectedCommand: "$ancResponse", timeoutMs: "$ackTimeoutMs",
+      },
+    },
+    inboundDecoders: {
+      ancMode: { channel: "$channel", matcher: { command: "$ancReport" }, writes: { ancMode: "@expr(decodeEnum('ancMode', raw[0]))" } },
+    },
+  },
+  actions: {
+    "anc.setMode": {
+      parameters: [{ name: "mode", type: "enum", enumRef: "ancMode" }],
+      transaction: "anc.mode", arguments: { mode: "@expr(encodeEnum('ancMode', args.mode))" },
+      resultState: "ancMode",
+    },
+  },
+}

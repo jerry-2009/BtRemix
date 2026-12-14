@@ -41,6 +41,7 @@ class BtxcCompiler(
             XiaomiMmaAuthExtension(),
         ),
     ),
+    private val library: StdLibraryResolver = StdLibraryResolver(),
 ) {
     fun compile(
         entryFile: Path,
@@ -54,7 +55,7 @@ class BtxcCompiler(
         val fileLabel = normalizedEntry.toString()
 
         // Stages 1 & 2: JSON5 parse + inheritance/mixins/params expansion
-        val expanded = TemplateExpander.expandFile(normalizedEntry)
+        val expanded = TemplateExpander.expandFile(normalizedEntry, library)
 
         // Stage 3: @expr(...) lowering & ScriptCodec static parse/budget verification
         val lowered = ExprCompiler.lowerTree(expanded, fileLabel) as? JsonValue.Object

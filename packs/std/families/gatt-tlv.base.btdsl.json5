@@ -1,0 +1,17 @@
+{
+  $extends: "../shared/length-prefixed.btdsl.json5",
+  $requiredParams: [
+    { name: "serviceUuid", type: "string", description: "GATT service", example: "64dc2000-803a-438f-bfa7-20c6fcb0f08a" },
+    { name: "writeUuid", type: "string", description: "Write characteristic", example: "64dc2001-803a-438f-bfa7-20c6fcb0f08a" },
+    { name: "notifyUuid", type: "string", description: "Notify characteristic", example: "64dc2002-803a-438f-bfa7-20c6fcb0f08a" },
+  ],
+  $params: { mtu: 247, framing: "$checkedFraming", tagWidth: 1, lengthWidth: 1 },
+  manifest: { requires: { $append: ["transport.gattStream", "transport.gattSplitCharacteristics", "tlv.scanner"] } },
+  protocol: {
+    transport: {
+      type: "gatt", service: "$serviceUuid", mtu: "$mtu",
+      writeCharacteristic: "$writeUuid", notifyCharacteristic: "$notifyUuid",
+    },
+    tlvLayouts: { records: { order: "tlv", tagWidth: "$tagWidth", lengthWidth: "$lengthWidth" } },
+  },
+}

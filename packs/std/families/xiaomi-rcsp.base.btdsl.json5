@@ -1,0 +1,55 @@
+// RCSP layout from samples/_templates/xiaomi.rcsp.base.btdsl.json5.
+// For authenticated variants explicitly mix in @std/shared/xiaomi-mma-auth.btdsl.json5.
+{
+  $extends: "../shared/device.btdsl.json5",
+  $params: {
+    serviceUuid: "0000fd2d-0000-1000-8000-00805f9b34fb", fallbackChannels: [],
+    requestControlSegment: { role: "constant", name: "requestControl", width: 1, hex: "C4" },
+    responseControlHex: "04", sequenceStart: 0,
+    batteryRequest: 0x02, batteryResponse: 0x02, batteryPayload: "00 00 00 80",
+    batteryMatcher: { commands: [0x02, 0x0e], payloadPrefix: "04" },
+    batteryLeftIndex: 2, batteryRightIndex: 3, batteryCaseIndex: 4,
+  },
+  manifest: {
+    requires: [
+      "framing.segmented", "splitter.lengthPrefixed", "sequence.increment", "session.request",
+    ],
+  },
+  protocol: {
+    endianness: "big",
+    transport: {
+      type: "rfcomm", service: "$serviceUuid", bonded: true, fallbackChannels: "$fallbackChannels",
+      fallbackServices: ["00001101-0000-1000-8000-008584d01810"],
+    },
+    framing: {
+      codec: "segmented", splitter: { function: "lengthPrefixed", maxFrameBytes: 4096 },
+      sequence: { function: "increment", start: "$sequenceStart" },
+      request: [
+        { role: "magic", width: 3, hex: "FE DC BA" },
+        "$requestControlSegment",
+        { role: "command", width: 1, order: "big" },
+        { role: "length", width: 2, order: "big" },
+        { role: "sequence", width: 1, inLength: true },
+        { role: "payload", inLength: true },
+        { role: "constant", name: "trailer", width: 1, hex: "EF" },
+      ],
+      response: [
+        { role: "magic", width: 3, hex: "FE DC BA" },
+        { role: "constant", name: "responseControl", width: 1, hex: "$responseControlHex" },
+        { role: "command", width: 1, order: "big" },
+        { role: "length", width: 2, order: "big" },
+        { role: "opaque", name: "status", width: 1, inLength: true },
+        { role: "sequence", width: 1, inLength: true },
+        { role: "payload", inLength: true },
+        { role: "constant", name: "trailer", width: 1, hex: "EF" },
+      ],
+    },
+    transactions: {
+      "battery.get": {
+        requestCommand: "$batteryRequest", requestPayload: "$batteryPayload",
+        expectedCommand: "$batteryResponse", timeoutMs: "$ackTimeoutMs",
+        matcher: { command: "$batteryResponse", sequence: "request", payloadPrefix: "04 07" },
+      },
+    },
+  },
+}

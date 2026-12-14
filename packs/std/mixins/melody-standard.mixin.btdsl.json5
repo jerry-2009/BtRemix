@@ -1,0 +1,14 @@
+{
+  $requiredParams: [
+    { name: "melodyBrand", type: "string", description: "Bridge display brand", example: "Example" },
+    { name: "melodyUuid", type: "string", description: "Bridge UUID", example: "64dc2000-803a-438f-bfa7-20c6fcb0f08a" },
+    { name: "productId", type: "string", description: "Bridge product ID (decimal)", example: "10001" },
+  ],
+  $params: { melodyName: "$displayName" },
+  melody: {
+    support: {
+      mode: "bridge", suppressMelodyTransport: true,
+      name: "$melodyName", brand: "$melodyBrand", uuid: "$melodyUuid", productId: "$productId",
+    },
+  },
+}

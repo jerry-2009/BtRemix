@@ -1,8 +1,8 @@
 package com.Fusion.Btremix.tools.btxc
 
 import com.Fusion.Btremix.definition.json.JsonValue
-import java.nio.file.Files
 import java.nio.file.Path
+import java.util.IdentityHashMap
 
 /**
  * Expands `.btdsl.json5` build-time inheritance (`$extends`), composition (`$mixins`),
@@ -10,83 +10,104 @@ import java.nio.file.Path
  * (`$append`, `$prepend`, `$remove`).
  */
 object TemplateExpander {
-    private val DIRECTIVE_ROOT_KEYS = setOf("\$extends", "\$mixins", "\$params")
+    private val DIRECTIVE_ROOT_KEYS = setOf("\$extends", "\$mixins", "\$params", "\$requiredParams")
     private val ARRAY_DIRECTIVE_KEYS = setOf("\$append", "\$prepend", "\$remove")
+    private val PARAM_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
     private val PARAM_PATTERN = Regex("\\$(?:\\{([A-Za-z_][A-Za-z0-9_]*)\\}|([A-Za-z_][A-Za-z0-9_]*)|(\\$))")
     private val EXACT_PARAM_PATTERN = Regex("^\\$(?:\\{([A-Za-z_][A-Za-z0-9_]*)\\}|([A-Za-z_][A-Za-z0-9_]*))$")
 
-    fun expandFile(entryFile: Path): JsonValue.Object {
-        val normalized = entryFile.toAbsolutePath().normalize()
-        val state = expandRecursive(normalized, linkedSetOf())
-        val substituted = substituteNode(state.body, state.params, normalized.toString())
-        val finalized = finalizeArrayDirectives(substituted, normalized.toString())
-        return finalized as? JsonValue.Object
-            ?: throw BtxcException("Expanded root definition must be a JSON object", SourceSpan(normalized.toString(), 1, 1))
+    fun expandFile(entryFile: Path, library: StdLibraryResolver = StdLibraryResolver()): JsonValue.Object {
+        val source = library.file(entryFile)
+        val expansion = Expansion(library)
+        val layer = expansion.load(source)
+        val substituted = Substitution(layer.params, expansion.spans).apply {
+            layer.required.forEach { checkRequired(it) }
+        }.substituteNode(layer.body)
+        return finalizeArrayDirectives(substituted, source.label) as? JsonValue.Object
+            ?: throw BtxcException("Expanded root definition must be a JSON object", SourceSpan(source.label, 1, 1))
     }
 
-    private data class ExpandedLayer(
-        val body: JsonValue.Object,
-        val params: Map<String, JsonValue>,
+    internal data class Requirement(
+        val name: String,
+        val span: SourceSpan,
+        val type: String? = null,
+        val description: String? = null,
+        val example: JsonValue? = null,
     )
 
-    private fun expandRecursive(file: Path, stack: LinkedHashSet<Path>): ExpandedLayer {
-        val normalized = file.toAbsolutePath().normalize()
-        if (!stack.add(normalized)) {
-            val cycle = (stack + normalized).joinToString(" -> ") { it.fileName.toString() }
-            throw BtxcException("Cyclic template inheritance: $cycle", SourceSpan(normalized.toString(), 1, 1))
-        }
-        try {
-            if (!Files.isRegularFile(normalized)) {
-                throw BtxcException("Template or definition file does not exist: $normalized")
+    internal data class Layer(
+        val body: JsonValue.Object,
+        val params: Map<String, JsonValue>,
+        val required: List<Requirement>,
+    )
+
+    internal fun describe(ref: String, library: StdLibraryResolver): Layer =
+        Expansion(library).load(library.resolve(ref))
+
+    private class Expansion(private val library: StdLibraryResolver) {
+        // Equal string literals in different templates must retain distinct source locations.
+        val spans = IdentityHashMap<JsonValue, SourceSpan>()
+        private val stack = linkedSetOf<String>()
+
+        fun load(source: TemplateSource): Layer {
+            val file = source.label
+            val start = SourceSpan(file, 1, 1)
+            if (!stack.add(file)) {
+                val cycle = (stack.toList() + file).joinToString(" -> ")
+                throw BtxcException("Cyclic template inheritance: $cycle", start)
             }
-            val text = Files.readString(normalized)
-            val parsed = Json5Parser.parse(text, normalized.toString())
-            val obj = parsed as? JsonValue.Object
-                ?: throw BtxcException(
-                    "Root of .btdsl.json5 must be an object",
-                    SourceSpan(normalized.toString(), 1, 1),
-                )
+            try {
+                val obj = Json5Parser.parse(source.text, file, spans) as? JsonValue.Object
+                    ?: throw BtxcException("Root of .btdsl.json5 must be an object", start)
+                val params = linkedMapOf<String, JsonValue>()
+                val required = mutableListOf<Requirement>()
+                var body = JsonValue.Object(emptyMap())
 
-            val ownParams = parseParams(obj.values["\$params"], normalized.toString())
-            val mergedParams = linkedMapOf<String, JsonValue>()
-            var mergedBody = JsonValue.Object(emptyMap())
-
-            obj.values["\$extends"]?.let { extendsVal ->
-                val relPath = (extendsVal as? JsonValue.StringValue)?.value
-                    ?: throw BtxcException("\$extends must be a string path", SourceSpan(normalized.toString(), 1, 1))
-                val parentPath = normalized.parent.resolve(relPath).normalize()
-                val parent = expandRecursive(parentPath, stack)
-                mergedParams.putAll(parent.params)
-                mergedBody = mergeObjects(mergedBody, parent.body, normalized.toString())
-            }
-
-            obj.values["\$mixins"]?.let { mixinsVal ->
-                val array = mixinsVal as? JsonValue.Array
-                    ?: throw BtxcException("\$mixins must be an array of paths", SourceSpan(normalized.toString(), 1, 1))
-                array.values.forEachIndexed { index, item ->
-                    val relPath = (item as? JsonValue.StringValue)?.value
-                        ?: throw BtxcException("\$mixins[$index] must be a string path", SourceSpan(normalized.toString(), 1, 1))
-                    val mixinPath = normalized.parent.resolve(relPath).normalize()
-                    val mixin = expandRecursive(mixinPath, stack)
-                    mergedParams.putAll(mixin.params)
-                    mergedBody = mergeObjects(mergedBody, mixin.body, normalized.toString())
+                fun inherit(item: JsonValue, key: String) {
+                    val ref = (item as? JsonValue.StringValue)?.value
+                        ?: throw BtxcException("$key must be a string path", spans[item])
+                    val parent = load(library.resolve(ref, source, spans[item]))
+                    params.putAll(parent.params)
+                    required.addAll(parent.required)
+                    body = mergeObjects(body, parent.body, file)
                 }
+
+                obj.values["\$extends"]?.let { inherit(it, "\$extends") }
+                obj.values["\$mixins"]?.let { value ->
+                    val array = value as? JsonValue.Array
+                        ?: throw BtxcException("\$mixins must be an array of paths", spans[value])
+                    array.values.forEachIndexed { index, item -> inherit(item, "\$mixins[$index]") }
+                }
+                obj.values["\$requiredParams"]?.let { value ->
+                    val array = value as? JsonValue.Array
+                        ?: throw BtxcException("\$requiredParams must be an array", spans[value])
+                    for (item in array.values) {
+                        val fields = (item as? JsonValue.Object)?.values.orEmpty()
+                        val span = spans.getValue(item)
+                        fun string(key: String) = fields[key]?.let {
+                            (it as? JsonValue.StringValue)?.value
+                                ?: throw BtxcException("Expected a string for '$key'", spans[it])
+                        }
+                        val name = (item as? JsonValue.StringValue)?.value ?: string("name")
+                        if (name == null || !PARAM_NAME.matches(name)) {
+                            throw BtxcException("Invalid \$requiredParams entry: expected a parameter name", span)
+                        }
+                        required += Requirement(name, span, string("type"), string("description"), fields["example"])
+                    }
+                }
+                obj.values["\$params"]?.let { value ->
+                    if (value != JsonValue.NullValue) {
+                        val defaults = value as? JsonValue.Object
+                            ?: throw BtxcException("\$params must be an object", spans[value])
+                        params.putAll(defaults.values)
+                    }
+                }
+                val ownBody = JsonValue.Object(obj.values.filterKeys { it !in DIRECTIVE_ROOT_KEYS })
+                return Layer(mergeObjects(body, ownBody, file), params, required)
+            } finally {
+                stack.remove(file)
             }
-
-            mergedParams.putAll(ownParams)
-            val ownBody = JsonValue.Object(obj.values.filterKeys { it !in DIRECTIVE_ROOT_KEYS })
-            mergedBody = mergeObjects(mergedBody, ownBody, normalized.toString())
-            return ExpandedLayer(body = mergedBody, params = mergedParams)
-        } finally {
-            stack.remove(normalized)
         }
-    }
-
-    private fun parseParams(value: JsonValue?, fileName: String): Map<String, JsonValue> {
-        if (value == null || value == JsonValue.NullValue) return emptyMap()
-        val obj = value as? JsonValue.Object
-            ?: throw BtxcException("\$params must be an object", SourceSpan(fileName, 1, 1))
-        return obj.values
     }
 
     private fun mergeObjects(
@@ -214,54 +235,67 @@ object TemplateExpander {
         return JsonValue.Array(current)
     }
 
-    private fun substituteNode(
-        node: JsonValue,
-        params: Map<String, JsonValue>,
-        fileName: String,
-    ): JsonValue = when (node) {
-        is JsonValue.Object -> JsonValue.Object(
-            node.values.mapValues { (_, v) -> substituteNode(v, params, fileName) },
-        )
-        is JsonValue.Array -> JsonValue.Array(
-            node.values.map { v -> substituteNode(v, params, fileName) },
-        )
-        is JsonValue.StringValue -> substituteString(node.value, params, fileName)
-        else -> node
-    }
+    private class Substitution(
+        private val params: Map<String, JsonValue>,
+        private val spans: Map<JsonValue, SourceSpan>,
+    ) {
+        private val resolving = linkedSetOf<String>()
+        private val resolved = mutableMapOf<String, JsonValue>()
 
-    private fun substituteString(
-        raw: String,
-        params: Map<String, JsonValue>,
-        fileName: String,
-    ): JsonValue {
-        val exactMatch = EXACT_PARAM_PATTERN.matchEntire(raw)
-        if (exactMatch != null) {
-            val name = exactMatch.groupValues[1].ifEmpty { exactMatch.groupValues[2] }
-            val resolved = params[name]
-                ?: throw BtxcException("Unresolved template parameter '\$$name'", SourceSpan(fileName, 1, 1))
-            return substituteNode(resolved, params, fileName)
-        }
-        if ('$' !in raw) return JsonValue.StringValue(raw)
-        val replaced = PARAM_PATTERN.replace(raw) { match ->
-            if (match.groupValues[3].isNotEmpty()) {
-                "$"
-            } else {
-                val name = match.groupValues[1].ifEmpty { match.groupValues[2] }
-                val resolved = params[name]
-                    ?: throw BtxcException("Unresolved template parameter '\$$name'", SourceSpan(fileName, 1, 1))
-                stringifyParam(resolved, name, fileName)
+        fun checkRequired(requirement: Requirement) {
+            val name = requirement.name
+            if (params[name] == null || params[name] == JsonValue.NullValue) {
+                throw BtxcException("Missing required template parameter '$name'", requirement.span)
+            }
+            val value = resolve(name, requirement.span)
+            val valid = when (requirement.type?.lowercase()) {
+                "string" -> value is JsonValue.StringValue
+                "integer", "int" -> value is JsonValue.NumberValue && value.raw.toLongOrNull() != null
+                "number" -> value is JsonValue.NumberValue
+                "boolean" -> value is JsonValue.BooleanValue
+                "object" -> value is JsonValue.Object
+                "array" -> value is JsonValue.Array
+                else -> value != JsonValue.NullValue // Other type hints are descriptive.
+            }
+            if (!valid) {
+                throw BtxcException(
+                    "Parameter '$name' must be ${requirement.type} (declared at ${requirement.span})",
+                    spans[params.getValue(name)] ?: requirement.span,
+                )
             }
         }
-        return JsonValue.StringValue(replaced)
-    }
 
-    private fun stringifyParam(value: JsonValue, name: String, fileName: String): String = when (value) {
-        is JsonValue.StringValue -> value.value
-        is JsonValue.NumberValue -> value.raw
-        is JsonValue.BooleanValue -> value.value.toString()
-        else -> throw BtxcException(
-            "Parameter '\$$name' has non-scalar type and cannot be interpolated inside a string",
-            SourceSpan(fileName, 1, 1),
-        )
+        private fun resolve(name: String, span: SourceSpan): JsonValue {
+            resolved[name]?.let { return it }
+            if (!resolving.add(name)) throw BtxcException("Cyclic template parameter '$name'", span)
+            val raw = params[name] ?: throw BtxcException("Unresolved template parameter '\$$name'", span)
+            val value = substituteNode(raw)
+            resolving.remove(name)
+            resolved[name] = value
+            return value
+        }
+
+        fun substituteNode(node: JsonValue): JsonValue = when (node) {
+            is JsonValue.Object -> JsonValue.Object(node.values.mapValues { substituteNode(it.value) })
+            is JsonValue.Array -> JsonValue.Array(node.values.map(::substituteNode))
+            is JsonValue.StringValue -> substituteString(node.value, spans.getValue(node))
+            else -> node
+        }
+
+        private fun substituteString(raw: String, span: SourceSpan): JsonValue {
+            val exact = EXACT_PARAM_PATTERN.matchEntire(raw)
+            if (exact != null) return resolve(exact.groupValues[1].ifEmpty { exact.groupValues[2] }, span)
+            val replaced = PARAM_PATTERN.replace(raw) { match ->
+                if (match.groupValues[3].isNotEmpty()) return@replace "$"
+                val name = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                when (val value = resolve(name, span)) {
+                    is JsonValue.StringValue -> value.value
+                    is JsonValue.NumberValue -> value.raw
+                    is JsonValue.BooleanValue -> value.value.toString()
+                    else -> throw BtxcException("Cannot interpolate non-scalar parameter '\$$name'", span)
+                }
+            }
+            return JsonValue.StringValue(replaced)
+        }
     }
 }
