@@ -34,6 +34,9 @@ sealed interface RuntimeError {
         override val message: String = "Action not found: $id"
     }
     data class ActionFailed(val id: String, override val message: String, override val cause: Throwable? = null) : RuntimeError
+    data class DriverFailed(override val code: String, override val message: String) : RuntimeError {
+        override val recoverable: Boolean get() = false
+    }
     data class ScriptFailed(val id: String, override val message: String, override val cause: Throwable? = null) : RuntimeError
     data class ExtensionFailed(
         val extensionId: String,

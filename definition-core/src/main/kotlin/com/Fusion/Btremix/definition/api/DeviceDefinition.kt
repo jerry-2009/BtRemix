@@ -57,16 +57,18 @@ object DefinitionSchema {
     const val VERSION_MELODY: Int = 4
     const val VERSION_SEGMENTED: Int = 5
     const val VERSION_V6: Int = 6
+    const val VERSION_V7: Int = 7
     const val CURRENT: Int = VERSION_SEGMENTED
-    val SUPPORTED: IntRange = VERSION_SCRIPT_ONLY..VERSION_V6
+    val SUPPORTED: IntRange = VERSION_SCRIPT_ONLY..VERSION_V7
 }
 
 /** Version of the host-side capability contract declared by `manifest.runtimeApi`. */
 object DefinitionRuntimeApi {
     const val V1: Int = 1
     const val V2: Int = 2
+    const val V3: Int = 3
     const val CURRENT: Int = V2
-    val SUPPORTED: IntRange = V1..V2
+    val SUPPORTED: IntRange = V1..V3
 }
 
 /** Selects one named TLV layout and a non-empty set of acceptable integer tags. */
@@ -349,7 +351,13 @@ data class DefinitionManifest(
      * before the definition is accepted.
      */
     val extensions: List<ProtocolExtensionDeclaration> = emptyList(),
-) : DeviceDefinition
+) : DeviceDefinition {
+    val requiresDriver: Boolean get() = requires.any { it.trim() == DRIVER_CAPABILITY }
+
+    companion object {
+        const val DRIVER_CAPABILITY = "driver.sandbox.v1"
+    }
+}
 
 /** One non-executable reference from a device package to a compiled first-party extension. */
 data class ProtocolExtensionDeclaration(

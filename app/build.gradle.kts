@@ -9,7 +9,15 @@ android {
         version = release(37)
     }
 
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path = rootProject.file("driver-runtime-quickjs/src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     defaultConfig {
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         applicationId = "com.Fusion.Btremix"
         minSdk = 35
         targetSdk = 37
@@ -48,6 +56,7 @@ android {
 
 dependencies {
     implementation(project(":definition-core"))
+    implementation(project(":driver-runtime-quickjs"))
     implementation(project(":protocol-extension-api"))
     implementation(project(":vendor:testbed"))
     implementation(project(":vendor:xiaomi"))
@@ -81,5 +90,9 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    dependsOn(":driver-runtime-quickjs:buildDesktop")
+    inputs.file(rootProject.file("driver-runtime-quickjs/build/native/${System.mapLibraryName("btremix_driver")}"))
+    systemProperty("java.library.path", rootProject.file("driver-runtime-quickjs/build/native").absolutePath)
+    inputs.dir(rootProject.file("packs/examples/sandbox-earbuds"))
     inputs.file(rootProject.file("packs/examples/standard-earbuds/device.btdsl.json5"))
 }

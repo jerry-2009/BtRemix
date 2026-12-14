@@ -133,10 +133,10 @@ class DeviceSessionOpener(
             }
         }
         // Only the advertised name/address was known at scan time; give service matching a chance.
-        val plain = runtime.open(device, connection)
+        val plain = runtime.openForDefinitionBinding(device, connection)
         identityCache?.probeBleDeviceInformation(device.address, plain)
         val gattMatch = packages.match(plain.services.value)
-        return gattMatch?.let { sessionFactory.attach(plain, it.devicePackage.definition) } ?: plain
+        return gattMatch?.let { sessionFactory.attach(plain, it.devicePackage.definition) } ?: plain.also { it.markReady() }
     }
 
     /** True when the definition drives a streaming or multi-transport link rather than pure GATT. */

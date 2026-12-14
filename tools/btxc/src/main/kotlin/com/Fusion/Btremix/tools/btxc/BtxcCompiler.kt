@@ -1,6 +1,9 @@
 package com.Fusion.Btremix.tools.btxc
 
+import com.Fusion.Btremix.definition.api.DefinitionManifest
 import com.Fusion.Btremix.definition.api.DefinitionSchema
+import com.Fusion.Btremix.definition.packages.PackageDriver
+import java.nio.file.LinkOption
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
@@ -31,7 +34,7 @@ data class CompiledPackage(
  * 1) JSON5 parse
  * 2) Template inheritance (`$extends` / `$mixins` / `$params`) expansion
  * 3) `@expr(...)` AST lowering & static budget check
- * 4) Target schema normalization (`--target-schema=5|6`)
+ * 4) Target schema normalization (`--target-schema=5|6|7`)
  * 5) Strict decode, lint, pretty JSON emission, and deterministic Zip packaging.
  */
 class BtxcCompiler(
@@ -45,11 +48,11 @@ class BtxcCompiler(
 ) {
     fun compile(
         entryFile: Path,
-        targetSchema: Int = DefinitionSchema.VERSION_V6,
-        failOnWarnings: Boolean = targetSchema >= DefinitionSchema.VERSION_V6,
+        targetSchema: Int? = null,
+        failOnWarnings: Boolean = targetSchema != DefinitionSchema.VERSION_SEGMENTED,
     ): CompiledPackage {
-        if (targetSchema != DefinitionSchema.VERSION_SEGMENTED && targetSchema != DefinitionSchema.VERSION_V6) {
-            throw BtxcException("Unsupported --target-schema=$targetSchema; supported values are 5 or 6")
+        if (targetSchema != null && targetSchema !in 5..7) {
+            throw BtxcException("Unsupported --target-schema=$targetSchema; supported values are 5, 6 or 7")
         }
         val normalizedEntry = entryFile.toAbsolutePath().normalize()
         val fileLabel = normalizedEntry.toString()
@@ -62,7 +65,13 @@ class BtxcCompiler(
             ?: throw BtxcException("Compiled root must be an object", SourceSpan(fileLabel, 1, 1))
 
         // Stage 4: Apply target schema convergence
-        val targetTree = applyTargetSchema(lowered, targetSchema, fileLabel)
+        val manifestFields = (lowered.values["manifest"] as? JsonValue.Object)?.values.orEmpty()
+        val declared = (manifestFields["schemaVersion"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
+        val driver = readDriver(normalizedEntry.parent, lowered)
+        val needsV7 = driver != null || declared == DefinitionSchema.VERSION_V7
+        val target = targetSchema ?: if (needsV7) DefinitionSchema.VERSION_V7 else DefinitionSchema.VERSION_V6
+        if (needsV7 && target < DefinitionSchema.VERSION_V7) throw BtxcException("Cannot downgrade a v7 source: $fileLabel")
+        val targetTree = applyTargetSchema(lowered, target, fileLabel, driver != null)
         val definitionJson = JsonWriter.writePretty(targetTree) + "\n"
 
         // Stage 5: Strict decode & lint
@@ -95,6 +104,9 @@ class BtxcCompiler(
             version = manifest.version,
             definitionJson = definitionJson,
             assets = assets,
+            packageFormat = if (target >= DefinitionSchema.VERSION_V7) 2 else 1,
+            driverEntry = driver?.first ?: PackageDriver.DEFAULT_ENTRY,
+            driverBytes = driver?.second,
             fixedMtimeMillis = DevicePackageWriter.DETERMINISTIC_MTIME_MILLIS,
         )
 
@@ -112,10 +124,35 @@ class BtxcCompiler(
         )
     }
 
+    private fun readDriver(dir: Path, root: JsonValue.Object): Pair<String, ByteArray>? {
+        val spec = root.values["driver"]?.let {
+            (it as? JsonValue.Object)?.values ?: throw BtxcException("driver must be an object")
+        }
+        if (spec != null && (spec.keys.any { it !in setOf("entry", "runtime") } ||
+                ("runtime" in spec && spec["runtime"] != JsonValue.StringValue(PackageDriver.RUNTIME)))) {
+            throw BtxcException("Unsupported driver field or runtime in $dir")
+        }
+        val entry = spec?.get("entry")?.let {
+            (it as? JsonValue.StringValue)?.value ?: throw BtxcException("Invalid driver.entry")
+        } ?: PackageDriver.DEFAULT_ENTRY
+        if (".." in entry || !Regex("""driver/[A-Za-z0-9._-]+\.js""").matches(entry)) {
+            throw BtxcException("Invalid driver.entry '$entry'")
+        }
+        val file = dir.resolve(entry)
+        if (spec == null && Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return null
+        if (Files.isSymbolicLink(file.parent) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw BtxcException("Missing or unsafe driver: $file")
+        }
+        val bytes = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(PackageDriver.MAX_BYTES + 1) }
+        if (bytes.size > PackageDriver.MAX_BYTES) throw BtxcException("Driver exceeds 256 KiB: $file")
+        return entry to bytes
+    }
+
     private fun applyTargetSchema(
         root: JsonValue.Object,
         targetSchema: Int,
         fileLabel: String,
+        hasDriver: Boolean,
     ): JsonValue.Object {
         val manifestObj = root.values["manifest"] as? JsonValue.Object
             ?: throw BtxcException("Missing 'manifest' object", SourceSpan(fileLabel, 1, 1))
@@ -135,6 +172,15 @@ class BtxcCompiler(
 
         val updatedRoot = linkedMapOf<String, JsonValue>()
         updatedRoot.putAll(root.values)
+        updatedRoot.remove("driver")
+        if (hasDriver) {
+            updatedManifest["runtimeApi"] = JsonValue.NumberValue("3")
+            val requires = updatedManifest["requires"]?.let {
+                (it as? JsonValue.Array)?.values ?: throw BtxcException("manifest.requires must be an array")
+            }.orEmpty()
+            val token = JsonValue.StringValue(DefinitionManifest.DRIVER_CAPABILITY)
+            updatedManifest["requires"] = JsonValue.Array(if (token in requires) requires else requires + token)
+        }
         updatedRoot["manifest"] = JsonValue.Object(updatedManifest)
         return JsonValue.Object(updatedRoot)
     }

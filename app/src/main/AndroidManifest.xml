@@ -30,6 +30,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BtRemix">
+        <service
+            android:name=".driver.DriverSandboxService"
+            android:exported="false"
+            android:isolatedProcess="true" />
+
         <activity
             android:name=".MainActivity"
             android:launchMode="singleTop"

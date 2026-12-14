@@ -24,7 +24,7 @@ class DevicePackageValidator(
         raw: RawDevicePackage,
         source: DevicePackageSource = DevicePackageSource.INSTALLED,
     ): DevicePackage {
-        val metadata = parseMetadata(raw.packageJson)
+        val metadata = parseMetadata(raw.packageJson, raw.driver)
 
         if (metadata.packageFormat !in DevicePackageFormat.SUPPORTED) {
             throw PackageException(
@@ -57,6 +57,11 @@ class DevicePackageValidator(
             )
         }
         val definition = decodeDefinition(raw)
+        if (definition.manifest.requiresDriver != (raw.driver != null)) {
+            throw PackageException(PackageError.MetadataMismatch(
+                "driver and driver.sandbox.v1 must be declared together", "manifest.requires",
+            ))
+        }
         if (metadata.id != definition.manifest.id) {
             throw PackageException(
                 PackageError.MetadataMismatch(
@@ -82,6 +87,7 @@ class DevicePackageValidator(
             assets = raw.assets,
             source = source,
             packageFormat = metadata.packageFormat,
+            driver = raw.driver,
         )
     }
 
@@ -109,7 +115,7 @@ class DevicePackageValidator(
         throw PackageException(PackageError.DefinitionInvalid("definition", error.message ?: "invalid definition"))
     }
 
-    private fun parseMetadata(packageJson: String): PackageMetadata {
+    private fun parseMetadata(packageJson: String, driver: PackageDriver?): PackageMetadata {
         val root = try {
             JsonParser.parse(packageJson)
         } catch (error: JsonParseException) {
@@ -119,6 +125,7 @@ class DevicePackageValidator(
         }
         val obj = root as? JsonValue.Object
             ?: throw PackageException(PackageError.UnsupportedFormat("package.json must be a JSON object", "package.json"))
+        verifyDriver(obj, driver)
         val format = (obj.values["packageFormat"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
             ?: throw PackageException(
                 PackageError.UnsupportedFormat("packageFormat is required and must be an integer", "package.json.packageFormat"),

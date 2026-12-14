@@ -1,6 +1,5 @@
 package com.Fusion.Btremix.tools.btxc
 
-import com.Fusion.Btremix.definition.api.DefinitionSchema
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
 import com.Fusion.Btremix.definition.packages.PackageException
@@ -11,7 +10,7 @@ import kotlin.streams.toList
 import kotlin.system.exitProcess
 
 private const val USAGE = """Usage:
-  btxc [compile] --input <file-or-dir> --out <dir> [--target-schema 5|6] [--std-lib <dir>]
+  btxc [compile] --input <file-or-dir> --out <dir> [--target-schema 5|6|7] [--std-lib <dir>]
   btxc list-templates [--std-lib <dir>]
   btxc init --family <name> --id <pkg.id> --name <displayName> [--mixins <m1,m2>] --out <dir> [--std-lib <dir>]"""
 
@@ -54,7 +53,7 @@ internal fun runCli(args: Array<String>): Int {
                 Path.of(required("--out")).toAbsolutePath().normalize(),
                 options["--target-schema"]?.let {
                     it.toIntOrNull() ?: throw BtxcException("Invalid --target-schema '$it'")
-                } ?: DefinitionSchema.VERSION_V6,
+                },
             )
         }
         0
@@ -134,7 +133,7 @@ private fun initialize(
     }
 }
 
-private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir: Path, targetSchema: Int) {
+private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir: Path, targetSchema: Int?) {
     if (!Files.exists(inputPath)) throw BtxcException("Input path does not exist: $inputPath")
     val inputs = if (Files.isDirectory(inputPath)) {
         Files.walk(inputPath).use { stream ->

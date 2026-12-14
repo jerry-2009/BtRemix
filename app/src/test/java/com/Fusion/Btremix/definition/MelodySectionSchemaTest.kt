@@ -25,7 +25,8 @@ class MelodySectionSchemaTest {
         assertEquals(6, DefinitionSchema.VERSION_V6)
         assertEquals(DefinitionSchema.VERSION_SEGMENTED, DefinitionSchema.CURRENT)
         assertTrue(DefinitionSchema.VERSION_MELODY in DefinitionSchema.SUPPORTED)
-        assertEquals(1..6, DefinitionSchema.SUPPORTED)
+        assertEquals(7, DefinitionSchema.VERSION_V7)
+        assertEquals(1..7, DefinitionSchema.SUPPORTED)
     }
 
     @Test

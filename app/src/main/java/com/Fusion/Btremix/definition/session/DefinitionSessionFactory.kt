@@ -18,6 +18,9 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.TransportChannelDefinition
 import com.Fusion.Btremix.definition.api.TransportDefinition
 import com.Fusion.Btremix.definition.api.TransportType
+import com.Fusion.Btremix.definition.packages.PackageDriver
+import com.Fusion.Btremix.driver.DriverVmFactory
+import com.Fusion.Btremix.driver.DriverFailure
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.CompositeProtocolSession
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
@@ -105,6 +108,9 @@ class DefinitionSessionFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: Clock = Clock.systemUTC(),
     private val extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(),
+    private val driverFactory: DriverVmFactory? = null,
+    private val resolveDriver: (LoadedDeviceDefinition) -> PackageDriver? = { null },
+    private val driverInitTimeoutMs: Long = 10_000,
 ) {
     suspend fun open(
         device: BleDevice,
@@ -176,6 +182,7 @@ class DefinitionSessionFactory(
             triggers = runtimeTriggers
             runtimeTriggers?.start()
             runInitialization(session, definition, sessionIo, driver)
+            bindDriver(session, definition, sessionIo)
             session.markReady()
             gattBindings.startLegacyInitialization()
             return BoundDefinitionSession(
@@ -203,6 +210,7 @@ class DefinitionSessionFactory(
             transformHolder.close()
             closeQuietly(session)
             val runtimeError = (error as? RequiredInitializationException)?.error
+                ?: (error as? DriverFailure)?.let { RuntimeError.DriverFailed(it.code, it.message ?: it.code) }
                 ?: RuntimeError.DefinitionBindingFailed(
                     definitionId = definition.id,
                     message = error.message ?: "Failed to attach definition '${definition.id}'",
@@ -219,9 +227,7 @@ class DefinitionSessionFactory(
         definition: LoadedDeviceDefinition,
     ): ProtocolSession {
         val framing = definition.protocol.framing
-            ?: error("Definition '${definition.id}' has no protocol.framing")
-        val codec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
-            ?: error("Unknown framing codec '${framing.codec}'")
+        val codec = definition.streamCodec(framing)
         val transformHolder = SessionFrameTransformHolder()
         val session = StreamDeviceSession(
             device = device,
@@ -229,7 +235,7 @@ class DefinitionSessionFactory(
             codec = codec,
             clock = clock,
             dispatcher = dispatcher,
-            reassembly = framing.reassembly,
+            reassembly = framing?.reassembly,
             transformHolder = transformHolder,
         )
         return attachStream(session, definition, transformHolder)
@@ -242,9 +248,7 @@ class DefinitionSessionFactory(
         definition: LoadedDeviceDefinition,
     ): ProtocolSession {
         val framing = definition.protocol.framing
-            ?: error("Definition '${definition.id}' has no protocol.framing")
-        val codec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
-            ?: error("Unknown framing codec '${framing.codec}'")
+        val codec = definition.streamCodec(framing)
         val transformHolder = SessionFrameTransformHolder()
         val session = StreamDeviceSession(
             device = device,
@@ -252,7 +256,7 @@ class DefinitionSessionFactory(
             codec = codec,
             clock = clock,
             dispatcher = dispatcher,
-            reassembly = framing.reassembly,
+            reassembly = framing?.reassembly,
             transformHolder = transformHolder,
         )
         return attachStream(session, definition, transformHolder)
@@ -389,8 +393,13 @@ class DefinitionSessionFactory(
 
                     if (transport.closeBootstrapOnHandoff) {
                         val sharedGattSession = (bootstrapDef.type == TransportType.GATT && primaryDef.type == TransportType.GATT)
+                        // Stop supervision first. Closing a stream pipeline also disconnects its
+                        // underlying transport and would otherwise tear down the new primary.
+                        compositeSession.detachLeg(
+                            bootstrapName,
+                            close = bootstrapDef.type == TransportType.GATT && !sharedGattSession,
+                        )
                         io.detachChannel(bootstrapName)
-                        compositeSession.detachLeg(bootstrapName, close = !sharedGattSession)
                     }
                     val primarySteps = definition.protocol.initialization.filter {
                         it.phase == InitializationPhase.PRIMARY
@@ -399,6 +408,7 @@ class DefinitionSessionFactory(
                 }
             }
 
+            bindDriver(compositeSession, definition, io)
             compositeSession.markReady()
             streamBindings.startLegacyInitialization()
             return BoundCompositeSession(
@@ -426,6 +436,7 @@ class DefinitionSessionFactory(
             transformHolder.close()
             closeQuietly(compositeSession)
             val runtimeError = (error as? RequiredInitializationException)?.error
+                ?: (error as? DriverFailure)?.let { RuntimeError.DriverFailed(it.code, it.message ?: it.code) }
                 ?: RuntimeError.DefinitionBindingFailed(
                     definitionId = definition.id,
                     message = error.message ?: "Failed to attach dual definition '${definition.id}'",
@@ -483,6 +494,7 @@ class DefinitionSessionFactory(
             triggers = runtimeTriggers
             runtimeTriggers.start()
             runInitialization(session, definition, io, driver)
+            bindDriver(session, definition, sessionIo)
             session.markReady()
             streamBindings.startLegacyInitialization()
             return BoundStreamSession(
@@ -510,6 +522,7 @@ class DefinitionSessionFactory(
             transformHolder.close()
             closeQuietly(session)
             val runtimeError = (error as? RequiredInitializationException)?.error
+                ?: (error as? DriverFailure)?.let { RuntimeError.DriverFailed(it.code, it.message ?: it.code) }
                 ?: RuntimeError.DefinitionBindingFailed(
                     definitionId = definition.id,
                     message = error.message ?: "Failed to attach definition '${definition.id}'",
@@ -517,6 +530,21 @@ class DefinitionSessionFactory(
                 )
             throw DefinitionSessionException(definition.id, runtimeError, error)
         }
+    }
+
+    private suspend fun bindDriver(
+        session: ProtocolSession,
+        definition: LoadedDeviceDefinition,
+        io: DefinitionSessionIo?,
+    ) {
+        if (!definition.manifest.requiresDriver) return
+        val verified = resolveDriver(definition)
+        if (driverFactory == null || verified == null || io == null) {
+            throw DriverFailure("driver.fault", "Verified package driver or runtime unavailable")
+        }
+        val binder = ScriptDriverSessionBinder(session, definition, io, driverFactory, dispatcher)
+        io.driver = binder
+        binder.start(verified.bytes, driverInitTimeoutMs)
     }
 
     private suspend fun runInitialization(
@@ -820,16 +848,13 @@ class DefinitionSessionFactory(
                 }
             }
             is OpenedChannelTransport.Stream -> {
-                val resolvedFraming = framing
-                    ?: error("Stream channel '$channelName' has no framing configuration")
-                val streamCodec = StreamCodecRegistry.create(resolvedFraming.codec, resolvedFraming.toSpec())
-                    ?: error("Unknown framing codec '${resolvedFraming.codec}'")
+                val streamCodec = definition.streamCodec(framing)
                 val transformingCodec = TransformingPacketCodec(streamCodec, transformHolder, channelName)
                 val streamTransport = StreamTransport(
                     stream = opened.stream,
                     codec = streamCodec,
                     dispatcher = dispatcher,
-                    reassembly = resolvedFraming.reassembly,
+                    reassembly = framing?.reassembly,
                     transformHolder = transformHolder,
                     channelName = channelName,
                 )
@@ -837,7 +862,7 @@ class DefinitionSessionFactory(
                     transport = streamTransport,
                     packetEncoder = transformingCodec,
                     packetDecoder = streamCodec,
-                    sequenceGenerator = resolvedFraming.sequence?.createGenerator() ?: TogglingSequenceGenerator(),
+                    sequenceGenerator = framing?.sequence?.createGenerator() ?: TogglingSequenceGenerator(),
                 )
                 ChannelPipeline(
                     runtime = protocolRuntime,

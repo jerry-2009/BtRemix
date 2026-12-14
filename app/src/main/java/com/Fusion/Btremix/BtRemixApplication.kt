@@ -74,14 +74,14 @@ import kotlinx.coroutines.launch
  * connection. The Explorer ViewModel only borrows these; it no longer constructs them.
  */
 class BtRemixApplication : Application() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
     /**
      * Explicit composition root for compiled first-party protocol extensions.
      *
      * Packages can reference these IDs but cannot discover, download or load implementations.
      */
-    val protocolExtensions = firstPartyProtocolExtensions()
+    val protocolExtensions by lazy { firstPartyProtocolExtensions() }
 
     val packageBootstrap: DevicePackageBootstrap by lazy {
         DevicePackageBootstrap(
@@ -115,7 +115,7 @@ class BtRemixApplication : Application() {
         File(filesDir, DevicePackageStore.DIRECTORY_NAME)
 
     /** Structured log bus shared by the BLE Explorer and (later) the Melody bridge. */
-    val logger: InMemoryLogger = InMemoryLogger()
+    val logger by lazy { InMemoryLogger() }
 
     /** One-shot seed JSON passed from BLE Explorer into Definition Studio. */
     val pendingStudioSeedJson: kotlinx.coroutines.flow.MutableStateFlow<String?> =
@@ -151,6 +151,12 @@ class BtRemixApplication : Application() {
         DefinitionSessionFactory(
             runtime = deviceRuntime,
             extensionRegistry = protocolExtensions,
+            driverFactory = com.Fusion.Btremix.driver.IsolatedDriverFactory(this),
+            resolveDriver = { definition ->
+                packages.registry.find(definition.id)?.takeIf {
+                    it.definition === definition && packageRepository.metadataOf(definition.id)?.enabled != false
+                }?.driver
+            },
         )
     }
 
@@ -160,7 +166,7 @@ class BtRemixApplication : Application() {
      * The Compose UI acquires/releases through it, and the Melody bridge acquires the same instance,
      * which is what makes "both front-ends share exactly one control channel" true by construction.
      */
-    val sessions: SessionRegistry = SessionRegistry(scope)
+    val sessions by lazy { SessionRegistry(scope) }
 
     /** UI-facing session view: polled snapshots plus the "会话时间" anchor (D-UI-3). */
     val sessionManager: SessionManager by lazy { SessionManager(sessions, scope) }
@@ -213,7 +219,7 @@ class BtRemixApplication : Application() {
         )
     }
 
-    private val bridgeLog = MelodyBridgeLog()
+    private val bridgeLog by lazy { MelodyBridgeLog() }
 
     /**
      * "Which paired devices does Melody have to see as supported?" (HANDOFF_MELODY_M3_PLAN.md §4 M3.1).
@@ -260,6 +266,7 @@ class BtRemixApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (android.os.Process.isIsolated()) return
         if (melodyCapabilityDebug.isNotEmpty()) {
             bridgeLog.event(
                 "melody.capability.debug",

@@ -41,6 +41,7 @@ object MelodyBridgeResult {
         is RuntimeError.InitializationFailed -> ERROR_SESSION_UNAVAILABLE
         is RuntimeError.ActionNotFound -> ERROR_ACTION_NOT_FOUND
         is RuntimeError.ActionFailed -> ERROR_ACTION_FAILED
+        is RuntimeError.DriverFailed -> ERROR_ACTION_FAILED
         is RuntimeError.ScriptFailed -> ERROR_ACTION_FAILED
         is RuntimeError.ExtensionFailed -> ERROR_ACTION_FAILED
         is RuntimeError.DefinitionBindingFailed -> ERROR_INTERNAL

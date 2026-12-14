@@ -8,7 +8,7 @@ enum class DevicePackageSource { BUILT_IN, INSTALLED }
 /** Supported `.dcpkg` container versions. */
 object DevicePackageFormat {
     const val CURRENT: Int = 1
-    val SUPPORTED: IntRange = 1..1
+    val SUPPORTED: IntRange = 1..2
 }
 
 /**
@@ -20,6 +20,7 @@ data class PackageLimits(
     val maxTotalUncompressedBytes: Long = 25L * 1024 * 1024,
     val maxEntries: Int = 100,
     val maxSingleFileBytes: Long = 5L * 1024 * 1024,
+    val maxDriverBytes: Long = PackageDriver.MAX_BYTES.toLong(),
 )
 
 /** A fully loaded and validated device package. */
@@ -31,6 +32,7 @@ data class DevicePackage(
     val assets: List<String> = emptyList(),
     val source: DevicePackageSource = DevicePackageSource.INSTALLED,
     val packageFormat: Int = DevicePackageFormat.CURRENT,
+    val driver: PackageDriver? = null,
 ) {
     val displayName: String get() = definition.manifest.displayName
     val capabilities: List<String> get() = definition.manifest.capabilities.toList()
@@ -63,4 +65,5 @@ data class RawDevicePackage(
     val entryPath: String,
     val definitionJson: String,
     val assets: List<String>,
+    val driver: PackageDriver? = null,
 )

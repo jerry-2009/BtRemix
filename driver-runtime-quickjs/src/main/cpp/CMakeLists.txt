@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.18)
+project(btremix_driver C)
+add_library(btremix_driver SHARED driver.c quickjs/quickjs.c quickjs/libregexp.c
+    quickjs/libunicode.c quickjs/dtoa.c quickjs/cutils.c)
+target_include_directories(btremix_driver PRIVATE quickjs)
+target_compile_definitions(btremix_driver PRIVATE _GNU_SOURCE CONFIG_VERSION="2026-06-04")
+target_compile_options(btremix_driver PRIVATE -fvisibility=hidden -fwrapv -O2)
+target_link_libraries(btremix_driver PRIVATE m)
+if(NOT ANDROID)
+    unset(JNI_HEADERS CACHE)
+    find_path(JNI_HEADERS jni.h HINTS "$ENV{JAVA_HOME}/include" "$ENV{JNI_INCLUDE_DIR}")
+    if(NOT JNI_HEADERS)
+        # Studio JBR distributions may omit headers. The NDK's standalone jni.h
+        # uses the same VM ABI. Do not put Android libc on the desktop include path.
+        file(GLOB ndk_header "${ANDROID_SDK}/ndk/28.2.13676358/toolchains/llvm/prebuilt/*/sysroot/usr/include/jni.h")
+        if(NOT ndk_header)
+            message(FATAL_ERROR "Install a JDK with JNI headers or set JNI_INCLUDE_DIR")
+        endif()
+        set(JNI_HEADERS "${CMAKE_CURRENT_BINARY_DIR}/include")
+        configure_file("${ndk_header}" "${JNI_HEADERS}/jni.h" COPYONLY)
+    endif()
+    target_include_directories(btremix_driver PRIVATE "${JNI_HEADERS}" "${JNI_HEADERS}/darwin" "${JNI_HEADERS}/linux")
+endif()

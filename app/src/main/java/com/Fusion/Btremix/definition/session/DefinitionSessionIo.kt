@@ -24,6 +24,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collect
@@ -45,7 +47,12 @@ internal class ChannelPipeline(
     channelName: String = DEFAULT_TRANSPORT_CHANNEL,
 ) {
     val writeMutex = Mutex()
+    // StreamTransport already multicasts frames. GATT without framing has one cold
+    // notification subscription, so tap its bytes before attempting packet decoding.
+    val frames = if (decodedPackets != null) incoming else null
+    var tap: (suspend (ByteArray) -> Unit)? = null
     private val basePackets: Flow<Packet> = decodedPackets ?: incoming.mapNotNull { bytes ->
+        tap?.invoke(bytes)
         runCatching { codec.decode(bytes) }.getOrNull()
     }
     val packets: Flow<Packet> = if (channelName == DEFAULT_TRANSPORT_CHANNEL) {
@@ -77,6 +84,10 @@ internal class DefinitionSessionIo(
     lifecycle: Flow<DeviceLifecycleState>,
     dispatcher: CoroutineDispatcher,
 ) : SessionIo {
+    private val driverInput = Channel<Pair<String, ByteArray>>(capacity = 32)
+    internal val driverFrames = driverInput.receiveAsFlow()
+    internal var driver: ScriptDriverSessionBinder? = null
+
     private class ChannelSlot {
         val packetsFlow = MutableSharedFlow<Packet>(extraBufferCapacity = 64)
         @Volatile var pipeline: ChannelPipeline? = null
@@ -159,7 +170,12 @@ internal class DefinitionSessionIo(
         val slot = slots.computeIfAbsent(name) { ChannelSlot() }
         slot.forwardJob?.cancel()
         slot.pipeline = pipeline
-        slot.forwardJob = scope.launch {
+        slot.forwardJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            if (definition.manifest.requiresDriver) {
+                val submit: suspend (ByteArray) -> Unit = { bytes -> driverInput.send(name to bytes.clone()) }
+                if (pipeline.frames == null) pipeline.tap = submit
+                else launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pipeline.frames.collect(submit) }
+            }
             pipeline.packets.collect { packet ->
                 slot.packetsFlow.emit(packet)
             }
@@ -276,6 +292,8 @@ internal class DefinitionSessionIo(
 
     override suspend fun close() {
         if (!closed.compareAndSet(false, true)) return
+        driver?.close()
+        driverInput.cancel()
         synchronized(jobs) {
             jobs.forEach(Job::cancel)
             jobs.clear()

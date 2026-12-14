@@ -30,7 +30,7 @@ dependencies {
 
 tasks.register<JavaExec>("compilePackages") {
     group = "build"
-    description = "Compiles *.btdsl.json5 device sources into static v6 .dcpkg artifacts"
+    description = "Compiles *.btdsl.json5 device sources into versioned .dcpkg artifacts"
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.Fusion.Btremix.tools.btxc.BtxcMainKt")
     val samplesDir = rootProject.file("../samples")

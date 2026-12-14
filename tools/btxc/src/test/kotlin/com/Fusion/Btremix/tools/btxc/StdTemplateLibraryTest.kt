@@ -107,7 +107,7 @@ class StdTemplateLibraryTest {
         for (path in listOf("demo.test-1.0.0.dcpkg", "demo.test/definition.json")) {
             assertArrayEquals(Files.readAllBytes(legacy.resolve(path)), Files.readAllBytes(explicit.resolve(path)))
         }
-        val unsupported = arrayOf("compile", "--input", file.toString(), "--out", explicit.toString(), "--target-schema", "7")
+        val unsupported = arrayOf("compile", "--input", file.toString(), "--out", explicit.toString(), "--target-schema", "8")
         assertEquals(1, runCli(unsupported))
         assertEquals(1, runCli(initArgs(root.resolve("bad"), "gatt-tlv", listOf("unknown"))))
         assertFalse(Files.exists(root.resolve("bad/device.btdsl.json5")))

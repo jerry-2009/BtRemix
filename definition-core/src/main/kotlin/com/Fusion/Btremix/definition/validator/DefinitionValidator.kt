@@ -137,6 +137,12 @@ object DefinitionValidator {
         CapabilityRegistry.validateRequires(manifest.requires, manifest.runtimeApi).forEach { error ->
             errors += DefinitionValidationError("manifest.requires[${error.index}]", error.message)
         }
+        if (manifest.runtimeApi >= DefinitionRuntimeApi.V3 && manifest.schemaVersion < DefinitionSchema.VERSION_V7) {
+            errors += DefinitionValidationError("manifest.runtimeApi", "runtime API 3 requires schema 7")
+        }
+        if (manifest.requiresDriver && definition.protocol.transport == null) {
+            errors += DefinitionValidationError("protocol.transport", "a driver requires a transport")
+        }
         validateProtocolExtensions(manifest, extensionRegistry, errors)
         if (manifest.matchers.isEmpty()) errors += DefinitionValidationError("manifest.matchers", "must contain at least one rule")
         manifest.matchers.forEachIndexed { index, matcher ->
@@ -1635,7 +1641,7 @@ object DefinitionValidator {
                     validateUuid(service, "$path.fallbackServices[$index]", errors)
                 }
                 validateFallbackChannels(channel.fallbackChannels, "$path.fallbackChannels", errors)
-                if ((channel.framing ?: definition.protocol.framing) == null) {
+                if (!definition.manifest.requiresDriver && (channel.framing ?: definition.protocol.framing) == null) {
                     errors += DefinitionValidationError("$path.framing", "rfcomm channel requires channel or protocol framing")
                 }
             }
@@ -1659,7 +1665,7 @@ object DefinitionValidator {
                         "must be in ${L2capTarget.MIN_PSM}..${L2capTarget.MAX_PSM}",
                     )
                 }
-                if ((channel.framing ?: definition.protocol.framing) == null) {
+                if (!definition.manifest.requiresDriver && (channel.framing ?: definition.protocol.framing) == null) {
                     errors += DefinitionValidationError("$path.framing", "l2cap channel requires channel or protocol framing")
                 }
             }
@@ -1868,6 +1874,7 @@ object DefinitionValidator {
         val framing = definition.protocol.framing
         val transport = definition.protocol.transport
         if (framing == null) {
+            if (definition.manifest.requiresDriver) return
             if (transport?.type == TransportType.RFCOMM || transport?.type == TransportType.L2CAP) {
                 errors += DefinitionValidationError(
                     "protocol.framing",

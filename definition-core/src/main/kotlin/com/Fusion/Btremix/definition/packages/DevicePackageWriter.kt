@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.definition.packages
 
+import com.Fusion.Btremix.definition.json.JsonWriter
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -19,7 +20,14 @@ object DevicePackageWriter {
         entry: String = DEFAULT_ENTRY,
         assets: List<Pair<String, ByteArray>> = emptyList(),
         fixedMtimeMillis: Long? = null,
+        driverBytes: ByteArray? = null,
+        packageFormat: Int = if (driverBytes == null) 1 else 2,
+        driverEntry: String = PackageDriver.DEFAULT_ENTRY,
     ): ByteArray {
+        require(packageFormat in DevicePackageFormat.SUPPORTED && (driverBytes == null || packageFormat == 2))
+        requireSafePackagePath(entry)
+        require(entry.endsWith(".json", ignoreCase = true))
+        val driver = driverBytes?.let { PackageDriver(driverEntry, it) }
         val output = ByteArrayOutputStream()
         val orderedAssets = if (fixedMtimeMillis != null) {
             assets.sortedBy { it.first }
@@ -27,20 +35,36 @@ object DevicePackageWriter {
             assets
         }
         ZipOutputStream(output).use { zip ->
-            zip.writeEntry(PACKAGE_ENTRY, packageJson(packageId, version, entry).toByteArray(Charsets.UTF_8), fixedMtimeMillis)
+            zip.writeEntry(PACKAGE_ENTRY, packageJson(packageId, version, entry, packageFormat, driver).toByteArray(Charsets.UTF_8), fixedMtimeMillis)
             zip.writeEntry(entry, definitionJson.toByteArray(Charsets.UTF_8), fixedMtimeMillis)
-            orderedAssets.forEach { (name, bytes) -> zip.writeEntry("assets/$name", bytes, fixedMtimeMillis) }
+            driver?.let { zip.writeEntry(it.entry, it.bytes, fixedMtimeMillis) }
+            orderedAssets.forEach { (name, bytes) ->
+                requireSafePackagePath("assets/$name")
+                require(isAllowedPackageEntry("assets/$name"))
+                zip.writeEntry("assets/$name", bytes, fixedMtimeMillis)
+            }
         }
         return output.toByteArray()
     }
 
-    fun packageJson(packageId: String, version: String, entry: String = DEFAULT_ENTRY): String = buildString {
+    fun packageJson(
+        packageId: String,
+        version: String,
+        entry: String = DEFAULT_ENTRY,
+        packageFormat: Int = DevicePackageFormat.CURRENT,
+        driver: PackageDriver? = null,
+    ): String = buildString {
+        require(driver == null || packageFormat == 2)
         append("{\n")
-        append("  \"packageFormat\": ${DevicePackageFormat.CURRENT},\n")
-        append("  \"id\": \"$packageId\",\n")
-        append("  \"version\": \"$version\",\n")
-        append("  \"entry\": \"$entry\"\n")
-        append("}\n")
+        append("  \"packageFormat\": $packageFormat,\n")
+        append("  \"id\": ${JsonWriter.quote(packageId)},\n")
+        append("  \"version\": ${JsonWriter.quote(version)},\n")
+        append("  \"entry\": ${JsonWriter.quote(entry)}")
+        if (driver != null) {
+            append(",\n  \"driver\": {\"runtime\":\"${PackageDriver.RUNTIME}\",")
+            append("\"entry\":\"${driver.entry}\",\"sha256\":\"${driver.sha256}\"}")
+        }
+        append("\n}\n")
     }
 
     const val DEFAULT_ENTRY: String = "definition.json"

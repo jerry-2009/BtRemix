@@ -52,6 +52,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
 
     private fun read(input: InputStream, sourceName: String, declaredSize: Long?): RawDevicePackage {
         val entries = linkedMapOf<String, ByteArray>()
+        var driver: PackageDriver? = null
         val seen = mutableSetOf<String>()
         var totalBytes = 0L
         var entryCount = 0
@@ -80,15 +81,20 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
                                 ),
                             )
                         }
-                        if (!isAllowedPackageEntry(name)) {
+                        val script = isDriverPath(name)
+                        if ((!script && !isAllowedPackageEntry(name)) || (script && driver != null)) {
                             throw PackageException(
                                 PackageError.UnsupportedFormat(
-                                    detail = "only JSON documents and assets/ resources are allowed: '$name'",
+                                    detail = "unsupported or duplicate executable entry: '$name'",
                                     path = name,
                                 ),
                             )
                         }
-                        val data = readEntry(zip, name, sourceName)
+                        val limit = if (script) {
+                            minOf(limits.maxDriverBytes, limits.maxSingleFileBytes, PackageDriver.MAX_BYTES.toLong())
+                        } else limits.maxSingleFileBytes
+                        val data = readEntry(zip, name, limit)
+                        if (script) driver = PackageDriver(name, data)
                         totalBytes += data.size
                         if (totalBytes > limits.maxTotalUncompressedBytes) {
                             throw PackageException(
@@ -98,7 +104,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
                                 ),
                             )
                         }
-                        entries[name] = data
+                        if (!script) entries[name] = data
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -124,7 +130,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
         val packageJsonBytes = entries["package.json"]
             ?: throw PackageException(PackageError.MissingEntry("package.json", "package.json"))
         val packageJson = String(packageJsonBytes, Charsets.UTF_8)
-        val entryPath = readEntryPath(packageJson, sourceName)
+        val entryPath = readEntryPath(packageJson, driver)
         requireSafePackagePath(entryPath, sourceName)
         val definitionBytes = entries[entryPath]
             ?: throw PackageException(PackageError.MissingEntry(entryPath, "package.json.entry"))
@@ -134,11 +140,12 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
             packageJson = packageJson,
             entryPath = entryPath,
             definitionJson = String(definitionBytes, Charsets.UTF_8),
+            driver = driver,
             assets = entries.keys.filter { it.startsWith("assets/") }.sorted(),
         )
     }
 
-    private fun readEntryPath(packageJson: String, sourceName: String): String {
+    private fun readEntryPath(packageJson: String, driver: PackageDriver?): String {
         val root = try {
             JsonParser.parse(packageJson)
         } catch (error: JsonParseException) {
@@ -151,6 +158,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
         }
         val obj = root as? JsonValue.Object
             ?: throw PackageException(PackageError.UnsupportedFormat("package.json must be a JSON object", "package.json"))
+        verifyDriver(obj, driver)
         val entry = (obj.values["entry"] as? JsonValue.StringValue)?.value
             ?: throw PackageException(PackageError.MissingEntry("entry", "package.json.entry"))
         if (entry.isBlank()) {
@@ -159,7 +167,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
         return entry
     }
 
-    private fun readEntry(zip: ZipInputStream, name: String, sourceName: String): ByteArray {
+    private fun readEntry(zip: ZipInputStream, name: String, limit: Long): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8 * 1024)
         var size = 0L
@@ -167,10 +175,10 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
             val read = zip.read(buffer)
             if (read < 0) break
             size += read
-            if (size > limits.maxSingleFileBytes) {
+            if (size > limit) {
                 throw PackageException(
                     PackageError.SizeLimitExceeded(
-                        detail = "entry '$name' exceeds ${limits.maxSingleFileBytes} bytes",
+                        detail = "entry '$name' exceeds $limit bytes",
                         path = name,
                     ),
                 )

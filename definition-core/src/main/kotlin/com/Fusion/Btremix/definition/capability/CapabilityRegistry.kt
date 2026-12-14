@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.definition.capability
 
 import com.Fusion.Btremix.definition.api.DefinitionRuntimeApi
+import com.Fusion.Btremix.definition.api.DefinitionManifest
 
 /** Declarative contract for one capability name a device Definition may require. */
 data class CapabilityDescriptor(
@@ -23,6 +24,9 @@ data class CapabilityValidationError(
  */
 object CapabilityRegistry {
     private val capabilities = linkedMapOf(
+        DefinitionManifest.DRIVER_CAPABILITY to CapabilityDescriptor(
+            DefinitionManifest.DRIVER_CAPABILITY, DefinitionRuntimeApi.V3, "verified sandboxed package driver",
+        ),
         "checksum.none" to CapabilityDescriptor(
             id = "checksum.none",
             minRuntimeApi = 1,
