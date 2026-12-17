@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.initialState
+import com.Fusion.Btremix.definition.fixture.FixtureCaseResult
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
 import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
@@ -68,6 +69,15 @@ data class SimulatorUiState(
     val message: String? = null,
 )
 
+data class FixtureReplayUiState(
+    val fileName: String,
+    val suiteName: String,
+    val passedCount: Int,
+    val totalCount: Int,
+    val cases: List<FixtureCaseResult> = emptyList(),
+    val error: String? = null,
+)
+
 data class StudioUiState(
     val editor: String = DEFAULT_STUDIO_TEMPLATE,
     val errors: List<String> = emptyList(),
@@ -76,6 +86,7 @@ data class StudioUiState(
     val message: String? = null,
     val drafts: List<DraftSummary> = emptyList(),
     val simulator: SimulatorUiState? = null,
+    val fixtureReplay: FixtureReplayUiState? = null,
     val busy: Boolean = false,
     // v2 visual workbench fields
     val activeTab: StudioTab = StudioTab.INFO,
@@ -468,6 +479,75 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             active.injectNotification(target, bytes)
             if (simulator !== active) return@launch
             mutableState.update { it.copy(simulator = it.simulator?.copy(message = "已注入 ${bytes.size} 字节")) }
+        }
+    }
+
+    fun importFixture(uri: Uri) {
+        viewModelScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (content == null) {
+                mutableState.update { it.copy(message = "无法读取选中的 .btfixture.json5 文件") }
+                return@launch
+            }
+            val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "imported.btfixture.json5"
+            replayFixtureText(fileName, content)
+        }
+    }
+
+    fun replayFixtureText(fileName: String, content: String) {
+        if (!validate(showSuccessMessage = false)) {
+            mutableState.update { it.copy(message = "请先修复定义校验错误再回放 Fixture") }
+            return
+        }
+        val definition = state.value.preview?.definition ?: return
+        viewModelScope.launch {
+            mutableState.update { it.copy(busy = true, message = null) }
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    DeviceSimulator(definition, extensionRegistry = registry)
+                        .replayFixture(content, fileName = fileName)
+                }
+            }
+            result.onSuccess { outcome ->
+                val report = outcome.report
+                mutableState.update { current ->
+                    val updatedPreview = if (outcome.finalState.isNotEmpty()) {
+                        current.preview?.copy(base = outcome.finalState, overrides = emptyMap())
+                    } else {
+                        current.preview
+                    }
+                    current.copy(
+                        busy = false,
+                        preview = updatedPreview,
+                        fixtureReplay = FixtureReplayUiState(
+                            fileName = fileName,
+                            suiteName = report.suiteName,
+                            passedCount = report.passedCount,
+                            totalCount = report.totalCount,
+                            cases = report.cases,
+                        ),
+                        message = "Fixture 回放完成：${report.passedCount}/${report.totalCount} 通过",
+                    )
+                }
+            }.onFailure { err ->
+                mutableState.update { current ->
+                    current.copy(
+                        busy = false,
+                        fixtureReplay = FixtureReplayUiState(
+                            fileName = fileName,
+                            suiteName = fileName,
+                            passedCount = 0,
+                            totalCount = 0,
+                            error = err.message ?: "Fixture 解析或执行失败",
+                        ),
+                        message = "Fixture 回放失败：${err.message}",
+                    )
+                }
+            }
         }
     }
 

@@ -6,15 +6,19 @@ import com.Fusion.Btremix.core.bluetooth.api.BleConnection
 import com.Fusion.Btremix.core.bluetooth.api.BleService
 import com.Fusion.Btremix.core.bluetooth.api.ConnectionState
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
-import com.Fusion.Btremix.definition.api.TransportType
+import com.Fusion.Btremix.definition.fixture.FixtureJson5Parser
+import com.Fusion.Btremix.definition.fixture.FixtureReport
+import com.Fusion.Btremix.definition.fixture.FixtureRunner
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
+import com.Fusion.Btremix.definition.session.buildGattTopology
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
+import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.driver.DriverVmFactory
 import com.Fusion.Btremix.protocol.api.FrameAccumulator
 import com.Fusion.Btremix.protocol.api.Packet
 import com.Fusion.Btremix.protocol.api.StreamCodec
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
-import com.Fusion.Btremix.scripting.api.ScriptStep
 import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
@@ -98,6 +102,27 @@ class DeviceSimulator(
         connection.emit(BleCharacteristic(target.serviceUuid, target.characteristicUuid), data)
     }
 
+    data class FixtureReplayOutcome(
+        val report: FixtureReport,
+        val finalState: Map<String, StateEntry>,
+    )
+
+    fun replayFixture(
+        fixtureText: String,
+        fileName: String = "studio.btfixture.json5",
+        driverBytes: ByteArray? = null,
+        driverVmFactory: DriverVmFactory? = null,
+    ): FixtureReplayOutcome {
+        val suite = FixtureJson5Parser.parse(fixtureText, fileName)
+        val result = FixtureRunner.runWithState(
+            definition = definition,
+            driverBytes = driverBytes,
+            suite = suite,
+            driverVmFactory = driverVmFactory,
+        )
+        return FixtureReplayOutcome(report = result.report, finalState = result.lastState)
+    }
+
     private suspend fun autoAcknowledge(write: SimulatorWrite) {
         writesImpl += write
         val notifyTarget = notifyTargetsByWriteKey[write.serviceUuid to write.characteristicUuid]
@@ -129,105 +154,7 @@ class DeviceSimulator(
 }
 
 /** Builds the fake GATT topology a definition needs, from transport, notify and script steps. */
-internal fun topologyOf(definition: LoadedDeviceDefinition): List<BleService> {
-    val characteristics = linkedMapOf<UUID, LinkedHashMap<UUID, MutableSet<BleCharacteristicProperty>>>()
-    fun declare(service: String, characteristic: String, vararg properties: BleCharacteristicProperty) {
-        if (service.isBlank() || characteristic.isBlank()) return
-        val serviceUuid = runCatching { UUID.fromString(service) }.getOrNull() ?: return
-        val characteristicUuid = runCatching { UUID.fromString(characteristic) }.getOrNull() ?: return
-        val byUuid = characteristics.getOrPut(serviceUuid) { linkedMapOf() }
-        val props = byUuid.getOrPut(characteristicUuid) { mutableSetOf() }
-        props += properties
-    }
-
-    definition.protocol.transport?.let { transport ->
-        if (transport.type == TransportType.GATT) {
-            transport.characteristic?.let { characteristic ->
-                declare(
-                    transport.service,
-                    characteristic,
-                    BleCharacteristicProperty.WRITE,
-                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
-                    BleCharacteristicProperty.NOTIFY,
-                )
-            }
-            transport.writeCharacteristic?.let { writeCharacteristic ->
-                declare(
-                    transport.service,
-                    writeCharacteristic,
-                    BleCharacteristicProperty.WRITE,
-                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
-                )
-            }
-            transport.notifyCharacteristic?.let { notifyCharacteristic ->
-                declare(transport.service, notifyCharacteristic, BleCharacteristicProperty.NOTIFY)
-            }
-        }
-        transport.channels.values.forEach { channel ->
-            if ((channel.type ?: transport.type) != TransportType.GATT) return@forEach
-            val service = channel.service ?: transport.service
-            channel.characteristic?.let { characteristic ->
-                declare(
-                    service,
-                    characteristic,
-                    BleCharacteristicProperty.WRITE,
-                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
-                    BleCharacteristicProperty.NOTIFY,
-                )
-            }
-            channel.writeCharacteristic?.let { writeCharacteristic ->
-                declare(
-                    service,
-                    writeCharacteristic,
-                    BleCharacteristicProperty.WRITE,
-                    BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE,
-                )
-            }
-            channel.notifyCharacteristic?.let { notifyCharacteristic ->
-                declare(service, notifyCharacteristic, BleCharacteristicProperty.NOTIFY)
-            }
-        }
-    }
-    definition.states.values.forEach { state ->
-        state.notify?.let { notify ->
-            val service = notify.service
-            val characteristic = notify.characteristic
-            if (service != null && characteristic != null) {
-                declare(service, characteristic, BleCharacteristicProperty.NOTIFY, BleCharacteristicProperty.READ)
-            }
-        }
-    }
-    definition.actions.values.forEach { action ->
-        action.script?.let { program ->
-            fun visit(steps: List<ScriptStep>) {
-                steps.forEach { step ->
-                    when (step) {
-                        is ScriptStep.Read -> declare(step.service, step.characteristic, BleCharacteristicProperty.READ)
-                        is ScriptStep.Write -> declare(
-                            step.service,
-                            step.characteristic,
-                            BleCharacteristicProperty.WRITE,
-                            BleCharacteristicProperty.NOTIFY,
-                        )
-                        is ScriptStep.Subscribe -> declare(step.service, step.characteristic, BleCharacteristicProperty.NOTIFY)
-                        is ScriptStep.If -> { visit(step.thenSteps); visit(step.elseSteps) }
-                        is ScriptStep.Repeat -> visit(step.steps)
-                        else -> Unit
-                    }
-                }
-            }
-            visit(program.steps)
-        }
-    }
-    return characteristics.map { (serviceUuid, byUuid) ->
-        BleService(
-            uuid = serviceUuid,
-            characteristics = byUuid.map { (characteristicUuid, props) ->
-                BleCharacteristic(serviceUuid, characteristicUuid, props.toSet())
-            },
-        )
-    }
-}
+internal fun topologyOf(definition: LoadedDeviceDefinition): List<BleService> = buildGattTopology(definition)
 
 private fun buildNotifyTargetsByWriteKey(
     definition: LoadedDeviceDefinition,

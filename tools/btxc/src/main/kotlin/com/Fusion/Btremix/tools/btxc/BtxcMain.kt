@@ -3,6 +3,12 @@ package com.Fusion.Btremix.tools.btxc
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
 import com.Fusion.Btremix.definition.packages.PackageException
+import com.Fusion.Btremix.tools.btxc.fixture.BtxcFixtureCommand
+import com.Fusion.Btremix.tools.btxc.snoop.BtsnoopReader
+import com.Fusion.Btremix.tools.btxc.snoop.HciL2capDecoder
+import com.Fusion.Btremix.tools.btxc.snoop.ProtocolDiffAnalyzer
+import com.Fusion.Btremix.tools.btxc.snoop.SnoopDraftExporter
+import com.Fusion.Btremix.tools.btxc.snoop.TimeSegmentSpec
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,7 +18,9 @@ import kotlin.system.exitProcess
 private const val USAGE = """Usage:
   btxc [compile] --input <file-or-dir> --out <dir> [--target-schema 5|6|7] [--std-lib <dir>]
   btxc list-templates [--std-lib <dir>]
-  btxc init --family <name> --id <pkg.id> --name <displayName> [--mixins <m1,m2>] --out <dir> [--std-lib <dir>]"""
+  btxc init --family <name> --id <pkg.id> --name <displayName> [--mixins <m1,m2>] --out <dir> [--std-lib <dir>]
+  btxc test --input <pack-dir-or-root> [--filter <glob>] [--std-lib <dir>]
+  btxc snoop-inspect --file <btsnoop_hci.log> [--mac <MAC>] [--channel <ch>] [--segment <name=start..end> ...] --out <dir>"""
 
 fun main(args: Array<String>) {
     val exitCode = runCli(args)
@@ -30,15 +38,23 @@ internal fun runCli(args: Array<String>): Int {
             null, "compile" -> setOf("--input", "--out", "--target-schema")
             "list-templates" -> emptySet()
             "init" -> setOf("--family", "--id", "--name", "--mixins", "--out")
+            "test" -> setOf("--input", "--filter")
+            "snoop-inspect" -> setOf("--file", "--mac", "--channel", "--segment", "--out")
             else -> throw BtxcException("Unknown command '$command'\n$USAGE")
         }
         val options = mutableMapOf<String, String>()
+        val repeatable = mutableMapOf<String, MutableList<String>>()
         var i = if (command == null) 0 else 1
         while (i < args.size) {
             val flag = args[i++]
             if (flag != "--std-lib" && flag !in allowed) throw BtxcException("Unknown argument '$flag'\n$USAGE")
-            options[flag] = args.getOrNull(i++)?.takeUnless { it.startsWith("--") || it.isBlank() }
+            val value = args.getOrNull(i++)?.takeUnless { it.startsWith("--") || it.isBlank() }
                 ?: throw BtxcException("Missing value for $flag")
+            if (flag == "--segment") {
+                repeatable.getOrPut(flag) { mutableListOf() }.add(value)
+            } else {
+                options[flag] = value
+            }
         }
         fun required(key: String) = options[key] ?: throw BtxcException("Missing required $key\n$USAGE")
         val library = StdLibraryResolver(options["--std-lib"]?.let { Path.of(it) })
@@ -48,6 +64,37 @@ internal fun runCli(args: Array<String>): Int {
                 library, Path.of(required("--out")), required("--id"), required("--name"),
                 required("--family"), options["--mixins"]?.split(',')?.map { it.trim() }.orEmpty(),
             )
+            "test" -> {
+                val summary = BtxcFixtureCommand.run(
+                    inputPath = Path.of(required("--input")),
+                    library = library,
+                    filterGlob = options["--filter"],
+                )
+                return if (summary.allPassed) 0 else 1
+            }
+            "snoop-inspect" -> {
+                val snoopFile = Path.of(required("--file")).toAbsolutePath().normalize()
+                val outDir = Path.of(required("--out")).toAbsolutePath().normalize()
+                val segments = repeatable["--segment"].orEmpty().map(TimeSegmentSpec::parse)
+                val packets = BtsnoopReader.read(snoopFile)
+                val trace = HciL2capDecoder.decode(
+                    packets = packets,
+                    macFilter = options["--mac"],
+                    channelFilter = options["--channel"],
+                )
+                val analysis = ProtocolDiffAnalyzer.analyze(trace, segments)
+                val outputs = SnoopDraftExporter.export(
+                    outDir = outDir,
+                    sourceFile = snoopFile,
+                    trace = trace,
+                    analysis = analysis,
+                    segments = segments,
+                )
+                println(
+                    "Inspected ${trace.frames.size} app frame(s) across ${analysis.channelStats.size} channel(s) -> " +
+                        "${outputs.reportMarkdown.fileName}, ${outputs.capturedFixture.fileName}, ${outputs.draftDefinition.fileName}",
+                )
+            }
             else -> compilePackages(
                 library, Path.of(required("--input")).toAbsolutePath().normalize(),
                 Path.of(required("--out")).toAbsolutePath().normalize(),

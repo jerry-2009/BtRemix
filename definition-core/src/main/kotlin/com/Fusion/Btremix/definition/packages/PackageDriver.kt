@@ -23,6 +23,8 @@ class PackageDriver internal constructor(val entry: String, bytes: ByteArray) {
         const val RUNTIME = "quickjs-v1"
         const val DEFAULT_ENTRY = "driver/driver.js"
         const val MAX_BYTES = 256 * 1024
+
+        fun fromBytes(bytes: ByteArray, entry: String = DEFAULT_ENTRY): PackageDriver = PackageDriver(entry, bytes)
     }
 }
 

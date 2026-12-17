@@ -37,7 +37,7 @@ import java.time.Clock
  * a request message, decoding response messages and single/multi-state inbound frames (including TLV
  * extraction, structured message decoding, skip guards, and throttled decode diagnostics).
  */
-internal class DeclarativeProtocolSupport(
+class DeclarativeProtocolSupport(
     private val definition: LoadedDeviceDefinition,
     clock: Clock = Clock.systemUTC(),
     private val getState: suspend (String) -> StateValue?,

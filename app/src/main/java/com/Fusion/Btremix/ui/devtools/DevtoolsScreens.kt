@@ -186,6 +186,7 @@ fun StudioScreen(viewModel: StudioViewModel, modifier: Modifier = Modifier) {
         onSelectTemplate = viewModel::loadTemplate,
         onSelectInstalledPackage = viewModel::loadFromInstalledPackage,
         onImportJson = viewModel::importJson,
+        onImportFixture = viewModel::importFixture,
         onInstallToApp = viewModel::installToApp,
         onDismissInstallConflict = viewModel::dismissInstallConflict,
         onTogglePreviewScope = viewModel::togglePreviewScope,

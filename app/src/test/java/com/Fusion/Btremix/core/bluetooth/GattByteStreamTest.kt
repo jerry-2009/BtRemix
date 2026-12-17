@@ -164,8 +164,8 @@ class GattByteStreamTest {
     @Test
     fun gattByteStreamSource_hasNoHigherLayerImports() {
         val candidates = listOf(
-            File("src/main/java/com/Fusion/Btremix/core/bluetooth/GattByteStream.kt"),
-            File("app/src/main/java/com/Fusion/Btremix/core/bluetooth/GattByteStream.kt"),
+            File("../definition-runtime/src/main/kotlin/com/Fusion/Btremix/core/bluetooth/GattByteStream.kt"),
+            File("definition-runtime/src/main/kotlin/com/Fusion/Btremix/core/bluetooth/GattByteStream.kt"),
         )
         val source = candidates.firstOrNull(File::isFile)
             ?: error("Cannot locate GattByteStream.kt from ${File("").absolutePath}")

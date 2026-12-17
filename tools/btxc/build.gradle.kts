@@ -22,6 +22,8 @@ application {
 
 dependencies {
     implementation(project(":definition-core"))
+    implementation(project(":definition-runtime"))
+    implementation(project(":driver-runtime-quickjs"))
     implementation(project(":protocol-extension-api"))
     implementation(project(":vendor:testbed"))
     testImplementation(libs.junit)
@@ -59,4 +61,20 @@ tasks.processResources {
         into("std")
     }
     from(stdIndex) { into("std") }
+}
+
+val quickJsNativeDir = rootProject.file("driver-runtime-quickjs/build/native")
+val quickJsNativeLib = quickJsNativeDir.resolve(System.mapLibraryName("btremix_driver"))
+
+tasks.test {
+    dependsOn(":driver-runtime-quickjs:buildDesktop")
+    inputs.file(quickJsNativeLib)
+    inputs.dir(rootProject.file("packs/examples"))
+    inputs.dir(rootProject.file("packs/xiaomi.mma"))
+    systemProperty("java.library.path", quickJsNativeDir.absolutePath)
+}
+
+tasks.named<JavaExec>("run") {
+    dependsOn(":driver-runtime-quickjs:buildDesktop")
+    systemProperty("java.library.path", quickJsNativeDir.absolutePath)
 }

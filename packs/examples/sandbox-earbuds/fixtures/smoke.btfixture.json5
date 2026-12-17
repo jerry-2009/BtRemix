@@ -1,0 +1,25 @@
+{
+  name: "sandbox_earbuds_smoke",
+  transport: "rfcomm",
+  cases: [
+    {
+      name: "handshake_chunked_and_anc_control",
+      steps: [
+        { op: "connect" },
+        { op: "assertTx", channel: "default", hex: "01" },
+        // Split challenge packet across two chunks to test JS driver buffering
+        { op: "rx", channel: "default", chunks: ["02 00 01", "02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F"] },
+        { op: "assertTx", channel: "default", hex: "03 A3 90 D0 79 B8 7A 44 ??" },
+        { op: "rx", channel: "default", hex: "04" },
+        { op: "awaitReady" },
+        { op: "rx", channel: "default", hex: "05 50 5B 01" },
+        { op: "assertState", key: "battery.left", equals: 80 },
+        { op: "assertState", key: "battery.right", equals: 91 },
+        { op: "assertState", key: "ancMode", equals: "anc" },
+        { op: "action", id: "anc.setMode", params: { mode: "ambient" } },
+        { op: "assertTx", channel: "default", hex: "06 02" },
+        { op: "assertState", key: "ancMode", equals: "ambient" },
+      ],
+    },
+  ],
+}

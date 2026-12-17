@@ -56,6 +56,7 @@ android {
 
 dependencies {
     implementation(project(":definition-core"))
+    implementation(project(":definition-runtime"))
     implementation(project(":driver-runtime-quickjs"))
     implementation(project(":protocol-extension-api"))
     implementation(project(":vendor:testbed"))

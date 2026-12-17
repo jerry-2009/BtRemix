@@ -29,6 +29,7 @@ dependencyResolutionManagement {
 rootProject.name = "BtRemix"
 include(":app")
 include(":definition-core")
+include(":definition-runtime")
 include(":protocol-extension-api")
 include(":tools:btxc")
 include(":vendor:testbed")

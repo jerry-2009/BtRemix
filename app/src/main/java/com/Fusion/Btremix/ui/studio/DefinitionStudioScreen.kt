@@ -92,6 +92,7 @@ fun DefinitionStudioScreen(
     onSelectTemplate: (String) -> Unit = {},
     onSelectInstalledPackage: (String) -> Unit = {},
     onImportJson: (Uri) -> Unit = {},
+    onImportFixture: (Uri) -> Unit = {},
     onInstallToApp: (Boolean) -> Unit = {},
     onDismissInstallConflict: () -> Unit = {},
     onTogglePreviewScope: () -> Unit = {},
@@ -106,6 +107,9 @@ fun DefinitionStudioScreen(
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportJson(uri)
+    }
+    val fixtureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportFixture(uri)
     }
 
     Column(
@@ -256,6 +260,7 @@ fun DefinitionStudioScreen(
                 StudioTab.PREVIEW -> StudioPreviewTab(
                     state = state,
                     onToggleSimulation = onToggleSimulation,
+                    onImportFixture = { fixtureLauncher.launch(arrayOf("*/*")) },
                     onTogglePreviewScope = onTogglePreviewScope,
                     onAction = onAction,
                     onChangeGate = onChangeGate,

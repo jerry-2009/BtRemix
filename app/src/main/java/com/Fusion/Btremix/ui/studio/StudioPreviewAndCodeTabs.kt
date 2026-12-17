@@ -67,6 +67,7 @@ import com.Fusion.Btremix.ui.theme.DcSpacing
 internal fun StudioPreviewTab(
     state: StudioUiState,
     onToggleSimulation: () -> Unit,
+    onImportFixture: () -> Unit,
     onTogglePreviewScope: () -> Unit,
     onAction: (DeviceAction) -> Unit,
     onChangeGate: (String, String) -> Unit,
@@ -97,29 +98,44 @@ internal fun StudioPreviewTab(
 
         // Simulator control bar
         DcCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (state.simulator != null) "模拟设备运行中" else "实时渲染预览",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        if (state.simulator == null) "启动虚拟设备后可直接点击下方控件测试收发包"
-                        else "${preview.definition.id} v${preview.definition.manifest.version}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (state.simulator != null) "模拟设备运行中" else "实时渲染预览",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            if (state.simulator == null) "启动虚拟设备或导入 .btfixture.json5 离线回放"
+                            else "${preview.definition.id} v${preview.definition.manifest.version}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(onClick = onToggleSimulation, enabled = !state.busy) {
+                        Icon(
+                            if (state.simulator == null) Icons.Rounded.PlayArrow else Icons.Rounded.Stop,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (state.simulator == null) "启动模拟" else "停止模拟")
+                    }
                 }
-                Button(onClick = onToggleSimulation, enabled = !state.busy) {
-                    Icon(
-                        if (state.simulator == null) Icons.Rounded.PlayArrow else Icons.Rounded.Stop,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (state.simulator == null) "启动模拟" else "停止模拟")
+                OutlinedButton(
+                    onClick = onImportFixture,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("导入 .btfixture.json5 回放")
                 }
             }
+        }
+
+        state.fixtureReplay?.let { replay ->
+            FixtureReplayResultCard(replay)
         }
 
         // Rendered device page
@@ -148,6 +164,62 @@ internal fun StudioPreviewTab(
                 onNotificationHex = onNotificationHex,
                 onInject = onInject,
             )
+        }
+    }
+}
+
+@Composable
+private fun FixtureReplayResultCard(replay: FixtureReplayUiState) {
+    DcCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Fixture 回放 · ${replay.suiteName}",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    if (replay.error != null) "错误" else "${replay.passedCount}/${replay.totalCount} 通过",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (replay.error == null && replay.passedCount == replay.totalCount) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                )
+            }
+            Text(
+                replay.fileName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            replay.error?.let { err ->
+                Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            replay.cases.forEach { caseResult ->
+                val status = if (caseResult.passed) "PASS" else "FAIL"
+                val color = if (caseResult.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                Text(
+                    "$status · ${caseResult.name} (${caseResult.stepsExecuted} steps)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = color,
+                )
+                caseResult.failure?.let { f ->
+                    Text(
+                        "Step #${f.stepIndex} (${f.opName}): ${f.message}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    f.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }

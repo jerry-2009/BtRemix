@@ -1,0 +1,27 @@
+{
+  name: "standard_earbuds_smoke",
+  transport: "gatt",
+  cases: [
+    {
+      name: "battery_refresh_and_anc_switch",
+      steps: [
+        { op: "connect" },
+        { op: "awaitReady" },
+        { op: "action", id: "battery.refresh" },
+        { op: "assertTx", channel: "default", hex: "AA 55 10 00 00" },
+        // Split response across two BLE notifications to verify stream reassembly:
+        // left=80 (0x50), right=65 + charging (0xC1), case=95 (0x5F)
+        { op: "rx", channel: "default", chunks: ["AA 55 90", "03 00 50 C1 5F"] },
+        { op: "awaitAction", expect: "success" },
+        { op: "assertState", key: "battery.left", equals: 80 },
+        { op: "assertState", key: "battery.right", equals: 65 },
+        { op: "assertState", key: "battery.rightCharging", equals: true },
+        { op: "assertState", key: "battery.case", equals: 95 },
+        { op: "action", id: "anc.setMode", params: { mode: "anc" } },
+        { op: "assertTx", channel: "default", hex: "AA 55 30 01 00 05" },
+        { op: "rx", channel: "default", hex: "AA 55 B0 00 00" },
+        { op: "assertState", key: "ancMode", equals: "anc" },
+      ],
+    },
+  ],
+}
