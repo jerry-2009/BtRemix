@@ -14,7 +14,6 @@ import com.Fusion.Btremix.protocol.vectors.requiredObject
 import com.Fusion.Btremix.protocol.vectors.requiredString
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.vendor.testbed.ReferenceChallengeExtension
-import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
 import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -309,7 +308,6 @@ class SamplePackageTest {
     private val registry = ProtocolExtensionRegistry(
         listOf(
             ReferenceChallengeExtension(),
-            XiaomiMmaAuthExtension(),
         ),
     )
 

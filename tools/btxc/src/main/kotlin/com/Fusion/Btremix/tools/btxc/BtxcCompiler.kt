@@ -14,7 +14,6 @@ import com.Fusion.Btremix.definition.validator.DefinitionValidator
 import com.Fusion.Btremix.definition.validator.ValidationSeverity
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.vendor.testbed.ReferenceChallengeExtension
-import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.streams.toList
@@ -41,7 +40,6 @@ class BtxcCompiler(
     private val extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(
         listOf(
             ReferenceChallengeExtension(),
-            XiaomiMmaAuthExtension(),
         ),
     ),
     private val library: StdLibraryResolver = StdLibraryResolver(),

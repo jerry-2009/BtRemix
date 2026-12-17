@@ -2,7 +2,6 @@ package com.Fusion.Btremix
 
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.vendor.testbed.ReferenceChallengeExtension
-import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
 
 /**
  * Application composition root for compiled first-party protocol extensions.
@@ -14,6 +13,5 @@ internal fun firstPartyProtocolExtensions(): ProtocolExtensionRegistry =
     ProtocolExtensionRegistry(
         listOf(
             ReferenceChallengeExtension(),
-            XiaomiMmaAuthExtension(),
         ),
     )

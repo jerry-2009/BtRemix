@@ -1,5 +1,5 @@
 // RCSP layout from samples/_templates/xiaomi.rcsp.base.btdsl.json5.
-// For authenticated variants explicitly mix in @std/shared/xiaomi-mma-auth.btdsl.json5.
+// For MMA-authenticated variants use a .dcpkg v2 QuickJS sandbox driver (see packs/xiaomi.mma and docs/SANDBOX_DRIVERS.md).
 {
   $extends: "../shared/device.btdsl.json5",
   $params: {

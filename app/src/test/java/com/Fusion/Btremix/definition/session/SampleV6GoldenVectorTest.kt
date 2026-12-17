@@ -1,26 +1,30 @@
 package com.Fusion.Btremix.definition.session
 
+import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
 import com.Fusion.Btremix.definition.simulator.DeviceSimulator
 import com.Fusion.Btremix.device.runtime.ActionResult
+import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.driver.DriverCryptoProvider
+import com.Fusion.Btremix.driver.QuickJsVm
+import com.Fusion.Btremix.driver.StandardDriverCrypto
 import com.Fusion.Btremix.melody.config.MelodyManagedDevice
 import com.Fusion.Btremix.melody.projection.MelodyCapabilityMap
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
 import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
 import com.Fusion.Btremix.melody.projection.MelodyUiRouting
-import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
-import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -32,9 +36,7 @@ import org.junit.Test
 class SampleV6GoldenVectorTest {
     private val clock = Clock.fixed(Instant.parse("2026-12-12T00:00:00Z"), ZoneOffset.UTC)
     private val compiler = BtxcCompiler()
-    private val validator = DevicePackageValidator(
-        ProtocolExtensionRegistry(listOf(XiaomiMmaAuthExtension())),
-    )
+    private val validator = DevicePackageValidator()
 
     @Test
     fun redmiBuds6V6Compiled_decodesBatteryAndAncGoldenFrames(): Unit = runBlocking {
@@ -64,30 +66,62 @@ class SampleV6GoldenVectorTest {
     }
 
     @Test
-    fun xiaomiMmaV6Compiled_decodesBatteryAndNoiseGoldenFrames(): Unit = runBlocking {
-        val definition = compileSample("xiaomi.mma")
-        val stateStore = mutableMapOf<String, StateValue>()
-        val support = DeclarativeProtocolSupport(definition, clock) { stateStore[it] }
-
-        val batteryDecoder = definition.protocol.inboundDecoders.getValue("battery")
-        // payload: 04 07 55 D0 64 -> L=85(false), R=80(true), Case=100(false)
-        val batteryOutcome = support.decodeInbound(
-            batteryDecoder,
-            byteArrayOf(0x04, 0x07, 0x55, 0xD0.toByte(), 0x64),
-        ) as DecodeOutcome.Decoded
-        assertEquals(StateValue.IntValue(85), batteryOutcome.values["battery.left"])
-        assertEquals(StateValue.BooleanValue(false), batteryOutcome.values["battery.leftCharging"])
-        assertEquals(StateValue.IntValue(80), batteryOutcome.values["battery.right"])
-        assertEquals(StateValue.BooleanValue(true), batteryOutcome.values["battery.rightCharging"])
-        assertEquals(StateValue.IntValue(100), batteryOutcome.values["battery.case"])
-        assertEquals(StateValue.BooleanValue(false), batteryOutcome.values["battery.caseCharging"])
-
-        val noiseDecoder = definition.protocol.inboundDecoders.getValue("noise")
-        val noiseOutcome = support.decodeInbound(
-            noiseDecoder,
-            byteArrayOf(0x04, 0x00, 0x0B, 0x02),
-        ) as DecodeOutcome.Decoded
-        assertEquals(StateValue.StringValue("transparency"), noiseOutcome.values["noiseMode"])
+    fun xiaomiMmaV7Compiled_decodesBatteryAndNoiseGoldenFrames(): Unit = runBlocking {
+        val compiled = compiler.compile(findSamplesDir().resolve("xiaomi.mma/device.btdsl.json5"))
+        assertEquals(emptyList<String>(), compiled.warnings)
+        val pkg = validator.validate(DevicePackageReader().read(compiled.dcpkgBytes))
+        val fallback = StandardDriverCrypto()
+        val crypto = DriverCryptoProvider { operation, data, key, options ->
+            if (operation == "randomBytes") {
+                when (data.toInt()) {
+                    1 -> "10"
+                    16 -> "00000000000000000000000000000000"
+                    else -> fallback.compute(operation, data, key, options)
+                }
+            } else {
+                fallback.compute(operation, data, key, options)
+            }
+        }
+        val expectedChallengeReply = byteArrayOf(0x01) +
+            "d7aa553b54d77bb0c9db70fcc959a405".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val connection = FakeRfcommConnection(name = "Redmi Buds")
+        connection.onWrite = { frame ->
+            val command = frame[4].toInt() and 0xff
+            val seq = frame[7]
+            val payload = when (command) {
+                0x50 -> expectedChallengeReply
+                0x51 -> byteArrayOf(0x01)
+                // payload: 04 07 55 D0 64 -> L=85(false), R=80(true), Case=100(false)
+                0x02 -> byteArrayOf(0x04, 0x07, 0x55, 0xD0.toByte(), 0x64)
+                0xF3 -> byteArrayOf(0x04, 0x00, 0x0B, 0x02)
+                else -> error("Unexpected command 0x${command.toString(16)}")
+            }
+            val param = byteArrayOf(0x00, seq) + payload
+            connection.emit(
+                byteArrayOf(
+                    0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte(),
+                    0x00, command.toByte(),
+                    (param.size ushr 8).toByte(), param.size.toByte(),
+                ) + param + byteArrayOf(0xEF.toByte()),
+            )
+        }
+        val session = DefinitionSessionFactory(
+            runtime = DefaultDeviceRuntime(clock),
+            dispatcher = Dispatchers.Unconfined,
+            driverFactory = { QuickJsVm(crypto) },
+            resolveDriver = { pkg.driver },
+        ).openStream(BleDevice("00:11:22:33:44:55", "Redmi Buds"), connection, pkg.definition)
+        try {
+            assertEquals(StateValue.IntValue(85), session.state.value("battery.left"))
+            assertEquals(StateValue.BooleanValue(false), session.state.value("battery.leftCharging"))
+            assertEquals(StateValue.IntValue(80), session.state.value("battery.right"))
+            assertEquals(StateValue.BooleanValue(true), session.state.value("battery.rightCharging"))
+            assertEquals(StateValue.IntValue(100), session.state.value("battery.case"))
+            assertEquals(StateValue.BooleanValue(false), session.state.value("battery.caseCharging"))
+            assertEquals(StateValue.StringValue("transparency"), session.state.value("noiseMode"))
+        } finally {
+            session.close()
+        }
     }
 
     @Test

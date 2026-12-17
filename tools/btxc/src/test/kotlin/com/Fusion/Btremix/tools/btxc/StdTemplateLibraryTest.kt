@@ -5,8 +5,6 @@ import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
 import com.Fusion.Btremix.protocol.api.SequenceFunction
-import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
-import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
 import java.nio.file.Files
 import java.nio.file.Path
 import org.junit.Assert.assertArrayEquals
@@ -27,7 +25,7 @@ class StdTemplateLibraryTest {
     private val root get() = folder.root.toPath()
     private val families = listOf("gatt-tlv", "rfcomm-delimited", "rfcomm-length-prefixed", "l2cap-framed", "xiaomi-rcsp")
     private val mixins = listOf("battery-lrc", "anc-3mode", "anc-strength", "wear-detection", "melody-standard")
-    private val validator = DevicePackageValidator(ProtocolExtensionRegistry(listOf(XiaomiMmaAuthExtension())))
+    private val validator = DevicePackageValidator()
 
     private fun write(name: String, text: String): Path {
         val path = root.resolve(name)
@@ -241,12 +239,11 @@ class StdTemplateLibraryTest {
         assertEquals("data", handoff.protocol.transactions.getValue("anc.level").channel)
         assertEquals("data", handoff.protocol.inboundDecoders.getValue("ancLevel").channel)
         assertTrue(compile("xiaomi-rcsp", "").manifest.extensions.isEmpty())
-        val auth = compile(
+        val rcspBattery = compile(
             "xiaomi-rcsp", "ackTimeoutMs: 900",
-            "\$mixins: ['@std/shared/xiaomi-mma-auth.btdsl.json5', '@std/mixins/battery-lrc.mixin.btdsl.json5']",
+            "\$mixins: ['@std/mixins/battery-lrc.mixin.btdsl.json5']",
         )
-        assertEquals("xiaomi.mma.auth", auth.manifest.extensions.single().id)
-        assertTrue(auth.protocol.initialization.single().required)
-        assertEquals(900L, auth.protocol.transactions.getValue("battery.get").timeout?.inWholeMilliseconds)
+        assertTrue(rcspBattery.manifest.extensions.isEmpty())
+        assertEquals(900L, rcspBattery.protocol.transactions.getValue("battery.get").timeout?.inWholeMilliseconds)
     }
 }

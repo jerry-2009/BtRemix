@@ -59,7 +59,6 @@ dependencies {
     implementation(project(":driver-runtime-quickjs"))
     implementation(project(":protocol-extension-api"))
     implementation(project(":vendor:testbed"))
-    implementation(project(":vendor:xiaomi"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -94,5 +93,6 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.file("driver-runtime-quickjs/build/native/${System.mapLibraryName("btremix_driver")}"))
     systemProperty("java.library.path", rootProject.file("driver-runtime-quickjs/build/native").absolutePath)
     inputs.dir(rootProject.file("packs/examples/sandbox-earbuds"))
+    inputs.dir(rootProject.file("packs/xiaomi.mma"))
     inputs.file(rootProject.file("packs/examples/standard-earbuds/device.btdsl.json5"))
 }

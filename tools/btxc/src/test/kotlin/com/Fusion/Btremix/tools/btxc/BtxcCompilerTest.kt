@@ -6,7 +6,6 @@ import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.vendor.testbed.ReferenceChallengeExtension
-import com.Fusion.Btremix.vendor.xiaomi.XiaomiMmaAuthExtension
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -141,18 +140,18 @@ class BtxcCompilerTest {
     @Test
     fun btxcCompiler_compilesAllFourSamples_deterministically_withZeroWarnings() {
         val samplesRoot = findSamplesDir()
-        val sampleFiles = listOf(
+        val v6Samples = listOf(
             samplesRoot.resolve("lab.multifeature/device.btdsl.json5"),
             samplesRoot.resolve("xiaomi.redmi_buds6/device.btdsl.json5"),
-            samplesRoot.resolve("xiaomi.mma/device.btdsl.json5"),
             samplesRoot.resolve("sony.wf1000xm3/device.btdsl.json5"),
         )
+        val mmaSample = samplesRoot.resolve("xiaomi.mma/device.btdsl.json5")
         val compiler = BtxcCompiler()
         val validator = DevicePackageValidator(
-            ProtocolExtensionRegistry(listOf(ReferenceChallengeExtension(), XiaomiMmaAuthExtension())),
+            ProtocolExtensionRegistry(listOf(ReferenceChallengeExtension())),
         )
 
-        sampleFiles.forEach { file ->
+        v6Samples.forEach { file ->
             val first = compiler.compile(file, targetSchema = DefinitionSchema.VERSION_V6)
             val second = compiler.compile(file, targetSchema = DefinitionSchema.VERSION_V6)
             assertEquals(emptyList<String>(), first.warnings)
@@ -163,6 +162,16 @@ class BtxcCompilerTest {
             val pkg = validator.validate(DevicePackageReader().read(first.dcpkgBytes))
             assertEquals(first.packageId, pkg.definition.manifest.id)
         }
+
+        val mmaFirst = compiler.compile(mmaSample, targetSchema = DefinitionSchema.VERSION_V7)
+        val mmaSecond = compiler.compile(mmaSample, targetSchema = DefinitionSchema.VERSION_V7)
+        assertEquals(emptyList<String>(), mmaFirst.warnings)
+        assertEquals(DefinitionSchema.VERSION_V7, mmaFirst.schemaVersion)
+        assertArrayEquals(mmaFirst.dcpkgBytes, mmaSecond.dcpkgBytes)
+        assertEquals(sha256Hex(mmaFirst.dcpkgBytes), sha256Hex(mmaSecond.dcpkgBytes))
+        val mmaPkg = validator.validate(DevicePackageReader().read(mmaFirst.dcpkgBytes))
+        assertEquals("xiaomi.mma", mmaPkg.definition.manifest.id)
+        assertEquals(2, mmaPkg.packageFormat)
     }
 
     @Test

@@ -24,7 +24,6 @@ dependencies {
     implementation(project(":definition-core"))
     implementation(project(":protocol-extension-api"))
     implementation(project(":vendor:testbed"))
-    implementation(project(":vendor:xiaomi"))
     testImplementation(libs.junit)
 }
 

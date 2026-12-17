@@ -1,0 +1,148 @@
+// Xiaomi MMA authenticated v7 Definition source compiled via `:tools:btxc`.
+{
+  manifest: {
+    id: "xiaomi.mma",
+    displayName: "Xiaomi / Redmi Buds (MMA)",
+    version: "2.0.0",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    author: "FusionBT",
+    deviceType: "earbuds",
+    description: "MMA control profile for Xiaomi and Redmi TWS devices using the verified default-link-key authentication path in a QuickJS sandbox driver.",
+    capabilities: ["authentication", "battery", "noise-control"],
+    requires: ["driver.sandbox.v1"],
+    matchers: [
+      {
+        type: "nameRegex",
+        value: "(?i).*(xiaomi|redmi).*(buds|earbuds).*",
+        priority: 60,
+      },
+    ],
+  },
+  protocol: {
+    transport: {
+      type: "rfcomm",
+      service: "0000FD2D-0000-1000-8000-00805F9B34FB",
+      fallbackServices: [
+        "00001101-0000-1000-8000-008584D01810",
+      ],
+      bonded: true,
+    },
+  },
+  enums: {
+    noiseMode: [
+      { key: "off", code: 0, label: "Off" },
+      { key: "anc", code: 1, label: "Noise canceling" },
+      { key: "transparency", code: 2, label: "Transparency" },
+      { key: "unsupported", code: 0xff, label: "Unsupported" },
+      { key: "unknown", code: 0xfe, label: "Unknown" },
+    ],
+    noiseControlMode: [
+      { key: "off", code: 0, label: "Off" },
+      { key: "anc", code: 1, label: "Noise canceling" },
+      { key: "transparency", code: 2, label: "Transparency" },
+    ],
+  },
+  states: {
+    authenticated: {
+      type: "boolean",
+      displayName: "Authenticated",
+      default: false,
+    },
+    "battery.left": {
+      type: "integer",
+      displayName: "Left earbud",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.right": {
+      type: "integer",
+      displayName: "Right earbud",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.case": {
+      type: "integer",
+      displayName: "Charging case",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.leftCharging": {
+      type: "boolean",
+      displayName: "Left earbud charging",
+      default: false,
+    },
+    "battery.rightCharging": {
+      type: "boolean",
+      displayName: "Right earbud charging",
+      default: false,
+    },
+    "battery.caseCharging": {
+      type: "boolean",
+      displayName: "Charging case charging",
+      default: false,
+    },
+    noiseMode: {
+      type: "enum",
+      displayName: "Noise control",
+      default: "unknown",
+      enumRef: "noiseMode",
+    },
+  },
+  actions: {
+    "battery.refresh": {
+      displayName: "Refresh battery",
+    },
+    "noise.refresh": {
+      displayName: "Refresh noise control",
+    },
+    "noise.setMode": {
+      displayName: "Set noise control",
+      parameters: [
+        {
+          name: "value",
+          type: "enum",
+          enumRef: "noiseControlMode",
+        },
+      ],
+    },
+  },
+  ui: {
+    title: "Xiaomi / Redmi Buds",
+    children: [
+      {
+        type: "section",
+        title: "Status",
+        children: [
+          { type: "value", state: "authenticated" },
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "progress", state: "battery.case" },
+          { type: "button", label: "Refresh battery", action: "battery.refresh" },
+        ],
+      },
+      {
+        type: "section",
+        title: "Noise control",
+        children: [
+          {
+            type: "segmented",
+            state: "noiseMode",
+            action: "noise.setMode",
+            options: ["off", "anc", "transparency"],
+          },
+          { type: "button", label: "Refresh noise control", action: "noise.refresh" },
+        ],
+      },
+    ],
+  },
+}
