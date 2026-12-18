@@ -22,10 +22,25 @@ class FixtureRunnerTest {
         Path.of("../../packs/examples"),
     ).first { Files.isDirectory(it) }
 
+    private val packsRoot: Path = examplesRoot.parent
+
     @Test
     fun cliTest_runsDeclarativeV6AndSandboxV7Examples() {
         val exitCode = runCli(arrayOf("test", "--input", examplesRoot.toString()))
         assertEquals(0, exitCode)
+    }
+
+    @Test
+    fun cliTest_runsDecoupledXiaomiAndOverlayEarbudsWithDriverLib() {
+        val driversDir = packsRoot.resolve("drivers")
+        assertEquals(
+            0,
+            runCli(arrayOf("test", "--input", packsRoot.resolve("xiaomi.mma").toString(), "--driver-lib", driversDir.toString())),
+        )
+        assertEquals(
+            0,
+            runCli(arrayOf("test", "--input", examplesRoot.resolve("overlay-earbuds").toString(), "--driver-lib", driversDir.toString())),
+        )
     }
 
     @Test

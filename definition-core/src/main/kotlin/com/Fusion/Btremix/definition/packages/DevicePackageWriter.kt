@@ -23,11 +23,12 @@ object DevicePackageWriter {
         driverBytes: ByteArray? = null,
         packageFormat: Int = if (driverBytes == null) 1 else 2,
         driverEntry: String = PackageDriver.DEFAULT_ENTRY,
+        driverRole: DriverRole = DriverRole.STANDALONE,
     ): ByteArray {
         require(packageFormat in DevicePackageFormat.SUPPORTED && (driverBytes == null || packageFormat == 2))
         requireSafePackagePath(entry)
         require(entry.endsWith(".json", ignoreCase = true))
-        val driver = driverBytes?.let { PackageDriver(driverEntry, it) }
+        val driver = driverBytes?.let { PackageDriver.fromBytes(it, driverEntry, driverRole) }
         val output = ByteArrayOutputStream()
         val orderedAssets = if (fixedMtimeMillis != null) {
             assets.sortedBy { it.first }
@@ -62,6 +63,9 @@ object DevicePackageWriter {
         append("  \"entry\": ${JsonWriter.quote(entry)}")
         if (driver != null) {
             append(",\n  \"driver\": {\"runtime\":\"${PackageDriver.RUNTIME}\",")
+            if (driver.role == DriverRole.OVERLAY) {
+                append("\"role\":\"${driver.role.wireName}\",")
+            }
             append("\"entry\":\"${driver.entry}\",\"sha256\":\"${driver.sha256}\"}")
         }
         append("\n}\n")

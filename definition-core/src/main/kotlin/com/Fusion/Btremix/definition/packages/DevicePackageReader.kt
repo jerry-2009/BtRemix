@@ -130,7 +130,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
         val packageJsonBytes = entries["package.json"]
             ?: throw PackageException(PackageError.MissingEntry("package.json", "package.json"))
         val packageJson = String(packageJsonBytes, Charsets.UTF_8)
-        val entryPath = readEntryPath(packageJson, driver)
+        val (entryPath, driverRole) = readEntryPath(packageJson, driver)
         requireSafePackagePath(entryPath, sourceName)
         val definitionBytes = entries[entryPath]
             ?: throw PackageException(PackageError.MissingEntry(entryPath, "package.json.entry"))
@@ -140,12 +140,12 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
             packageJson = packageJson,
             entryPath = entryPath,
             definitionJson = String(definitionBytes, Charsets.UTF_8),
-            driver = driver,
+            driver = if (driver != null && driverRole != null) driver.withRole(driverRole) else driver,
             assets = entries.keys.filter { it.startsWith("assets/") }.sorted(),
         )
     }
 
-    private fun readEntryPath(packageJson: String, driver: PackageDriver?): String {
+    private fun readEntryPath(packageJson: String, driver: PackageDriver?): Pair<String, DriverRole?> {
         val root = try {
             JsonParser.parse(packageJson)
         } catch (error: JsonParseException) {
@@ -158,13 +158,13 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
         }
         val obj = root as? JsonValue.Object
             ?: throw PackageException(PackageError.UnsupportedFormat("package.json must be a JSON object", "package.json"))
-        verifyDriver(obj, driver)
+        val driverRole = verifyDriver(obj, driver)
         val entry = (obj.values["entry"] as? JsonValue.StringValue)?.value
             ?: throw PackageException(PackageError.MissingEntry("entry", "package.json.entry"))
         if (entry.isBlank()) {
             throw PackageException(PackageError.MissingEntry("entry", "package.json.entry"))
         }
-        return entry
+        return entry to driverRole
     }
 
     private fun readEntry(zip: ZipInputStream, name: String, limit: Long): ByteArray {

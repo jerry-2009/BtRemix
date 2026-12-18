@@ -70,7 +70,18 @@ class DriverSandboxService : Service() {
                 // Backstop if native code ever stops polling the 100 ms interrupt.
                 val kill = watchdog.schedule({ Process.killProcess(Process.myPid()) }, 2, TimeUnit.SECONDS)
                 try {
-                    val commands = if (load) vm.load(input) else vm.dispatch(input)
+                    val commands = if (load) {
+                        require(input.size <= DriverBundleWire.MAX_ENCODED_BYTES) {
+                            "Driver load payload exceeds ${DriverBundleWire.MAX_ENCODED_BYTES} bytes"
+                        }
+                        if (DriverBundleWire.isEncoded(input)) {
+                            vm.loadBundle(DriverBundleWire.decode(input))
+                        } else {
+                            vm.load(input)
+                        }
+                    } else {
+                        vm.dispatch(input)
+                    }
                     reply.complete("", DriverWire.encode(commands))
                 } catch (error: Throwable) {
                     runCatching { reply.complete((error as? DriverFailure)?.code ?: "driver.fault", byteArrayOf()) }
@@ -144,11 +155,18 @@ class IsolatedDriverFactory(private val context: Context) : DriverVmFactory {
             }
         }
 
-        override suspend fun load(source: ByteArray) = request(true, source)
+        override suspend fun load(source: ByteArray): List<DriverCommand> {
+            require(source.size <= DriverLimits.SCRIPT_BYTES)
+            return request(true, DriverBundleWire.encode(DriverLoadBundle(baseSource = source)))
+        }
+
+        override suspend fun loadBundle(bundle: DriverLoadBundle): List<DriverCommand> =
+            request(true, DriverBundleWire.encode(bundle))
+
         override suspend fun dispatch(event: ByteArray) = request(false, event)
 
         private suspend fun request(load: Boolean, bytes: ByteArray): List<DriverCommand> = mutex.withLock {
-            require(bytes.size <= if (load) DriverLimits.SCRIPT_BYTES else DriverLimits.MESSAGE_BYTES)
+            require(bytes.size <= if (load) DriverBundleWire.MAX_ENCODED_BYTES else DriverLimits.MESSAGE_BYTES)
             val reply = CompletableDeferred<ByteArray>()
             connection.await().execute(load, bytes, object : IDriverReply.Stub() {
                 override fun complete(error: String, output: ByteArray) {

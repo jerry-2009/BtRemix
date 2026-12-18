@@ -1,0 +1,12 @@
+{
+  driverFormat: 1,
+  id: "example.earbuds.driver",
+  version: "1.0.0",
+  displayName: "Example Shared Earbuds Driver",
+  author: "FusionBT",
+  description: "Reusable example earbuds driver demonstrating config injection, base exports, and overlay overrides.",
+  driver: {
+    runtime: "quickjs-v1",
+    entry: "driver/driver.js",
+  },
+}

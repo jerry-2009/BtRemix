@@ -20,6 +20,8 @@ sealed interface PackageError {
         PACKAGE_CONFLICT,
         SIZE_LIMIT_EXCEEDED,
         STORAGE_FAILURE,
+        MISSING_DRIVER_DEPENDENCY,
+        DRIVER_IN_USE,
     }
 
     data class InvalidZip(override val detail: String, override val path: String? = null) : PackageError {
@@ -61,6 +63,24 @@ sealed interface PackageError {
 
     data class StorageFailure(override val detail: String, override val path: String? = null) : PackageError {
         override val code: Code get() = Code.STORAGE_FAILURE
+    }
+
+    data class MissingDriverDependency(
+        val driverId: String,
+        val packageId: String,
+        override val detail: String = "missing required driver '$driverId' for package '$packageId'",
+        override val path: String? = "driverRef.id",
+    ) : PackageError {
+        override val code: Code get() = Code.MISSING_DRIVER_DEPENDENCY
+    }
+
+    data class DriverInUse(
+        val driverId: String,
+        val referencingPackageIds: List<String>,
+        override val detail: String = "driver '$driverId' is referenced by: ${referencingPackageIds.joinToString(", ")}",
+        override val path: String? = null,
+    ) : PackageError {
+        override val code: Code get() = Code.DRIVER_IN_USE
     }
 }
 

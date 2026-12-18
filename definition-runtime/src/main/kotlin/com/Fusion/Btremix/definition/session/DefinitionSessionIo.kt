@@ -84,7 +84,7 @@ internal class DefinitionSessionIo(
     lifecycle: Flow<DeviceLifecycleState>,
     dispatcher: CoroutineDispatcher,
 ) : SessionIo {
-    private val driverInput = Channel<Pair<String, ByteArray>>(capacity = 32)
+    private val driverInput = Channel<Pair<String, ByteArray>>(capacity = 64)
     internal val driverFrames = driverInput.receiveAsFlow()
     internal var driver: ScriptDriverSessionBinder? = null
 

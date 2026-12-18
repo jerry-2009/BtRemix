@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
+import com.Fusion.Btremix.definition.packages.DriverRole
 import com.Fusion.Btremix.definition.packages.InstalledPackage
 import com.Fusion.Btremix.ui.components.DcCard
 import com.Fusion.Btremix.ui.components.DcEmptyState
@@ -44,6 +45,7 @@ fun PackageDetailScreen(
     onToggle: (Boolean) -> Unit,
     onUninstall: () -> Unit,
     modifier: Modifier = Modifier,
+    drivers: List<DriverItemUi> = emptyList(),
 ) {
     val pkg = packages.firstOrNull { it.packageId == packageId }
     Column(modifier.fillMaxWidth()) {
@@ -59,6 +61,7 @@ fun PackageDetailScreen(
             verticalArrangement = Arrangement.spacedBy(DcSpacing.md),
         ) {
             HeaderCard(pkg)
+            DriverSection(pkg, drivers)
             CapabilitySection(pkg)
             MatcherSection(pkg)
             MetadataSection(pkg)
@@ -99,6 +102,40 @@ private fun HeaderCard(pkg: InstalledPackage) {
                     DcStatusChip(text = "已禁用", color = MaterialTheme.colorScheme.outline)
                 }
                 manifest.deviceType?.let { DcStatusChip(text = it, color = MaterialTheme.colorScheme.secondary) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriverSection(pkg: InstalledPackage, drivers: List<DriverItemUi>) {
+    val driverRef = pkg.devicePackage.definition.driverRef
+    val pkgDriver = pkg.devicePackage.driver
+    if (driverRef == null && pkgDriver == null) return
+
+    DcSectionHeader(title = "协议驱动")
+    DcCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+            val modeText = when {
+                driverRef != null && pkgDriver?.role == DriverRole.OVERLAY -> "外部引用驱动 + 私有覆盖脚本"
+                driverRef != null -> "外部引用驱动（零本地脚本）"
+                else -> "独立内联驱动"
+            }
+            DcMonoRow(label = "运行模式", value = modeText)
+            driverRef?.let { ref ->
+                DcMonoRow(label = "驱动标识", value = ref.id)
+                val resolved = drivers.firstOrNull { it.driverId == ref.id }
+                DcMonoRow(
+                    label = "驱动状态",
+                    value = resolved?.let { "已就绪 v${it.version}" } ?: "未加载",
+                )
+                if (ref.overrideActions.isNotEmpty()) {
+                    DcMonoRow(label = "声明接管动作", value = ref.overrideActions.sorted().joinToString(", "))
+                }
+            }
+            pkgDriver?.let { drv ->
+                DcMonoRow(label = "脚本入口", value = drv.entry)
+                DcMonoRow(label = "SHA-256", value = drv.sha256.take(16))
             }
         }
     }

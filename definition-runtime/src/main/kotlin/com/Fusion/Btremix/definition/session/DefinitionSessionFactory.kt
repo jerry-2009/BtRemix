@@ -18,7 +18,9 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.TransportChannelDefinition
 import com.Fusion.Btremix.definition.api.TransportDefinition
 import com.Fusion.Btremix.definition.api.TransportType
+import com.Fusion.Btremix.definition.json.JsonWriter
 import com.Fusion.Btremix.definition.packages.PackageDriver
+import com.Fusion.Btremix.driver.DriverLoadBundle
 import com.Fusion.Btremix.driver.DriverVmFactory
 import com.Fusion.Btremix.driver.DriverFailure
 import com.Fusion.Btremix.device.runtime.ActionResult
@@ -99,6 +101,12 @@ interface DefinitionBoundSession : ProtocolSession {
     val definition: LoadedDeviceDefinition
 }
 
+/** Resolved base and optional overlay scripts attached to a device definition. */
+data class ResolvedDriverBundle(
+    val base: PackageDriver,
+    val overlay: PackageDriver? = null,
+)
+
 /**
  * Opens a runtime session and wires a Definition while keeping protocol-controlled initialization
  * between `Initializing` and `Ready`.
@@ -111,6 +119,7 @@ class DefinitionSessionFactory(
     private val driverFactory: DriverVmFactory? = null,
     private val resolveDriver: (LoadedDeviceDefinition) -> PackageDriver? = { null },
     private val driverInitTimeoutMs: Long = 10_000,
+    private val resolveDriverBundle: ((LoadedDeviceDefinition) -> ResolvedDriverBundle?)? = null,
 ) {
     suspend fun open(
         device: BleDevice,
@@ -538,13 +547,22 @@ class DefinitionSessionFactory(
         io: DefinitionSessionIo?,
     ) {
         if (!definition.manifest.requiresDriver) return
-        val verified = resolveDriver(definition)
-        if (driverFactory == null || verified == null || io == null) {
+        val resolved = resolveDriverBundle?.invoke(definition)
+            ?: resolveDriver(definition)?.let { ResolvedDriverBundle(base = it) }
+        if (driverFactory == null || resolved == null || io == null) {
             throw DriverFailure("driver.fault", "Verified package driver or runtime unavailable")
         }
+        val configBytes = definition.driverRef?.config
+            ?.let { JsonWriter.write(it).encodeToByteArray() }
+            ?: "{}".encodeToByteArray()
+        val bundle = DriverLoadBundle(
+            baseSource = resolved.base.bytes,
+            configJson = configBytes,
+            overlaySource = resolved.overlay?.bytes,
+        )
         val binder = ScriptDriverSessionBinder(session, definition, io, driverFactory, dispatcher)
         io.driver = binder
-        binder.start(verified.bytes, driverInitTimeoutMs)
+        binder.start(bundle, driverInitTimeoutMs)
     }
 
     private suspend fun runInitialization(

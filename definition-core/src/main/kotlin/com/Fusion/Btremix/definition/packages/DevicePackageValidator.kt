@@ -57,10 +57,38 @@ class DevicePackageValidator(
             )
         }
         val definition = decodeDefinition(raw)
-        if (definition.manifest.requiresDriver != (raw.driver != null)) {
+        val hasDriver = raw.driver != null
+        val hasDriverRef = definition.driverRef != null
+        if (definition.manifest.requiresDriver != (hasDriver || hasDriverRef)) {
             throw PackageException(PackageError.MetadataMismatch(
-                "driver and driver.sandbox.v1 must be declared together", "manifest.requires",
+                "driver/driverRef and driver.sandbox.v1 must be declared together", "manifest.requires",
             ))
+        }
+        raw.driver?.let { pkgDriver ->
+            if (pkgDriver.role == DriverRole.STANDALONE && hasDriverRef) {
+                throw PackageException(
+                    PackageError.MetadataMismatch(
+                        detail = "standalone inline driver cannot be combined with driverRef",
+                        path = "driverRef",
+                    ),
+                )
+            }
+            if (pkgDriver.role == DriverRole.OVERLAY && !hasDriverRef) {
+                throw PackageException(
+                    PackageError.MetadataMismatch(
+                        detail = "overlay driver requires driverRef",
+                        path = "package.json.driver.role",
+                    ),
+                )
+            }
+            if (pkgDriver.role == DriverRole.OVERLAY && pkgDriver.bytes.size > PackageDriver.MAX_OVERLAY_BYTES) {
+                throw PackageException(
+                    PackageError.SizeLimitExceeded(
+                        detail = "overlay driver exceeds ${PackageDriver.MAX_OVERLAY_BYTES} bytes",
+                        path = pkgDriver.entry,
+                    ),
+                )
+            }
         }
         if (metadata.id != definition.manifest.id) {
             throw PackageException(

@@ -4,18 +4,39 @@
 (() => {
     "use strict";
 
-    const { transport, runtime, state, action, timers, crypto } = btremix;
+    const { transport, runtime, state, action, timers, crypto, config } = btremix;
 
     const hexToBytes = (hex) => {
-        const out = new Uint8Array(hex.length >>> 1);
+        const clean = String(hex).replace(/[^0-9a-fA-F]/g, "");
+        const out = new Uint8Array(clean.length >>> 1);
         for (let i = 0; i < out.length; ++i) {
-            out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+            out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+        }
+        return out;
+    };
+
+    const bytesToHex = (bytes) => {
+        let out = "";
+        for (let i = 0; i < bytes.length; ++i) {
+            out += bytes[i].toString(16).padStart(2, "0");
         }
         return out;
     };
 
     const BLOCK_BYTES = 16;
-    const DEFAULT_LINK_KEY = hexToBytes("06775f87918dd423005df1d8cf0c142b");
+    const DEFAULT_LINK_KEY_HEX = "06775f87918dd423005df1d8cf0c142b";
+    const configuredKey = typeof config.linkKeyHex === "string" && config.linkKeyHex.length >= 32
+        ? hexToBytes(config.linkKeyHex)
+        : hexToBytes(DEFAULT_LINK_KEY_HEX);
+    const DEFAULT_LINK_KEY = configuredKey.length === BLOCK_BYTES
+        ? configuredKey
+        : hexToBytes(DEFAULT_LINK_KEY_HEX);
+
+    const CHANNEL = typeof config.channel === "string" && config.channel.length > 0 ? config.channel : "default";
+    const AUTH_TIMEOUT_MS = typeof config.authTimeoutMs === "number" && config.authTimeoutMs > 0 ? config.authTimeoutMs : 2500;
+    const COMPLETE_TIMEOUT_MS = typeof config.completeTimeoutMs === "number" && config.completeTimeoutMs > 0 ? config.completeTimeoutMs : 1500;
+    const PROBE_TIMEOUT_MS = typeof config.probeTimeoutMs === "number" && config.probeTimeoutMs > 0 ? config.probeTimeoutMs : 1500;
+    const REQUEST_TIMEOUT_MS = typeof config.requestTimeoutMs === "number" && config.requestTimeoutMs > 0 ? config.requestTimeoutMs : 3000;
 
     const SBOX = hexToBytes(
         "64ac285ac9b337c50a10b7a3bab197463d05dc666ef69af80d589567c6aaabec" +
@@ -404,14 +425,21 @@
 
     const sendCommand = (opcode, payload) => {
         const s = nextSeq();
-        transport.send("default", encodeRequest(opcode, s, payload));
+        transport.send(CHANNEL, encodeRequest(opcode, s, payload));
         return s;
     };
+
+    btremix.driver.export({
+        mmaResponse,
+        hexToBytes,
+        bytesToHex,
+        encodeRequest,
+    });
 
     const startNoiseInitProbe = () => {
         phase = "init_noise";
         const reqSeq = sendCommand(CMD_NOISE_GET, Uint8Array.of(0x00, 0x0b));
-        const timerId = timers.setTimeout(1500, () => {
+        const timerId = timers.setTimeout(PROBE_TIMEOUT_MS, () => {
             if (phase !== "init_noise") return;
             pendingInitProbe = null;
             phase = "ready";
@@ -435,7 +463,7 @@
     const startBatteryInitProbe = () => {
         phase = "init_battery";
         const reqSeq = sendCommand(CMD_BATTERY, Uint8Array.of(0x00, 0x00, 0x00, 0x80));
-        const timerId = timers.setTimeout(1500, () => {
+        const timerId = timers.setTimeout(PROBE_TIMEOUT_MS, () => {
             if (phase !== "init_battery") return;
             pendingInitProbe = null;
             startNoiseInitProbe();
@@ -488,7 +516,7 @@
         reqPayload[0] = 0x01;
         reqPayload.set(challenge, 1);
         pendingAuthSeq = sendCommand(CMD_AUTH_CHALLENGE, reqPayload);
-        initTimerId = timers.setTimeout(2500, () => {
+        initTimerId = timers.setTimeout(AUTH_TIMEOUT_MS, () => {
             if (phase === "challenge") {
                 failAuthentication("auth.timeout", "MMA authentication challenge timed out");
             }
@@ -500,7 +528,7 @@
         cleanupAll(reason || "Disconnected");
     });
 
-    transport.onBytes("default", (chunk) => {
+    transport.onBytes(CHANNEL, (chunk) => {
         for (let i = 0; i < chunk.length; ++i) {
             rxBuffer.push(chunk[i]);
         }
@@ -519,7 +547,7 @@
                     }
                     phase = "complete";
                     pendingAuthSeq = sendCommand(CMD_AUTH_COMPLETE, Uint8Array.of(0x01, 0x00));
-                    initTimerId = timers.setTimeout(1500, () => {
+                    initTimerId = timers.setTimeout(COMPLETE_TIMEOUT_MS, () => {
                         if (phase === "complete") {
                             failAuthentication("auth.timeout", "MMA authentication completion timed out");
                         }
@@ -579,7 +607,7 @@
             CMD_BATTERY,
             Uint8Array.of(0x00, 0x00, 0x00, 0x80),
             [0x04, 0x07],
-            3000,
+            REQUEST_TIMEOUT_MS,
             "Battery refresh timed out",
             (frame) => decodeBattery(frame.payload)
         )
@@ -590,7 +618,7 @@
             CMD_NOISE_GET,
             Uint8Array.of(0x00, 0x0b),
             [0x04, 0x00, 0x0b],
-            3000,
+            REQUEST_TIMEOUT_MS,
             "Noise control refresh timed out",
             (frame) => decodeNoiseMode(frame.payload)
         )
@@ -609,7 +637,7 @@
             CMD_NOISE_GET,
             Uint8Array.of(0x00, 0x0b),
             [0x04, 0x00, 0x0b],
-            3000,
+            REQUEST_TIMEOUT_MS,
             "Noise control readback timed out",
             (frame) => decodeNoiseMode(frame.payload)
         );

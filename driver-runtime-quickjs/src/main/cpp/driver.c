@@ -139,18 +139,21 @@ JNIEXPORT jint JNICALL JNI_FN(run)(JNIEnv *env, jobject host, jlong ptr, jint ki
     if (!data) return 2;
     (*env)->GetByteArrayRegion(env, input, 0, n, (jbyte *)data);
     data[n] = 0;
-    JSValue result;
+    JSValue result = JS_EXCEPTION;
     if (kind == 2) {
         JSValue event = JS_NewStringLen(ctx, data, n);
         result = JS_IsException(event) ? JS_EXCEPTION : JS_Call(ctx, d->dispatch, JS_UNDEFINED, 1, &event);
         JS_FreeValue(ctx, event);
-    } else {
-        result = JS_Eval(ctx, data, n, kind ? "driver.js" : "bootstrap.js", JS_EVAL_TYPE_GLOBAL);
+    } else if (kind == 0 || kind == 1 || kind == 3) {
+        const char *filename = kind == 0 ? "bootstrap.js" : (kind == 3 ? "overlay.js" : "driver.js");
+        result = JS_Eval(ctx, data, n, filename, JS_EVAL_TYPE_GLOBAL);
         if (kind == 0 && !JS_IsException(result)) {
             JSValue fn = JS_NewCFunction(ctx, host_call, "call", 4);
             d->dispatch = JS_Call(ctx, result, JS_UNDEFINED, 1, &fn);
             JS_FreeValue(ctx, fn);
         }
+    } else {
+        result = JS_ThrowTypeError(ctx, "unknown evaluation kind");
     }
     free(data);
     int fault = JS_IsException(result) || JS_IsException(d->dispatch);

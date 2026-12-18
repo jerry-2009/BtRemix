@@ -171,7 +171,17 @@ class BtxcCompilerTest {
         assertEquals(sha256Hex(mmaFirst.dcpkgBytes), sha256Hex(mmaSecond.dcpkgBytes))
         val mmaPkg = validator.validate(DevicePackageReader().read(mmaFirst.dcpkgBytes))
         assertEquals("xiaomi.mma", mmaPkg.definition.manifest.id)
-        assertEquals(2, mmaPkg.packageFormat)
+        assertEquals(1, mmaPkg.packageFormat)
+        assertEquals("xiaomi.mma.driver", mmaPkg.definition.driverRef?.id)
+
+        val mmaDriverSample = samplesRoot.resolve("drivers/xiaomi.mma.driver/driver.btdsl.json5")
+        if (Files.isRegularFile(mmaDriverSample)) {
+            val drvCompiler = DriverPackCompiler()
+            val drvFirst = drvCompiler.compile(mmaDriverSample)
+            val drvSecond = drvCompiler.compile(mmaDriverSample)
+            assertArrayEquals(drvFirst.drpkgBytes, drvSecond.drpkgBytes)
+            assertEquals("xiaomi.mma.driver", drvFirst.driverId)
+        }
     }
 
     @Test

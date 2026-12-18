@@ -4,6 +4,7 @@ import com.Fusion.Btremix.core.l2cap.api.L2capTransportMode
 import com.Fusion.Btremix.definition.api.DEFAULT_TRANSPORT_CHANNEL
 import com.Fusion.Btremix.definition.api.DefinitionManifest
 import com.Fusion.Btremix.definition.api.DeviceMatchRule
+import com.Fusion.Btremix.definition.api.DriverReferenceDefinition
 import com.Fusion.Btremix.definition.api.DualLifecycleMode
 import com.Fusion.Btremix.definition.api.EnumDefinition
 import com.Fusion.Btremix.definition.api.EnumEntryDefinition
@@ -119,6 +120,7 @@ object DefinitionJsonCodec {
         val ui = root.optionalObj("ui")?.let { parseUi(it, unknownKeyPaths) } ?: UiSchema()
         val melody = root.optionalObj("melody")?.let { parseMelody(it, unknownKeyPaths) }
         val enums = root.optionalObj("enums")?.let(::parseEnums) ?: emptyMap()
+        val driverRef = root.optionalObj("driverRef")?.let { parseDriverRef(it, unknownKeyPaths) }
         val definition = LoadedDeviceDefinition(
             manifest = manifest,
             protocol = protocol,
@@ -128,6 +130,7 @@ object DefinitionJsonCodec {
             ui = ui,
             melody = melody,
             enums = enums,
+            driverRef = driverRef,
         )
         return DecodedDefinition(
             definition = definition,
@@ -147,6 +150,28 @@ object DefinitionJsonCodec {
                 unknownOut += if (path == "$") key else "$path.$key"
             }
         }
+    }
+
+    private fun parseDriverRef(
+        obj: JsonValue.Object,
+        unknownOut: MutableList<String>,
+    ): DriverReferenceDefinition {
+        collectUnknownKeys(obj, "driverRef", DRIVER_REF_KEYS, unknownOut)
+        val id = (obj.values["id"] as? JsonValue.StringValue)?.value
+            ?: throw DefinitionJsonException("driverRef.id", "is required and must be a string")
+        val config = when (val rawConfig = obj.values["config"]) {
+            null, JsonValue.NullValue -> null
+            is JsonValue.Object -> rawConfig
+            else -> throw DefinitionJsonException("driverRef.config", "must be an object")
+        }
+        val overrideActions = obj.optionalArray("overrideActions")?.values?.mapIndexedTo(linkedSetOf()) { index, value ->
+            value.string("driverRef.overrideActions[$index]")
+        } ?: emptySet()
+        return DriverReferenceDefinition(
+            id = id,
+            config = config,
+            overrideActions = overrideActions,
+        )
     }
 
     private fun parseManifest(
@@ -1744,7 +1769,8 @@ object DefinitionJsonCodec {
         return ByteArray(normalized.length / 2) { index -> normalized.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
     }
 
-    private val ROOT_KEYS = setOf("manifest", "protocol", "states", "actions", "triggers", "ui", "melody", "enums")
+    private val ROOT_KEYS = setOf("manifest", "protocol", "states", "actions", "triggers", "ui", "melody", "enums", "driverRef")
+    private val DRIVER_REF_KEYS = setOf("id", "config", "overrideActions")
     private val MANIFEST_KEYS = setOf(
         "id", "displayName", "version", "schemaVersion", "runtimeApi", "requires", "extensions",
         "runtime", "author", "description", "homepage", "deviceType", "minRuntime", "capabilities", "matchers",

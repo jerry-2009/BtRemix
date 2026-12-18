@@ -8,6 +8,7 @@ import com.Fusion.Btremix.definition.api.rfcommServiceCandidates
 import com.Fusion.Btremix.definition.session.DefinitionSessionException
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
 import com.Fusion.Btremix.definition.session.FakeRfcommConnection
+import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceAction
@@ -22,6 +23,7 @@ import com.Fusion.Btremix.protocol.codec.framed.SegmentedFrameCodec
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.tools.btxc.BtxcException
+import com.Fusion.Btremix.tools.btxc.DriverPackCompiler
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -44,7 +46,11 @@ class XiaomiPackageTest {
     private val emptyExtensions = ProtocolExtensionRegistry()
 
     @Test
-    fun mmaPackage_isV7SandboxDriverWithNoFirstPartyExtensions() {
+    fun mmaPackage_isDecoupledFormat1ReferencingStandaloneDriverWithStrictDependencyGate() {
+        val compiledDriver = compileMmaDriver()
+        val driverPkg = DriverPackageValidator().validate(DriverPackageReader().read(compiledDriver.drpkgBytes))
+        assertEquals("xiaomi.mma.driver", driverPkg.driverId)
+
         val compiled = compileMmaPackage()
         assertEquals(emptyList<String>(), compiled.warnings)
         assertThrows(BtxcException::class.java) {
@@ -55,7 +61,9 @@ class XiaomiPackageTest {
             .validate(DevicePackageReader().read(compiled.dcpkgBytes))
         val definition = pkg.definition
 
-        assertEquals(2, pkg.packageFormat)
+        assertEquals(1, pkg.packageFormat)
+        assertEquals(null, pkg.driver)
+        assertEquals("xiaomi.mma.driver", definition.driverRef?.id)
         assertEquals("xiaomi.mma", definition.id)
         assertEquals(DefinitionSchema.VERSION_V7, definition.manifest.schemaVersion)
         assertEquals(DefinitionRuntimeApi.V3, definition.manifest.runtimeApi)
@@ -69,6 +77,37 @@ class XiaomiPackageTest {
             ),
             definition.protocol.transport?.rfcommServiceCandidates(),
         )
+
+        // Strict dependency gate: install device before driver -> MissingDriverDependency;
+        // install driver then device -> succeeds; uninstall referenced driver -> DriverInUse.
+        val tempDir = Files.createTempDirectory("mma-gate-test").toFile()
+        try {
+            val drvReg = DriverPackageRegistry()
+            val devReg = DevicePackageRegistry()
+            val drvMgr = DriverPackageManager(
+                store = DriverPackageStore(tempDir.resolve("drivers")),
+                registry = drvReg,
+                referencingDevicePackages = { driverId ->
+                    devReg.all().filter { it.definition.driverRef?.id == driverId }.map { it.packageId }.sorted()
+                },
+            )
+            val devMgr = DevicePackageManager(
+                store = DevicePackageStore(tempDir.resolve("devices")),
+                validator = DevicePackageValidator(emptyExtensions),
+                registry = devReg,
+                driverLookup = { id -> drvReg.find(id) },
+            )
+            val missing = assertThrows(PackageException::class.java) {
+                devMgr.install(compiled.dcpkgBytes, "xiaomi.mma.dcpkg")
+            }
+            assertTrue(missing.error is PackageError.MissingDriverDependency)
+            assertTrue(drvMgr.install(compiledDriver.drpkgBytes, "xiaomi.mma.driver.drpkg") is DriverInstallResult.Installed)
+            assertTrue(devMgr.install(compiled.dcpkgBytes, "xiaomi.mma.dcpkg") is PackageInstallResult.Installed)
+            val inUse = assertThrows(PackageException::class.java) { drvMgr.uninstall("xiaomi.mma.driver") }
+            assertEquals(listOf("xiaomi.mma"), (inUse.error as PackageError.DriverInUse).referencingPackageIds)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     @Test
@@ -443,16 +482,27 @@ class XiaomiPackageTest {
         Path.of("../packs/xiaomi.mma/device.btdsl.json5"),
     ).first { Files.isRegularFile(it) }
 
+    private fun mmaDriverSourcePath(): Path = listOf(
+        Path.of("packs/drivers/xiaomi.mma.driver/driver.btdsl.json5"),
+        Path.of("../packs/drivers/xiaomi.mma.driver/driver.btdsl.json5"),
+    ).first { Files.isRegularFile(it) }
+
     private fun compileMmaPackage() = BtxcCompiler(emptyExtensions).compile(mmaSourcePath())
+
+    private fun compileMmaDriver() = DriverPackCompiler().compile(mmaDriverSourcePath())
 
     private fun validatedMmaPackage(): DevicePackage =
         DevicePackageValidator(emptyExtensions).validate(DevicePackageReader().read(compileMmaPackage().dcpkgBytes))
+
+    private fun validatedMmaDriver(): DriverPackage =
+        DriverPackageValidator().validate(DriverPackageReader().read(compileMmaDriver().drpkgBytes))
 
     private fun mmaSessionFactory(
         pkg: DevicePackage,
         seqByte: Int,
         challengeHex: String,
     ): DefinitionSessionFactory {
+        val mmaDriver = validatedMmaDriver()
         val fallback = StandardDriverCrypto()
         val crypto = DriverCryptoProvider { operation, data, key, options ->
             if (operation == "randomBytes") {
@@ -470,7 +520,7 @@ class XiaomiPackageTest {
             dispatcher = Dispatchers.Unconfined,
             extensionRegistry = emptyExtensions,
             driverFactory = { QuickJsVm(crypto) },
-            resolveDriver = { pkg.driver },
+            resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.driver) },
             driverInitTimeoutMs = 3_000,
         )
     }

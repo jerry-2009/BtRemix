@@ -9,28 +9,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.Fusion.Btremix.definition.packages.DriverRole
 import com.Fusion.Btremix.definition.packages.InstalledPackage
 import com.Fusion.Btremix.ui.components.DcCard
 import com.Fusion.Btremix.ui.components.DcEmptyState
@@ -54,6 +57,7 @@ import com.Fusion.Btremix.ui.components.DcTopBar
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DefinitionsScreen(
     state: DefinitionsUiState,
@@ -66,30 +70,55 @@ fun DefinitionsScreen(
     onDismissMessage: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectTab: (DefinitionsTab) -> Unit = {},
+    onUninstallDriver: (String) -> Unit = {},
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onImport)
     }
-    Column(modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
         DcTopBar(
             title = "定义",
-            subtitle = "设备包、能力与匹配规则",
+            subtitle = "设备包、协议驱动与匹配规则",
             actions = {
                 IconButton(onClick = { picker.launch(arrayOf("*/*")) }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "导入设备包")
+                    Icon(Icons.Rounded.Add, contentDescription = "导入包文件")
                 }
             },
         )
+        PrimaryTabRow(selectedTabIndex = state.activeTab.ordinal) {
+            Tab(
+                selected = state.activeTab == DefinitionsTab.DEVICES,
+                onClick = { onSelectTab(DefinitionsTab.DEVICES) },
+                text = { Text("设备包 (${state.packages.size})") },
+            )
+            Tab(
+                selected = state.activeTab == DefinitionsTab.DRIVERS,
+                onClick = { onSelectTab(DefinitionsTab.DRIVERS) },
+                text = { Text("驱动包 (${state.drivers.size})") },
+            )
+        }
+        Spacer(Modifier.height(DcSpacing.sm))
         Column(Modifier.padding(horizontal = DcSpacing.screenPadding), verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
             Button(
                 onClick = { picker.launch(arrayOf("*/*")) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("  安装设备包")
+                Text(
+                    if (state.activeTab == DefinitionsTab.DRIVERS) {
+                        "  导入驱动包 / 设备包"
+                    } else {
+                        "  安装设备包 / 驱动包"
+                    },
+                )
             }
             Text(
-                "已安装设备包 ${state.packages.size} 个 · ${state.packages.count { it.enabled }} 启用",
+                if (state.activeTab == DefinitionsTab.DRIVERS) {
+                    "已加载驱动包 ${state.drivers.size} 个 · 内置 ${state.drivers.count { it.isBuiltIn }} 个"
+                } else {
+                    "已安装设备包 ${state.packages.size} 个 · ${state.packages.count { it.enabled }} 启用"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -98,37 +127,29 @@ fun DefinitionsScreen(
             Box(Modifier.padding(DcSpacing.md)) { DcErrorState(message = message, onRetry = onDismissError) }
         }
         state.message?.let { message ->
-            Box(Modifier.padding(horizontal = DcSpacing.md)) {
-                DcCard { Text(message, style = MaterialTheme.typography.bodyMedium) }
+            Box(Modifier.padding(horizontal = DcSpacing.md, vertical = DcSpacing.xs)) {
+                DcCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                        Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onDismissMessage) { Text("知道了") }
+                    }
+                }
             }
         }
         when {
             state.loading -> DcLoadingState(rows = 3)
-            state.packages.isEmpty() -> DcEmptyState(
-                title = "还没有设备包",
-                description = "安装 .dcpkg 后，匹配的设备会出现在设备页",
-                actionLabel = "安装设备包",
-                onAction = { picker.launch(arrayOf("*/*")) },
+            state.activeTab == DefinitionsTab.DEVICES -> DevicePackagesTab(
+                packages = state.packages,
+                onImportClick = { picker.launch(arrayOf("*/*")) },
+                onToggle = onToggle,
+                onOpenDetail = onOpenDetail,
+                onUninstall = onUninstall,
             )
-            else -> LazyColumn(
-                contentPadding = PaddingValues(
-                    start = DcSpacing.screenPadding,
-                    end = DcSpacing.screenPadding,
-                    top = DcSpacing.md,
-                    bottom = DcSpacing.contentBottomInset,
-                ),
-                verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-            ) {
-                item { DcSectionHeader(title = "已安装设备包") }
-                items(state.packages, key = { it.packageId }) { pkg ->
-                    PackageCard(
-                        pkg = pkg,
-                        onToggle = { enabled -> onToggle(pkg.packageId, enabled) },
-                        onOpenDetail = { onOpenDetail(pkg.packageId) },
-                        onUninstall = { onUninstall(pkg.packageId) },
-                    )
-                }
-            }
+            else -> DriverPackagesTab(
+                drivers = state.drivers,
+                onImportClick = { picker.launch(arrayOf("*/*")) },
+                onUninstallDriver = onUninstallDriver,
+            )
         }
     }
     if (state.stage != InstallStage.IDLE) {
@@ -143,6 +164,78 @@ fun DefinitionsScreen(
 }
 
 @Composable
+private fun DevicePackagesTab(
+    packages: List<InstalledPackage>,
+    onImportClick: () -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onOpenDetail: (String) -> Unit,
+    onUninstall: (String) -> Unit,
+) {
+    if (packages.isEmpty()) {
+        DcEmptyState(
+            title = "还没有设备包",
+            description = "安装 .dcpkg 后，匹配的设备会出现在设备页",
+            actionLabel = "安装设备包",
+            onAction = onImportClick,
+        )
+    } else {
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = DcSpacing.screenPadding,
+                end = DcSpacing.screenPadding,
+                top = DcSpacing.md,
+                bottom = DcSpacing.contentBottomInset,
+            ),
+            verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+        ) {
+            item { DcSectionHeader(title = "已安装设备包") }
+            items(packages, key = { it.packageId }) { pkg ->
+                PackageCard(
+                    pkg = pkg,
+                    onToggle = { enabled -> onToggle(pkg.packageId, enabled) },
+                    onOpenDetail = { onOpenDetail(pkg.packageId) },
+                    onUninstall = { onUninstall(pkg.packageId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriverPackagesTab(
+    drivers: List<DriverItemUi>,
+    onImportClick: () -> Unit,
+    onUninstallDriver: (String) -> Unit,
+) {
+    if (drivers.isEmpty()) {
+        DcEmptyState(
+            title = "还没有驱动包",
+            description = "导入 .drpkg 后，引用该协议驱动的设备包即可启用",
+            actionLabel = "导入驱动包",
+            onAction = onImportClick,
+        )
+    } else {
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = DcSpacing.screenPadding,
+                end = DcSpacing.screenPadding,
+                top = DcSpacing.md,
+                bottom = DcSpacing.contentBottomInset,
+            ),
+            verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+        ) {
+            item { DcSectionHeader(title = "已加载协议驱动") }
+            items(drivers, key = { it.driverId }) { driver ->
+                DriverCard(
+                    driver = driver,
+                    onUninstall = { onUninstallDriver(driver.driverId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PackageCard(
     pkg: InstalledPackage,
     onToggle: (Boolean) -> Unit,
@@ -150,10 +243,12 @@ private fun PackageCard(
     onUninstall: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val driverRef = pkg.devicePackage.definition.driverRef
+    val pkgDriver = pkg.devicePackage.driver
     DcCard(onClick = onOpenDetail) {
         Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                androidx.compose.foundation.layout.Box(
+                Box(
                     Modifier
                         .size(44.dp)
                         .clip(MaterialTheme.shapes.medium)
@@ -193,8 +288,98 @@ private fun PackageCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 if (pkg.isBuiltIn) DcStatusChip(text = "内置", color = MaterialTheme.colorScheme.primary)
                 if (!pkg.enabled) DcStatusChip(text = "已禁用", color = MaterialTheme.colorScheme.outline)
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                when {
+                    driverRef != null && pkgDriver?.role == DriverRole.OVERLAY ->
+                        DcStatusChip(text = "引用驱动 + 覆盖脚本", color = MaterialTheme.colorScheme.secondary)
+                    driverRef != null ->
+                        DcStatusChip(text = "引用驱动", color = MaterialTheme.colorScheme.secondary)
+                    pkgDriver != null ->
+                        DcStatusChip(text = "内联驱动", color = MaterialTheme.colorScheme.secondary)
+                }
+                Spacer(Modifier.weight(1f))
                 Switch(checked = pkg.enabled, onCheckedChange = onToggle)
+            }
+            driverRef?.let { ref ->
+                Text(
+                    "驱动依赖：${ref.id}",
+                    style = DcType.mono,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriverCard(
+    driver: DriverItemUi,
+    onUninstall: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    DcCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Memory,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(driver.displayName, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        listOfNotNull(driver.author, driver.driverId).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text("v${driver.version}", style = DcType.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!driver.isBuiltIn) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "更多")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("卸载") },
+                                onClick = {
+                                    menuOpen = false
+                                    onUninstall()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            driver.description?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                if (driver.isBuiltIn) DcStatusChip(text = "内置", color = MaterialTheme.colorScheme.primary)
+                DcStatusChip(text = "SHA ${driver.sha256Prefix}", color = MaterialTheme.colorScheme.outline)
+                DcStatusChip(
+                    text = "引用设备 ${driver.referencingPackageIds.size}",
+                    color = if (driver.referencingPackageIds.isEmpty()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.secondary,
+                )
+            }
+            if (driver.referencingPackageNames.isNotEmpty()) {
+                Text(
+                    "被引用：${driver.referencingPackageNames.joinToString("、")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -214,21 +399,31 @@ private fun InstallPackageSheet(
             Modifier.fillMaxWidth().padding(horizontal = DcSpacing.screenPadding),
             verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
         ) {
-            Text("安装设备包", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (state.importKind == ImportKind.DRIVER_PACKAGE) "安装协议驱动包" else "安装设备包",
+                style = MaterialTheme.typography.titleLarge,
+            )
             when (state.stage) {
                 InstallStage.READING -> {
                     Text("校验中…", style = MaterialTheme.typography.bodyMedium)
                     com.Fusion.Btremix.ui.components.DcSkeletonBlock(height = 20.dp)
                     com.Fusion.Btremix.ui.components.DcSkeletonBlock(height = 14.dp)
                 }
-                InstallStage.PREVIEW, InstallStage.CONFLICT -> state.preview?.let { preview ->
-                    PreviewContent(preview, conflict = state.stage == InstallStage.CONFLICT)
+                InstallStage.PREVIEW, InstallStage.CONFLICT -> {
+                    if (state.importKind == ImportKind.DRIVER_PACKAGE) {
+                        state.driverPreview?.let { preview ->
+                            DriverPreviewContent(preview, conflict = state.stage == InstallStage.CONFLICT)
+                        }
+                    } else {
+                        state.preview?.let { preview ->
+                            PreviewContent(preview, conflict = state.stage == InstallStage.CONFLICT)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                        TextButton(onClick = onDismiss) { Text("取消") }
                         if (state.stage == InstallStage.CONFLICT) {
-                            TextButton(onClick = onDismiss) { Text("取消") }
-                            FilledTonalButton(onClick = onConfirmReplace) { Text("替换") }
+                            FilledTonalButton(onClick = onConfirmReplace) { Text("替换升级") }
                         } else {
-                            TextButton(onClick = onDismiss) { Text("取消") }
                             FilledTonalButton(onClick = onConfirmInstall) { Text("安装") }
                         }
                     }
@@ -254,9 +449,38 @@ private fun PreviewContent(preview: PackagePreviewUi, conflict: Boolean) {
             preview.author?.let { Text("作者 $it", style = MaterialTheme.typography.bodySmall) }
             preview.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text("能力 ${preview.capabilities.size} · 匹配规则 ${preview.matcherCount} · 资源 ${preview.assetCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            preview.driverRefId?.let { refId ->
+                val mode = if (preview.hasOverlayScript) "含私有覆盖脚本" else "纯声明引用"
+                Text("引用协议驱动：$refId（$mode）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
             if (conflict) {
                 Text(
                     "⚠ 已安装 v${preview.existingVersion}，是否替换？",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriverPreviewContent(preview: DriverPreviewUi, conflict: Boolean) {
+    DcCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+            Text(preview.displayName, style = MaterialTheme.typography.titleMedium)
+            Text("${preview.driverId} · v${preview.version}", style = DcType.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            preview.author?.let { Text("作者 $it", style = MaterialTheme.typography.bodySmall) }
+            preview.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("SHA-256 ${preview.sha256Prefix} · ${preview.sizeBytes} B", style = DcType.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (conflict) {
+                val refHint = if (preview.referencingPackageIds.isNotEmpty()) {
+                    "；升级后将立即作用于 ${preview.referencingPackageIds.size} 个引用设备包（${preview.referencingPackageIds.joinToString("、")}）"
+                } else {
+                    ""
+                }
+                Text(
+                    "⚠ 已安装 v${preview.existingVersion}，是否替换升级$refHint？",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

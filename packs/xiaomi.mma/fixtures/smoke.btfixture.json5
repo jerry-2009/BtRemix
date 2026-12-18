@@ -1,0 +1,15 @@
+{
+  name: "xiaomi_mma_smoke",
+  transport: "rfcomm",
+  cases: [
+    {
+      name: "connect_sends_rcsp_challenge_and_times_out_without_reply",
+      steps: [
+        { op: "connect" },
+        { op: "assertTx", channel: "default", hex: "FE DC BA C4 50 00 12 ?? 01 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? EF" },
+        { op: "advanceTimeMs", ms: 2500 },
+        { op: "awaitReady", expect: "failure" },
+      ],
+    },
+  ],
+}

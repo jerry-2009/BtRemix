@@ -17,9 +17,10 @@ import kotlin.system.exitProcess
 
 private const val USAGE = """Usage:
   btxc [compile] --input <file-or-dir> --out <dir> [--target-schema 5|6|7] [--std-lib <dir>]
+  btxc compile-driver --input <file-or-dir> --out <dir>
   btxc list-templates [--std-lib <dir>]
   btxc init --family <name> --id <pkg.id> --name <displayName> [--mixins <m1,m2>] --out <dir> [--std-lib <dir>]
-  btxc test --input <pack-dir-or-root> [--filter <glob>] [--std-lib <dir>]
+  btxc test --input <pack-dir-or-root> [--driver-lib <dir> ...] [--filter <glob>] [--std-lib <dir>]
   btxc snoop-inspect --file <btsnoop_hci.log> [--mac <MAC>] [--channel <ch>] [--segment <name=start..end> ...] --out <dir>"""
 
 fun main(args: Array<String>) {
@@ -36,9 +37,10 @@ internal fun runCli(args: Array<String>): Int {
         val command = args.firstOrNull()?.takeUnless { it.startsWith("-") }
         val allowed = when (command) {
             null, "compile" -> setOf("--input", "--out", "--target-schema")
+            "compile-driver" -> setOf("--input", "--out")
             "list-templates" -> emptySet()
             "init" -> setOf("--family", "--id", "--name", "--mixins", "--out")
-            "test" -> setOf("--input", "--filter")
+            "test" -> setOf("--input", "--filter", "--driver-lib")
             "snoop-inspect" -> setOf("--file", "--mac", "--channel", "--segment", "--out")
             else -> throw BtxcException("Unknown command '$command'\n$USAGE")
         }
@@ -50,7 +52,7 @@ internal fun runCli(args: Array<String>): Int {
             if (flag != "--std-lib" && flag !in allowed) throw BtxcException("Unknown argument '$flag'\n$USAGE")
             val value = args.getOrNull(i++)?.takeUnless { it.startsWith("--") || it.isBlank() }
                 ?: throw BtxcException("Missing value for $flag")
-            if (flag == "--segment") {
+            if (flag == "--segment" || flag == "--driver-lib") {
                 repeatable.getOrPut(flag) { mutableListOf() }.add(value)
             } else {
                 options[flag] = value
@@ -59,6 +61,10 @@ internal fun runCli(args: Array<String>): Int {
         fun required(key: String) = options[key] ?: throw BtxcException("Missing required $key\n$USAGE")
         val library = StdLibraryResolver(options["--std-lib"]?.let { Path.of(it) })
         when (command) {
+            "compile-driver" -> compileDrivers(
+                Path.of(required("--input")).toAbsolutePath().normalize(),
+                Path.of(required("--out")).toAbsolutePath().normalize(),
+            )
             "list-templates" -> listTemplates(library)
             "init" -> initialize(
                 library, Path.of(required("--out")), required("--id"), required("--name"),
@@ -69,6 +75,7 @@ internal fun runCli(args: Array<String>): Int {
                     inputPath = Path.of(required("--input")),
                     library = library,
                     filterGlob = options["--filter"],
+                    driverLibs = repeatable["--driver-lib"].orEmpty().map { Path.of(it) },
                 )
                 return if (summary.allPassed) 0 else 1
             }
@@ -180,11 +187,51 @@ private fun initialize(
     }
 }
 
-private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir: Path, targetSchema: Int?) {
+private fun compileDrivers(inputPath: Path, outDir: Path) {
     if (!Files.exists(inputPath)) throw BtxcException("Input path does not exist: $inputPath")
     val inputs = if (Files.isDirectory(inputPath)) {
         Files.walk(inputPath).use { stream ->
-            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".btdsl.json5") }
+            stream.filter {
+                Files.isRegularFile(it) && it.fileName.toString() == DriverPackCompiler.DRIVER_MANIFEST_FILENAME
+            }
+                .sorted()
+                .toList()
+        }
+    } else {
+        listOf(inputPath)
+    }
+    if (inputs.isEmpty()) {
+        throw BtxcException("No ${DriverPackCompiler.DRIVER_MANIFEST_FILENAME} files found under $inputPath")
+    }
+    Files.createDirectories(outDir)
+    val compiler = DriverPackCompiler()
+    for (file in inputs) {
+        val compiled = compiler.compile(file)
+        if (compiled.version.any { it == '/' || it == '\\' }) {
+            throw BtxcException("Invalid output filename for version '${compiled.version}' in $file")
+        }
+        val drpkgPath = outDir.resolve("${compiled.driverId}-${compiled.version}.drpkg")
+        val jsonDir = outDir.resolve(compiled.driverId)
+        Files.createDirectories(jsonDir)
+        Files.write(drpkgPath, compiled.drpkgBytes)
+        Files.writeString(jsonDir.resolve("package.json"), compiled.packageJson)
+        println("Compiled driver ${compiled.driverId} (${compiled.version}) -> ${drpkgPath.fileName}")
+    }
+}
+
+private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir: Path, targetSchema: Int?) {
+    if (!Files.exists(inputPath)) throw BtxcException("Input path does not exist: $inputPath")
+    if (Files.isRegularFile(inputPath) && inputPath.fileName.toString() == DriverPackCompiler.DRIVER_MANIFEST_FILENAME) {
+        compileDrivers(inputPath, outDir)
+        return
+    }
+    val inputs = if (Files.isDirectory(inputPath)) {
+        Files.walk(inputPath).use { stream ->
+            stream.filter {
+                Files.isRegularFile(it) &&
+                    it.fileName.toString().endsWith(".btdsl.json5") &&
+                    it.fileName.toString() != DriverPackCompiler.DRIVER_MANIFEST_FILENAME
+            }
                 .filter { file -> file.none { it.toString() == "_templates" } && !library.contains(file) }
                 .sorted()
                 .toList()
@@ -192,7 +239,18 @@ private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir
     } else {
         listOf(inputPath)
     }
-    if (inputs.isEmpty()) throw BtxcException("No *.btdsl.json5 files found under $inputPath")
+    if (inputs.isEmpty()) {
+        if (Files.isDirectory(inputPath)) {
+            val hasDrivers = Files.walk(inputPath).use { stream ->
+                stream.anyMatch { Files.isRegularFile(it) && it.fileName.toString() == DriverPackCompiler.DRIVER_MANIFEST_FILENAME }
+            }
+            if (hasDrivers) {
+                compileDrivers(inputPath, outDir)
+                return
+            }
+        }
+        throw BtxcException("No *.btdsl.json5 files found under $inputPath")
+    }
     Files.createDirectories(outDir)
     val compiler = BtxcCompiler(library = library)
     for (file in inputs) {

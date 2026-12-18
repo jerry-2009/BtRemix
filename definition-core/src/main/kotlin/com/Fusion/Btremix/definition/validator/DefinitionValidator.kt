@@ -143,6 +143,34 @@ object DefinitionValidator {
         if (manifest.requiresDriver && definition.protocol.transport == null) {
             errors += DefinitionValidationError("protocol.transport", "a driver requires a transport")
         }
+        definition.driverRef?.let { driverRef ->
+            if (manifest.schemaVersion < DefinitionSchema.VERSION_V7) {
+                errors += DefinitionValidationError("driverRef", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V7}")
+            }
+            if (manifest.runtimeApi < DefinitionRuntimeApi.V3) {
+                errors += DefinitionValidationError("driverRef", "requires manifest.runtimeApi ${DefinitionRuntimeApi.V3}")
+            }
+            if (!manifest.requiresDriver) {
+                errors += DefinitionValidationError("manifest.requires", "driverRef requires '${DefinitionManifest.DRIVER_CAPABILITY}'")
+            }
+            if (driverRef.id.isBlank() || !Regex("[A-Za-z0-9][A-Za-z0-9._-]*").matches(driverRef.id)) {
+                errors += DefinitionValidationError("driverRef.id", "must contain only letters, digits, '.', '_' or '-'")
+            }
+            driverRef.config?.let { config ->
+                val serializedBytes = com.Fusion.Btremix.definition.json.JsonWriter.write(config).encodeToByteArray().size
+                if (serializedBytes > com.Fusion.Btremix.definition.api.DriverReferenceDefinition.MAX_CONFIG_BYTES) {
+                    errors += DefinitionValidationError(
+                        "driverRef.config",
+                        "exceeds ${com.Fusion.Btremix.definition.api.DriverReferenceDefinition.MAX_CONFIG_BYTES} byte limit",
+                    )
+                }
+            }
+            driverRef.overrideActions.forEach { actionId ->
+                if (actionId !in definition.actions) {
+                    errors += DefinitionValidationError("driverRef.overrideActions", "references unknown action '$actionId'")
+                }
+            }
+        }
         validateProtocolExtensions(manifest, extensionRegistry, errors)
         if (manifest.matchers.isEmpty()) errors += DefinitionValidationError("manifest.matchers", "must contain at least one rule")
         manifest.matchers.forEachIndexed { index, matcher ->

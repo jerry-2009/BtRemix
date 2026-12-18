@@ -18,6 +18,7 @@ kotlin {
 
 dependencies {
     api(project(":driver-runtime-api"))
+    implementation(project(":definition-core"))
     testImplementation(libs.junit)
 }
 

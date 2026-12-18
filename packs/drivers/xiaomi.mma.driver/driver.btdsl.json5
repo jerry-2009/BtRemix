@@ -1,0 +1,13 @@
+// Standalone Xiaomi MMA protocol driver manifest compiled via `btxc compile-driver`.
+{
+  driverFormat: 1,
+  id: "xiaomi.mma.driver",
+  version: "2.0.0",
+  displayName: "Xiaomi MMA Protocol Driver",
+  author: "FusionBT",
+  description: "Shared MMA RFCOMM authentication, battery reporting, and noise-control driver.",
+  driver: {
+    runtime: "quickjs-v1",
+    entry: "driver/driver.js",
+  },
+}

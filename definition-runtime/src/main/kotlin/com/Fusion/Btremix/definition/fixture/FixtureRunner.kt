@@ -5,6 +5,7 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
+import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceAction
@@ -14,6 +15,7 @@ import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.driver.DriverCommand
 import com.Fusion.Btremix.driver.DriverFailure
+import com.Fusion.Btremix.driver.DriverLoadBundle
 import com.Fusion.Btremix.driver.DriverVm
 import com.Fusion.Btremix.driver.DriverVmFactory
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
@@ -43,12 +45,14 @@ object FixtureRunner {
         suite: FixtureSuite,
         extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(),
         driverVmFactory: DriverVmFactory? = null,
+        driverBundle: ResolvedDriverBundle? = null,
     ): FixtureReport = runWithState(
         definition = definition,
         driverBytes = driverBytes,
         suite = suite,
         extensionRegistry = extensionRegistry,
         driverVmFactory = driverVmFactory,
+        driverBundle = driverBundle,
     ).report
 
     fun runWithState(
@@ -57,6 +61,7 @@ object FixtureRunner {
         suite: FixtureSuite,
         extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(),
         driverVmFactory: DriverVmFactory? = null,
+        driverBundle: ResolvedDriverBundle? = null,
     ): FixtureReplayResult {
         var lastState: Map<String, StateEntry> = emptyMap()
         val caseResults = suite.cases.map { testCase ->
@@ -67,6 +72,7 @@ object FixtureRunner {
                 testCase = testCase,
                 extensionRegistry = extensionRegistry,
                 driverVmFactory = driverVmFactory,
+                driverBundle = driverBundle,
             )
             if (outcome.second.isNotEmpty()) {
                 lastState = outcome.second
@@ -86,6 +92,7 @@ object FixtureRunner {
         testCase: FixtureCase,
         extensionRegistry: ProtocolExtensionRegistry,
         driverVmFactory: DriverVmFactory?,
+        driverBundle: ResolvedDriverBundle?,
     ): Pair<FixtureCaseResult, Map<String, StateEntry>> {
         val clock = FixtureVirtualClock()
         val dispatcher = VirtualTimeDispatcher(clock)
@@ -98,8 +105,8 @@ object FixtureRunner {
             deviceName = deviceName,
             transportOverride = suite.transport,
         )
-        val packageDriver = driverBytes?.let { bytes ->
-            com.Fusion.Btremix.definition.packages.PackageDriver.fromBytes(bytes)
+        val resolvedBundle = driverBundle ?: driverBytes?.let { bytes ->
+            ResolvedDriverBundle(base = com.Fusion.Btremix.definition.packages.PackageDriver.fromBytes(bytes))
         }
         val trackingVmFactory = driverVmFactory?.let { delegateFactory ->
             DriverVmFactory {
@@ -110,6 +117,15 @@ object FixtureRunner {
                         dispatcher.beginExternalCall()
                         return try {
                             delegate.load(source)
+                        } finally {
+                            dispatcher.endExternalCall()
+                        }
+                    }
+
+                    override suspend fun loadBundle(bundle: DriverLoadBundle): List<DriverCommand> {
+                        dispatcher.beginExternalCall()
+                        return try {
+                            delegate.loadBundle(bundle)
                         } finally {
                             dispatcher.endExternalCall()
                         }
@@ -134,7 +150,7 @@ object FixtureRunner {
             clock = clock,
             extensionRegistry = extensionRegistry,
             driverFactory = trackingVmFactory,
-            resolveDriver = { packageDriver },
+            resolveDriverBundle = { resolvedBundle },
         )
 
         var openDeferred: Deferred<ProtocolSession>? = null

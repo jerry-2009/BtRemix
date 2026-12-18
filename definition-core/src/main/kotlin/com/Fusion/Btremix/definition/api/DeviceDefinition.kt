@@ -24,6 +24,7 @@ import com.Fusion.Btremix.protocol.extension.ExtensionValue
 import com.Fusion.Btremix.protocol.extension.ProtocolExtension
 import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateSource
+import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.ui.AutoMelodyDeriver
 import com.Fusion.Btremix.definition.ui.AutoUiDeriver
 import com.Fusion.Btremix.device.runtime.StateValue
@@ -795,6 +796,22 @@ data class ProtocolDefinition(
     val inboundDecoders: Map<String, InboundDecoderDefinition> = emptyMap(),
 )
 
+/**
+ * Reference to an external standalone `.drpkg` protocol driver (v7+).
+ *
+ * Allows device packs to reuse a shared protocol driver while injecting device-specific
+ * configuration (`config`) or reclaiming specific actions for declarative handling (`overrideActions`).
+ */
+data class DriverReferenceDefinition(
+    val id: String,
+    val config: JsonValue.Object? = null,
+    val overrideActions: Set<String> = emptySet(),
+) {
+    companion object {
+        const val MAX_CONFIG_BYTES: Int = 32 * 1024
+    }
+}
+
 data class LoadedDeviceDefinition(
     val manifest: DefinitionManifest,
     val protocol: ProtocolDefinition = ProtocolDefinition(),
@@ -807,6 +824,8 @@ data class LoadedDeviceDefinition(
     val melody: MelodySectionDefinition? = null,
     /** v6+: shared bidirectional enums referenced by `enumRef` and expressions. */
     val enums: Map<String, EnumDefinition> = emptyMap(),
+    /** v7+: optional reference to an external standalone `.drpkg` protocol driver. */
+    val driverRef: DriverReferenceDefinition? = null,
 ) : DeviceDefinition by manifest {
     // Keep the source tree intact for diagnostics. A copy gets its own derived views.
     val effectiveUi: UiSchema by lazy { AutoUiDeriver.resolve(this) }

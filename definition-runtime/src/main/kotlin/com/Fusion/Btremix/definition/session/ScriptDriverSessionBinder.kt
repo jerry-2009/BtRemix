@@ -13,6 +13,7 @@ import com.Fusion.Btremix.driver.DriverCommand
 import com.Fusion.Btremix.driver.DriverFailure
 import com.Fusion.Btremix.driver.DriverHostApi
 import com.Fusion.Btremix.driver.DriverLimits
+import com.Fusion.Btremix.driver.DriverLoadBundle
 import com.Fusion.Btremix.driver.DriverVm
 import com.Fusion.Btremix.driver.DriverVmFactory
 import com.Fusion.Btremix.driver.Operation
@@ -51,7 +52,10 @@ internal class ScriptDriverSessionBinder(
     private val pending = ConcurrentHashMap<String, CompletableDeferred<ActionResult>>()
     private var vm: DriverVm? = null
 
-    suspend fun start(source: ByteArray, timeoutMs: Long) {
+    suspend fun start(source: ByteArray, timeoutMs: Long) =
+        start(DriverLoadBundle(baseSource = source), timeoutMs)
+
+    suspend fun start(bundle: DriverLoadBundle, timeoutMs: Long) {
         try {
             withTimeoutOrNull(timeoutMs) {
                 serial.withLock {
@@ -59,7 +63,7 @@ internal class ScriptDriverSessionBinder(
                     val engine = factory.open()
                     vm = engine
                     scope.launch { engine.failures.collect { fail(it) } }
-                    apply(engine.load(source))
+                    apply(engine.loadBundle(bundle))
                     val name = session.device.name?.let { ",\"name\":" + quote(it) }.orEmpty()
                     apply(engine.dispatch(event("connect", name)))
                 }
@@ -137,15 +141,23 @@ internal class ScriptDriverSessionBinder(
                     io.send(value.hexToByteArray(), key)
                 }
                 Operation.SET -> {
-                    val parsed = runCatching { stateValue(command) }.getOrNull()
-                    if (parsed == null) {
-                        session.emitDecodeDiagnostic("driver", key.take(128), "Invalid driver state", byteArrayOf())
-                    } else updates[key] = parsed
+                    if (command.key !in definition.states) {
+                        // Optional state from shared driver not declared by trimmed device pack: ignore.
+                    } else {
+                        val parsed = runCatching { stateValue(command) }.getOrNull()
+                        if (parsed == null) {
+                            session.emitDecodeDiagnostic("driver", key.take(128), "Invalid driver state", byteArrayOf())
+                        } else {
+                            updates[key] = parsed
+                        }
+                    }
                 }
                 Operation.REGISTER -> {
-                    require(key in definition.actions)
-                    // Declarative actions were bound first. Only registered IDs override them.
-                    session.registerAction(key, ::execute)
+                    // Declarative actions were bound first. Skip undeclared or declaratively-overridden actions.
+                    val overridden = key in definition.driverRef?.overrideActions.orEmpty()
+                    if (key in definition.actions && !overridden) {
+                        session.registerAction(key, ::execute)
+                    }
                 }
                 Operation.FAIL -> throw DriverFailure("driver.fault", "${key.take(80)}: ${value.take(256)}")
                 Operation.TIMER -> {

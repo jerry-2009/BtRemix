@@ -17,14 +17,22 @@ import com.Fusion.Btremix.core.logging.InMemoryLogger
 import com.Fusion.Btremix.core.settings.SettingsRepository
 import com.Fusion.Btremix.core.settings.settingsDataStore
 import com.Fusion.Btremix.definition.loader.AndroidAssetBuiltInDefinitionSource
+import com.Fusion.Btremix.definition.loader.AndroidAssetDriverSource
 import com.Fusion.Btremix.definition.loader.DefinitionLoader
 import com.Fusion.Btremix.definition.packages.DevicePackageBootstrap
 import com.Fusion.Btremix.definition.packages.DevicePackageManager
+import com.Fusion.Btremix.definition.packages.DevicePackageRegistry
 import com.Fusion.Btremix.definition.packages.DevicePackageRepository
 import com.Fusion.Btremix.definition.packages.DevicePackageStore
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
+import com.Fusion.Btremix.definition.packages.DriverPackageBootstrap
+import com.Fusion.Btremix.definition.packages.DriverPackageManager
+import com.Fusion.Btremix.definition.packages.DriverPackageRegistry
+import com.Fusion.Btremix.definition.packages.DriverPackageRepository
+import com.Fusion.Btremix.definition.packages.DriverPackageStore
 import com.Fusion.Btremix.definition.packages.InstalledMetadataStore
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
+import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
 import com.Fusion.Btremix.device.registry.AndroidDeviceArtworkProvider
 import com.Fusion.Btremix.device.registry.AndroidDeviceDiscoverySource
 import com.Fusion.Btremix.device.registry.DeviceArtworkProvider
@@ -83,11 +91,39 @@ class BtRemixApplication : Application() {
      */
     val protocolExtensions by lazy { firstPartyProtocolExtensions() }
 
+    private val driverRegistry = DriverPackageRegistry()
+    private val packageRegistry = DevicePackageRegistry()
+
+    val driverBootstrap: DriverPackageBootstrap by lazy {
+        DriverPackageBootstrap(
+            manager = DriverPackageManager(
+                store = DriverPackageStore(File(filesDir, DriverPackageStore.DIRECTORY_NAME)),
+                registry = driverRegistry,
+                referencingDevicePackages = { driverId ->
+                    packageRegistry.all()
+                        .filter { it.definition.driverRef?.id == driverId }
+                        .map { it.packageId }
+                        .sorted()
+                },
+            ),
+            builtIns = AndroidAssetDriverSource(assets),
+        )
+    }
+
+    /** The shared standalone protocol driver manager used across the process. */
+    val drivers: DriverPackageManager get() = driverBootstrap.manager
+
+    val driverRepository: DriverPackageRepository by lazy {
+        DriverPackageRepository(drivers)
+    }
+
     val packageBootstrap: DevicePackageBootstrap by lazy {
         DevicePackageBootstrap(
             manager = DevicePackageManager(
                 DevicePackageStore(File(filesDir, DevicePackageStore.DIRECTORY_NAME)),
                 validator = DevicePackageValidator(protocolExtensions),
+                registry = packageRegistry,
+                driverLookup = { driverId -> driverRegistry.find(driverId) },
             ),
             builtIns = AndroidAssetBuiltInDefinitionSource(assets),
             loader = DefinitionLoader(protocolExtensions),
@@ -152,10 +188,17 @@ class BtRemixApplication : Application() {
             runtime = deviceRuntime,
             extensionRegistry = protocolExtensions,
             driverFactory = com.Fusion.Btremix.driver.IsolatedDriverFactory(this),
-            resolveDriver = { definition ->
-                packages.registry.find(definition.id)?.takeIf {
+            resolveDriverBundle = { definition ->
+                val pkg = packageRegistry.find(definition.id)?.takeIf {
                     it.definition === definition && packageRepository.metadataOf(definition.id)?.enabled != false
-                }?.driver
+                } ?: return@DefinitionSessionFactory null
+                val ref = definition.driverRef
+                if (ref != null) {
+                    val base = driverRegistry.find(ref.id)?.driver ?: return@DefinitionSessionFactory null
+                    ResolvedDriverBundle(base = base, overlay = pkg.driver)
+                } else {
+                    pkg.driver?.let { ResolvedDriverBundle(base = it) }
+                }
             },
         )
     }
@@ -274,7 +317,10 @@ class BtRemixApplication : Application() {
                 "keys" to melodyCapabilityDebug.entries.joinToString(",") { "${it.key}=${it.value}" },
             )
         }
-        scope.launch { packageBootstrap.load() }
+        scope.launch {
+            driverBootstrap.load()
+            packageBootstrap.load()
+        }
         melodySupport.start()
         watchSessionsForMelodyBridge()
         // The switch is persisted, so a process that starts in the foreground has to bring the

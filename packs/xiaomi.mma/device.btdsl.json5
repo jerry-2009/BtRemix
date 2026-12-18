@@ -3,12 +3,12 @@
   manifest: {
     id: "xiaomi.mma",
     displayName: "Xiaomi / Redmi Buds (MMA)",
-    version: "2.0.0",
+    version: "2.1.0",
     schemaVersion: 7,
     runtimeApi: 3,
     author: "FusionBT",
     deviceType: "earbuds",
-    description: "MMA control profile for Xiaomi and Redmi TWS devices using the verified default-link-key authentication path in a QuickJS sandbox driver.",
+    description: "MMA control profile for Xiaomi and Redmi TWS devices referencing the standalone xiaomi.mma.driver.",
     capabilities: ["authentication", "battery", "noise-control"],
     requires: ["driver.sandbox.v1"],
     matchers: [
@@ -18,6 +18,12 @@
         priority: 60,
       },
     ],
+  },
+  driverRef: {
+    id: "xiaomi.mma.driver",
+    config: {
+      linkKeyHex: "06775f87918dd423005df1d8cf0c142b",
+    },
   },
   protocol: {
     transport: {

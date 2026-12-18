@@ -18,11 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,11 +45,10 @@ import com.Fusion.Btremix.ui.theme.DcSpacing
 private val PACKAGE_MIME_TYPES = arrayOf("application/zip", "application/octet-stream", "*/*")
 
 /**
- * Developer tools screen for listing, installing and deleting `.dcpkg` device packages.
- *
- * This screen never touches BLE or the Definition runtime directly: it renders
- * [PackageToolsUiState] and forwards intents to the ViewModel.
+ * Developer tools screen for listing, installing and deleting `.dcpkg` device packages and
+ * `.drpkg` standalone protocol driver packages.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DefinitionPackagesScreen(
     state: PackageToolsUiState,
@@ -61,6 +63,9 @@ fun DefinitionPackagesScreen(
     onDismissMessage: () -> Unit,
     onClearErrors: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectTab: (PackageToolsTab) -> Unit = {},
+    onSelectDriver: (String) -> Unit = {},
+    onDeleteDriver: (String) -> Unit = {},
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onPackagePicked(uri)
@@ -75,7 +80,7 @@ fun DefinitionPackagesScreen(
             Column(Modifier.weight(1f)) {
                 Text("Definition packages", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "${state.packages.size} registered · ${state.packages.count { !it.isBuiltIn }} installed",
+                    "${state.packages.size} packages · ${state.drivers.size} drivers",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -83,12 +88,32 @@ fun DefinitionPackagesScreen(
             OutlinedButton(onClick = onReload, enabled = !state.loading && !state.installing) { Text("Reload") }
         }
 
+        PrimaryTabRow(selectedTabIndex = state.activeTab.ordinal) {
+            Tab(
+                selected = state.activeTab == PackageToolsTab.DEVICES,
+                onClick = { onSelectTab(PackageToolsTab.DEVICES) },
+                text = { Text("Device packages (${state.packages.size})") },
+            )
+            Tab(
+                selected = state.activeTab == PackageToolsTab.DRIVERS,
+                onClick = { onSelectTab(PackageToolsTab.DRIVERS) },
+                text = { Text("Driver packages (${state.drivers.size})") },
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
         Button(
             onClick = { picker.launch(PACKAGE_MIME_TYPES) },
             enabled = !state.installing,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (state.installing) "Installing…" else "Install package (.dcpkg)")
+            Text(
+                when {
+                    state.installing -> "Installing…"
+                    state.activeTab == PackageToolsTab.DRIVERS -> "Install driver (.drpkg)"
+                    else -> "Install package (.dcpkg)"
+                },
+            )
         }
         Spacer(Modifier.height(10.dp))
 
@@ -106,18 +131,35 @@ fun DefinitionPackagesScreen(
             Text("Loading packages…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
         }
 
-        if (!state.loading && state.packages.isEmpty()) {
-            Text("No packages registered", Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.activeTab == PackageToolsTab.DEVICES) {
+            if (!state.loading && state.packages.isEmpty()) {
+                Text("No packages registered", Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(state.packages, key = { it.packageId }) { item ->
+                        PackageRow(
+                            item = item,
+                            selected = item.packageId == state.selectedPackageId,
+                            onSelect = { onSelect(item.packageId) },
+                            onPreview = { onPreview(item.packageId) },
+                            onDelete = { onDelete(item.packageId) },
+                        )
+                    }
+                }
+            }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.packages, key = { it.packageId }) { item ->
-                    PackageRow(
-                        item = item,
-                        selected = item.packageId == state.selectedPackageId,
-                        onSelect = { onSelect(item.packageId) },
-                        onPreview = { onPreview(item.packageId) },
-                        onDelete = { onDelete(item.packageId) },
-                    )
+            if (!state.loading && state.drivers.isEmpty()) {
+                Text("No drivers registered", Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(state.drivers, key = { it.driverId }) { item ->
+                        DriverRow(
+                            item = item,
+                            selected = item.driverId == state.selectedDriverId,
+                            onSelect = { onSelectDriver(item.driverId) },
+                            onDelete = { onDeleteDriver(item.driverId) },
+                        )
+                    }
                 }
             }
         }
@@ -138,7 +180,72 @@ fun DefinitionPackagesScreen(
         )
     }
 
+    state.driverReplacePrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = onCancelReplace,
+            title = { Text("Replace driver?") },
+            text = {
+                val refs = if (prompt.referencingPackageIds.isNotEmpty()) {
+                    " Referenced by: ${prompt.referencingPackageIds.joinToString()}."
+                } else {
+                    ""
+                }
+                Text(
+                    "'${prompt.driverId}' is already installed (v${prompt.existingVersion}). " +
+                        "Upgrade to ${prompt.displayName} v${prompt.candidateVersion}?$refs",
+                )
+            },
+            confirmButton = { TextButton(onClick = onConfirmReplace) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = onCancelReplace) { Text("Cancel") } },
+        )
+    }
+
     state.preview?.let { preview -> PackagePreviewDialog(preview, onDismissPreview) }
+}
+
+@Composable
+private fun DriverRow(
+    item: DriverListItem,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(item.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Text("v${item.version}", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(item.driverId, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SourceBadge(if (item.isBuiltIn) "Built-in" else "Installed")
+                Text("sha ${item.sha256Prefix}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                Text("${item.referencingPackageIds.size} refs", style = MaterialTheme.typography.labelSmall)
+            }
+            if (item.referencingPackageIds.isNotEmpty()) {
+                Text(
+                    "Referenced by: ${item.referencingPackageIds.joinToString()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (selected) {
+                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Source: ${item.sourceName}", style = MaterialTheme.typography.labelSmall)
+                if (!item.isBuiltIn) {
+                    TextButton(onClick = onDelete) { Text("Delete driver") }
+                } else {
+                    Text("Built-in drivers cannot be deleted", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -232,6 +339,15 @@ private fun PackageRow(
                 SourceBadge(if (item.isBuiltIn) "Built-in" else "Installed")
                 Text("${item.matcherCount} matchers", style = MaterialTheme.typography.labelSmall)
                 Text("${item.assetCount} assets", style = MaterialTheme.typography.labelSmall)
+            }
+            item.driverRefId?.let { refId ->
+                Text(
+                    "Driver ref: $refId${if (item.hasOverlayScript) " (+overlay)" else ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
             if (item.capabilities.isNotEmpty()) {
                 Text(

@@ -341,6 +341,8 @@ private fun DeviceCenterShell(
                             onConfirmReplace = definitionsViewModel::confirmReplace,
                             onDismissMessage = definitionsViewModel::dismissMessage,
                             onDismissError = definitionsViewModel::dismissError,
+                            onSelectTab = definitionsViewModel::selectTab,
+                            onUninstallDriver = definitionsViewModel::uninstallDriver,
                         )
                     }
                 }
@@ -362,6 +364,7 @@ private fun DeviceCenterShell(
                             definitionsViewModel.uninstall(packageId)
                             navController.popBackStack()
                         },
+                        drivers = definitionsState.drivers,
                     )
                 }
 

@@ -20,6 +20,7 @@ class DevicePackageManager(
     private val reader: DevicePackageReader = DevicePackageReader(),
     private val validator: DevicePackageValidator = DevicePackageValidator(),
     val registry: DevicePackageRegistry = DevicePackageRegistry(),
+    private val driverLookup: (String) -> DriverPackage? = { null },
 ) {
     val packages: StateFlow<List<DevicePackage>> get() = registry.packages
 
@@ -30,7 +31,11 @@ class DevicePackageManager(
     fun registerBuiltIns(definitions: List<LoadedDeviceDefinition>): List<PackageError> {
         val errors = mutableListOf<PackageError>()
         definitions.forEach { definition ->
-            runCatching { registry.register(DevicePackage.builtIn(definition), allowReplace = true) }
+            runCatching {
+                val pkg = DevicePackage.builtIn(definition)
+                requireDriverDependency(pkg)
+                registry.register(pkg, allowReplace = true)
+            }
                 .onFailure { errors += it.asPackageError(definition.manifest.id) }
         }
         return errors
@@ -43,7 +48,11 @@ class DevicePackageManager(
     fun refreshInstalled(): List<PackageError> {
         val errors = mutableListOf<PackageError>()
         val loaded = store.list().mapNotNull { file ->
-            runCatching { validator.validate(reader.read(file)) }
+            runCatching {
+                val pkg = validator.validate(reader.read(file))
+                requireDriverDependency(pkg)
+                pkg
+            }
                 .onFailure { errors += it.asPackageError(file.name) }
                 .getOrNull()
         }
@@ -61,6 +70,7 @@ class DevicePackageManager(
      */
     fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): PackageInstallResult {
         val candidate = load(bytes, sourceName)
+        requireDriverDependency(candidate)
         val existing = registry.find(candidate.packageId)
         if (existing != null && existing.isBuiltIn) {
             throw PackageException(
@@ -97,5 +107,17 @@ class DevicePackageManager(
         val deleted = store.delete(packageId)
         registry.remove(packageId)
         return deleted
+    }
+
+    private fun requireDriverDependency(pkg: DevicePackage) {
+        val ref = pkg.definition.driverRef ?: return
+        if (driverLookup(ref.id) == null) {
+            throw PackageException(
+                PackageError.MissingDriverDependency(
+                    driverId = ref.id,
+                    packageId = pkg.packageId,
+                ),
+            )
+        }
     }
 }

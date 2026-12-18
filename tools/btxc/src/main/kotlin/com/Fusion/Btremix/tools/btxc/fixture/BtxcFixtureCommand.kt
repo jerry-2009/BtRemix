@@ -7,11 +7,16 @@ import com.Fusion.Btremix.definition.fixture.FixtureRunner
 import com.Fusion.Btremix.definition.fixture.FixtureSuite
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
+import com.Fusion.Btremix.definition.packages.DriverPackage
+import com.Fusion.Btremix.definition.packages.DriverPackageReader
+import com.Fusion.Btremix.definition.packages.DriverPackageValidator
+import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
 import com.Fusion.Btremix.driver.DriverVmFactory
 import com.Fusion.Btremix.driver.QuickJsVm
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.tools.btxc.BtxcException
+import com.Fusion.Btremix.tools.btxc.DriverPackCompiler
 import com.Fusion.Btremix.tools.btxc.StdLibraryResolver
 import java.io.PrintStream
 import java.nio.file.Files
@@ -35,6 +40,7 @@ object BtxcFixtureCommand {
         err: PrintStream = System.err,
         extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(),
         driverVmFactory: DriverVmFactory = DriverVmFactory { QuickJsVm() },
+        driverLibs: List<Path> = emptyList(),
     ): FixtureRunSummary {
         val normalized = inputPath.toAbsolutePath().normalize()
         if (!Files.exists(normalized)) {
@@ -45,6 +51,9 @@ object BtxcFixtureCommand {
         if (packFixtures.isEmpty()) {
             throw BtxcException("No *.btfixture.json5 files found under $normalized")
         }
+
+        val effectiveDriverLibs = if (driverLibs.isNotEmpty()) driverLibs else discoverDefaultDriverLibs(normalized)
+        val driverRegistry = loadDriverLibrary(effectiveDriverLibs)
 
         val compiler = BtxcCompiler(extensionRegistry = extensionRegistry, library = library)
         val validator = DevicePackageValidator(extensionRegistry)
@@ -58,7 +67,14 @@ object BtxcFixtureCommand {
         for ((packFile, fixtureFiles) in packFixtures) {
             val compiled = compiler.compile(packFile)
             val pkg = validator.validate(reader.read(compiled.dcpkgBytes))
-            val vmFactory = if (pkg.driver != null) driverVmFactory else null
+            val driverBundle = pkg.definition.driverRef?.let { ref ->
+                val baseDriver = driverRegistry[ref.id]
+                    ?: throw BtxcException(
+                        "Device pack '${pkg.packageId}' requires driver '${ref.id}', which was not found in --driver-lib",
+                    )
+                ResolvedDriverBundle(base = baseDriver.driver, overlay = pkg.driver)
+            } ?: pkg.driver?.let { ResolvedDriverBundle(base = it) }
+            val vmFactory = if (pkg.definition.manifest.requiresDriver) driverVmFactory else null
 
             for (fixtureFile in fixtureFiles) {
                 val parsed = FixtureJson5Parser.parse(Files.readString(fixtureFile), fixtureFile.toString())
@@ -89,6 +105,7 @@ object BtxcFixtureCommand {
                     suite = filteredSuite,
                     extensionRegistry = extensionRegistry,
                     driverVmFactory = vmFactory,
+                    driverBundle = driverBundle,
                 )
                 reports += "${pkg.definition.id} (${fixtureFile.fileName})" to report
                 totalCases += report.totalCount
@@ -123,6 +140,7 @@ object BtxcFixtureCommand {
             stream.filter {
                 Files.isRegularFile(it) &&
                     it.fileName.toString().endsWith(".btdsl.json5") &&
+                    it.fileName.toString() != DriverPackCompiler.DRIVER_MANIFEST_FILENAME &&
                     !it.fileName.toString().endsWith(".draft.btdsl.json5")
             }
                 .filter { file -> file.none { it.toString() == "_templates" } && !library.contains(file) }
@@ -147,7 +165,11 @@ object BtxcFixtureCommand {
         repeat(4) {
             if (dir == null) return null
             val candidates = Files.list(dir).use { stream ->
-                stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".btdsl.json5") }
+                stream.filter {
+                    Files.isRegularFile(it) &&
+                        it.fileName.toString().endsWith(".btdsl.json5") &&
+                        it.fileName.toString() != DriverPackCompiler.DRIVER_MANIFEST_FILENAME
+                }
                     .sorted()
                     .toList()
             }
@@ -157,6 +179,65 @@ object BtxcFixtureCommand {
             dir = dir.parent
         }
         return null
+    }
+
+    private fun discoverDefaultDriverLibs(input: Path): List<Path> {
+        val candidates = linkedSetOf<Path>()
+        var cursor: Path? = if (Files.isDirectory(input)) input else input.parent
+        repeat(4) {
+            val dir = cursor
+            if (dir != null) {
+                val driversDir = dir.resolve("drivers")
+                if (Files.isDirectory(driversDir)) candidates.add(driversDir)
+                cursor = dir.parent
+            }
+        }
+        return candidates.toList()
+    }
+
+    private fun loadDriverLibrary(driverLibs: List<Path>): Map<String, DriverPackage> {
+        if (driverLibs.isEmpty()) return emptyMap()
+        val driverCompiler = DriverPackCompiler()
+        val driverReader = DriverPackageReader()
+        val driverValidator = DriverPackageValidator()
+        val map = linkedMapOf<String, DriverPackage>()
+        driverLibs.forEach { libPath ->
+            val abs = libPath.toAbsolutePath().normalize()
+            if (!Files.exists(abs)) {
+                throw BtxcException("Driver library path does not exist: $abs")
+            }
+            if (Files.isRegularFile(abs)) {
+                val pkg = loadSingleDriver(abs, driverCompiler, driverReader, driverValidator)
+                map[pkg.driverId] = pkg
+            } else {
+                val files = Files.walk(abs).use { stream ->
+                    stream.filter {
+                        Files.isRegularFile(it) &&
+                            (it.fileName.toString().endsWith(".drpkg", ignoreCase = true) ||
+                                it.fileName.toString() == DriverPackCompiler.DRIVER_MANIFEST_FILENAME)
+                    }.sorted().toList()
+                }
+                files.forEach { file ->
+                    val pkg = loadSingleDriver(file, driverCompiler, driverReader, driverValidator)
+                    map[pkg.driverId] = pkg
+                }
+            }
+        }
+        return map
+    }
+
+    private fun loadSingleDriver(
+        file: Path,
+        compiler: DriverPackCompiler,
+        reader: DriverPackageReader,
+        validator: DriverPackageValidator,
+    ): DriverPackage {
+        val bytes = if (file.fileName.toString() == DriverPackCompiler.DRIVER_MANIFEST_FILENAME) {
+            compiler.compile(file).drpkgBytes
+        } else {
+            Files.readAllBytes(file)
+        }
+        return validator.validate(reader.read(bytes, file.fileName.toString()))
     }
 
     private fun printReport(

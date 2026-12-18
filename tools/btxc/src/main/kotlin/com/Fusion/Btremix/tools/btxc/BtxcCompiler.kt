@@ -2,6 +2,7 @@ package com.Fusion.Btremix.tools.btxc
 
 import com.Fusion.Btremix.definition.api.DefinitionManifest
 import com.Fusion.Btremix.definition.api.DefinitionSchema
+import com.Fusion.Btremix.definition.packages.DriverRole
 import com.Fusion.Btremix.definition.packages.PackageDriver
 import java.nio.file.LinkOption
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
@@ -65,11 +66,13 @@ class BtxcCompiler(
         // Stage 4: Apply target schema convergence
         val manifestFields = (lowered.values["manifest"] as? JsonValue.Object)?.values.orEmpty()
         val declared = (manifestFields["schemaVersion"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
-        val driver = readDriver(normalizedEntry.parent, lowered)
-        val needsV7 = driver != null || declared == DefinitionSchema.VERSION_V7
+        val hasDriverRef = lowered.values["driverRef"] != null
+        val driver = readDriver(normalizedEntry.parent, lowered, hasDriverRef)
+        val needsDriverCapability = driver != null || hasDriverRef
+        val needsV7 = needsDriverCapability || declared == DefinitionSchema.VERSION_V7
         val target = targetSchema ?: if (needsV7) DefinitionSchema.VERSION_V7 else DefinitionSchema.VERSION_V6
         if (needsV7 && target < DefinitionSchema.VERSION_V7) throw BtxcException("Cannot downgrade a v7 source: $fileLabel")
-        val targetTree = applyTargetSchema(lowered, target, fileLabel, driver != null)
+        val targetTree = applyTargetSchema(lowered, target, fileLabel, needsDriverCapability)
         val definitionJson = JsonWriter.writePretty(targetTree) + "\n"
 
         // Stage 5: Strict decode & lint
@@ -97,14 +100,21 @@ class BtxcCompiler(
 
         val manifest = decoded.definition.manifest
         val assets = collectSiblingAssets(normalizedEntry.parent)
+        val packageFormat = when {
+            driver != null -> 2
+            hasDriverRef -> 1
+            target >= DefinitionSchema.VERSION_V7 -> 2
+            else -> 1
+        }
         val dcpkgBytes = DevicePackageWriter.encode(
             packageId = manifest.id,
             version = manifest.version,
             definitionJson = definitionJson,
             assets = assets,
-            packageFormat = if (target >= DefinitionSchema.VERSION_V7) 2 else 1,
-            driverEntry = driver?.first ?: PackageDriver.DEFAULT_ENTRY,
-            driverBytes = driver?.second,
+            packageFormat = packageFormat,
+            driverEntry = driver?.entry ?: PackageDriver.DEFAULT_ENTRY,
+            driverBytes = driver?.bytes,
+            driverRole = driver?.role ?: DriverRole.STANDALONE,
             fixedMtimeMillis = DevicePackageWriter.DETERMINISTIC_MTIME_MILLIS,
         )
 
@@ -122,28 +132,55 @@ class BtxcCompiler(
         )
     }
 
-    private fun readDriver(dir: Path, root: JsonValue.Object): Pair<String, ByteArray>? {
+    private data class CompiledDriverSource(
+        val entry: String,
+        val bytes: ByteArray,
+        val role: DriverRole,
+    )
+
+    private fun readDriver(dir: Path, root: JsonValue.Object, hasDriverRef: Boolean): CompiledDriverSource? {
         val spec = root.values["driver"]?.let {
             (it as? JsonValue.Object)?.values ?: throw BtxcException("driver must be an object")
         }
-        if (spec != null && (spec.keys.any { it !in setOf("entry", "runtime") } ||
+        if (spec != null && (spec.keys.any { it !in setOf("entry", "runtime", "role") } ||
                 ("runtime" in spec && spec["runtime"] != JsonValue.StringValue(PackageDriver.RUNTIME)))) {
             throw BtxcException("Unsupported driver field or runtime in $dir")
         }
+        val explicitRole = spec?.get("role")?.let {
+            val raw = (it as? JsonValue.StringValue)?.value ?: throw BtxcException("Invalid driver.role")
+            DriverRole.fromWireName(raw) ?: throw BtxcException("Unsupported driver.role '$raw'")
+        }
+        if (hasDriverRef && explicitRole == DriverRole.STANDALONE) {
+            throw BtxcException("Device pack with driverRef cannot declare driver.role='standalone'")
+        }
+        if (!hasDriverRef && explicitRole == DriverRole.OVERLAY) {
+            throw BtxcException("driver.role='overlay' requires driverRef")
+        }
+        val role = explicitRole ?: if (hasDriverRef) DriverRole.OVERLAY else DriverRole.STANDALONE
+        val defaultEntry = if (role == DriverRole.OVERLAY) PackageDriver.DEFAULT_OVERLAY_ENTRY else PackageDriver.DEFAULT_ENTRY
         val entry = spec?.get("entry")?.let {
             (it as? JsonValue.StringValue)?.value ?: throw BtxcException("Invalid driver.entry")
-        } ?: PackageDriver.DEFAULT_ENTRY
+        } ?: defaultEntry
         if (".." in entry || !Regex("""driver/[A-Za-z0-9._-]+\.js""").matches(entry)) {
             throw BtxcException("Invalid driver.entry '$entry'")
         }
         val file = dir.resolve(entry)
-        if (spec == null && Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return null
+        if (spec == null && Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            if (hasDriverRef) {
+                val standaloneFile = dir.resolve(PackageDriver.DEFAULT_ENTRY)
+                if (Files.exists(standaloneFile, LinkOption.NOFOLLOW_LINKS)) {
+                    throw BtxcException("Device pack with driverRef cannot bundle ${PackageDriver.DEFAULT_ENTRY}; use ${PackageDriver.DEFAULT_OVERLAY_ENTRY} or remove driverRef")
+                }
+            }
+            return null
+        }
         if (Files.isSymbolicLink(file.parent) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw BtxcException("Missing or unsafe driver: $file")
         }
-        val bytes = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(PackageDriver.MAX_BYTES + 1) }
-        if (bytes.size > PackageDriver.MAX_BYTES) throw BtxcException("Driver exceeds 256 KiB: $file")
-        return entry to bytes
+        val maxBytes = if (role == DriverRole.OVERLAY) PackageDriver.MAX_OVERLAY_BYTES else PackageDriver.MAX_BYTES
+        val bytes = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(maxBytes + 1) }
+        if (bytes.size > maxBytes) throw BtxcException("Driver exceeds ${maxBytes / 1024} KiB: $file")
+        return CompiledDriverSource(entry = entry, bytes = bytes, role = role)
     }
 
     private fun applyTargetSchema(
