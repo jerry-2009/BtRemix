@@ -5,6 +5,8 @@ import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
+import com.Fusion.Btremix.definition.packages.DriverPackageReader
+import com.Fusion.Btremix.definition.packages.DriverPackageValidator
 import com.Fusion.Btremix.definition.simulator.DeviceSimulator
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
@@ -19,6 +21,7 @@ import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
 import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
 import com.Fusion.Btremix.melody.projection.MelodyUiRouting
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
+import com.Fusion.Btremix.tools.btxc.DriverPackCompiler
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
@@ -67,15 +70,18 @@ class SampleV6GoldenVectorTest {
 
     @Test
     fun xiaomiMmaV7Compiled_decodesBatteryAndNoiseGoldenFrames(): Unit = runBlocking {
-        val compiled = compiler.compile(findSamplesDir().resolve("xiaomi.mma/device.btdsl.json5"))
+        val samplesDir = findSamplesDir()
+        val compiled = compiler.compile(samplesDir.resolve("xiaomi.mma/device.btdsl.json5"))
         assertEquals(emptyList<String>(), compiled.warnings)
         val pkg = validator.validate(DevicePackageReader().read(compiled.dcpkgBytes))
+        val compiledDriver = DriverPackCompiler().compile(samplesDir.resolve("drivers/xiaomi.mma.driver/driver.btdsl.json5"))
+        val mmaDriver = DriverPackageValidator().validate(DriverPackageReader().read(compiledDriver.drpkgBytes))
         val fallback = StandardDriverCrypto()
         val crypto = DriverCryptoProvider { operation, data, key, options ->
             if (operation == "randomBytes") {
                 when (data.toInt()) {
                     1 -> "10"
-                    16 -> "00000000000000000000000000000000"
+                    16 -> "74a3be2b9b5579c1be7d8e2104baeb0d"
                     else -> fallback.compute(operation, data, key, options)
                 }
             } else {
@@ -83,7 +89,7 @@ class SampleV6GoldenVectorTest {
             }
         }
         val expectedChallengeReply = byteArrayOf(0x01) +
-            "d7aa553b54d77bb0c9db70fcc959a405".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            "33623ae7a9915ed6d95577c063d3fd11".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val connection = FakeRfcommConnection(name = "Redmi Buds")
         connection.onWrite = { frame ->
             val command = frame[4].toInt() and 0xff
@@ -91,16 +97,17 @@ class SampleV6GoldenVectorTest {
             val payload = when (command) {
                 0x50 -> expectedChallengeReply
                 0x51 -> byteArrayOf(0x01)
-                // payload: 04 07 55 D0 64 -> L=85(false), R=80(true), Case=100(false)
+                // TargetInfo TLV attr 0x07: L=85(false), R=80(true), Case=100(false)
                 0x02 -> byteArrayOf(0x04, 0x07, 0x55, 0xD0.toByte(), 0x64)
-                0xF3 -> byteArrayOf(0x04, 0x00, 0x0B, 0x02)
+                // CommonConfig CFG 11 = [2 (transparency), 0 (standard)]
+                0xF3 -> byteArrayOf(0x04, 0x00, 0x0B, 0x02, 0x00)
                 else -> error("Unexpected command 0x${command.toString(16)}")
             }
             val param = byteArrayOf(0x00, seq) + payload
             connection.emit(
                 byteArrayOf(
                     0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte(),
-                    0x00, command.toByte(),
+                    0x01, command.toByte(),
                     (param.size ushr 8).toByte(), param.size.toByte(),
                 ) + param + byteArrayOf(0xEF.toByte()),
             )
@@ -109,16 +116,18 @@ class SampleV6GoldenVectorTest {
             runtime = DefaultDeviceRuntime(clock),
             dispatcher = Dispatchers.Unconfined,
             driverFactory = { QuickJsVm(crypto) },
-            resolveDriver = { pkg.driver },
+            resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.driver) },
         ).openStream(BleDevice("00:11:22:33:44:55", "Redmi Buds"), connection, pkg.definition)
         try {
+            assertEquals(StateValue.BooleanValue(true), session.state.value("authenticated"))
+            assertEquals(StateValue.StringValue("framed"), session.state.value("authMode"))
             assertEquals(StateValue.IntValue(85), session.state.value("battery.left"))
             assertEquals(StateValue.BooleanValue(false), session.state.value("battery.leftCharging"))
             assertEquals(StateValue.IntValue(80), session.state.value("battery.right"))
             assertEquals(StateValue.BooleanValue(true), session.state.value("battery.rightCharging"))
             assertEquals(StateValue.IntValue(100), session.state.value("battery.case"))
             assertEquals(StateValue.BooleanValue(false), session.state.value("battery.caseCharging"))
-            assertEquals(StateValue.StringValue("transparency"), session.state.value("noiseMode"))
+            assertEquals(StateValue.StringValue("transparency"), session.state.value("ancMode"))
         } finally {
             session.close()
         }

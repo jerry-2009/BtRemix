@@ -4,30 +4,44 @@ import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.definition.api.DefinitionRuntimeApi
 import com.Fusion.Btremix.definition.api.DefinitionSchema
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.api.effectiveEnumValues
 import com.Fusion.Btremix.definition.api.rfcommServiceCandidates
+import com.Fusion.Btremix.definition.json.JsonParser
+import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.session.DefinitionSessionException
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
 import com.Fusion.Btremix.definition.session.FakeRfcommConnection
 import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
+import com.Fusion.Btremix.definition.ui.UiNodeGateEvaluator
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
-import com.Fusion.Btremix.device.runtime.RuntimeError
+import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.driver.DriverCryptoProvider
 import com.Fusion.Btremix.driver.QuickJsVm
 import com.Fusion.Btremix.driver.StandardDriverCrypto
+import com.Fusion.Btremix.melody.api.MelodyPanelRowKind
+import com.Fusion.Btremix.melody.api.MelodyProviderMerge
+import com.Fusion.Btremix.melody.config.MelodyManagedDevice
+import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
+import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
+import com.Fusion.Btremix.melody.projection.MelodyUiRouting
 import com.Fusion.Btremix.protocol.api.Packet
 import com.Fusion.Btremix.protocol.codec.framed.SegmentedFrameCodec
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.tools.btxc.BtxcException
 import com.Fusion.Btremix.tools.btxc.DriverPackCompiler
+import com.Fusion.Btremix.ui.devices.visibleSection
+import com.Fusion.Btremix.ui.renderer.hasVisibleContent
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -41,7 +55,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Xiaomi acceptance: v7 QuickJS MMA sandbox driver (36 vectors, framing, state sync) & v6 RCSP. */
+/** Xiaomi acceptance: v7 QuickJS MMA/RCSP sandbox driver (MiEarphonePC v2.1.0 aligned) & v6 RCSP. */
 class XiaomiPackageTest {
     private val emptyExtensions = ProtocolExtensionRegistry()
 
@@ -74,12 +88,11 @@ class XiaomiPackageTest {
             listOf(
                 UUID.fromString("0000FD2D-0000-1000-8000-00805F9B34FB"),
                 UUID.fromString("00001101-0000-1000-8000-008584D01810"),
+                UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"),
             ),
             definition.protocol.transport?.rfcommServiceCandidates(),
         )
 
-        // Strict dependency gate: install device before driver -> MissingDriverDependency;
-        // install driver then device -> succeeds; uninstall referenced driver -> DriverInUse.
         val tempDir = Files.createTempDirectory("mma-gate-test").toFile()
         try {
             val drvReg = DriverPackageRegistry()
@@ -111,29 +124,194 @@ class XiaomiPackageTest {
     }
 
     @Test
-    fun mmaDriver_matchesAllThirtySixNativeLibraryVectors() = runBlocking {
+    fun mmaPackage_projectsIntoMelodyWithBatteryAncSpatialAndAdvancedPanel() {
         val pkg = validatedMmaPackage()
-        VECTORS.forEachIndexed { index, (challengeHex, expectedHex) ->
+        val definition = pkg.definition
+        val melody = requireNotNull(definition.melody) { "Expected xiaomi.mma to declare melody support" }
+        assertEquals("bridge", melody.support.mode)
+        assertFalse(melody.support.supportSpp)
+        assertTrue(melody.support.suppressMelodyTransport)
+
+        val builder = MelodyProjectionBuilder(MelodyTemplateSource { path ->
+            val candidates = listOf(
+                Path.of("src/main").resolve(path),
+                Path.of("app/src/main").resolve(path),
+            )
+            candidates.firstOrNull { Files.isRegularFile(it) }?.let { Files.readString(it) }
+        })
+        val device = MelodyManagedDevice("AA:BB:CC:DD:EE:FF", melody.support.name, definition, melody)
+        val envelope = JsonParser.parse(builder.build(device)) as JsonValue.Object
+        val whitelist = envelope.values.getValue("whitelist") as JsonValue.Object
+        val function = whitelist.values.getValue("function") as JsonValue.Object
+        assertEquals(JsonParser.parse("[0,1]"), function.values["spatialTypes"])
+
+        val modes = function.values["noiseReductionMode"] as JsonValue.Array
+        assertEquals(3, modes.values.size)
+        assertEquals(
+            listOf("5", "1", "2"),
+            modes.values.map { ((it as JsonValue.Object).values.getValue("modeType") as JsonValue.NumberValue).raw },
+        )
+
+        val bindings = envelope.values.getValue("bindings") as JsonValue.Object
+        val battery = bindings.values.getValue("battery") as JsonValue.Object
+        assertEquals(JsonValue.StringValue("battery.left"), battery.values["left"])
+        assertEquals(JsonValue.StringValue("battery.right"), battery.values["right"])
+        assertEquals(JsonValue.StringValue("battery.case"), battery.values["case"])
+        assertEquals(JsonValue.StringValue("battery.leftCharging"), battery.values["leftCharging"])
+        assertEquals(JsonValue.StringValue("battery.rightCharging"), battery.values["rightCharging"])
+        assertEquals(JsonValue.StringValue("battery.caseCharging"), battery.values["caseCharging"])
+
+        val anc = bindings.values.getValue("anc") as JsonValue.Object
+        assertEquals(JsonValue.StringValue("ancMode"), anc.values["modeState"])
+        assertEquals(JsonValue.StringValue("anc.setMode"), anc.values["modeAction"])
+        assertEquals(JsonValue.StringValue("value"), anc.values["modeParam"])
+
+        fun rows(mode: String, spatial: Boolean) = MelodyProviderMerge.panelOf(
+            builder.build(
+                device,
+                liveState = mapOf(
+                    "ancMode" to StateEntry(StateValue.StringValue(mode), Instant.EPOCH),
+                    "audio.spatial" to StateEntry(StateValue.BooleanValue(spatial), Instant.EPOCH),
+                ),
+            ),
+            "高级功能",
+        ).effectiveGroups.flatMap { it.rows }
+
+        val home = listOf("均衡器", "空间音频", "低延迟模式", "更多设置", "查找耳机", "设备信息与调试")
+        assertEquals(home, rows("off", false).map { it.title })
+        val noise = rows("anc", false)
+        assertEquals(listOf("降噪强度") + home, noise.map { it.title })
+        assertEquals(listOf("轻度", "均衡", "深度"), noise.single { it.state == "ancLevel" }.optionLabels)
+        val ambient = rows("transparency", true)
+        assertEquals(
+            listOf("均衡器", "空间音频", "头部追踪", "低延迟模式", "更多设置", "查找耳机", "设备信息与调试"),
+            ambient.map { it.title },
+        )
+    }
+
+    @Test
+    fun mmaPackage_settingsFindAndDiagnosticsOpenSeparateMelodySheets() {
+        val definition = validatedMmaPackage().definition
+        val rows = MelodyUiRouting.advancedGroups(definition).flatMap { it.rows }
+        val pages = rows.filter { it.kind == MelodyPanelRowKind.LINK }.associate { link ->
+            val section = requireNotNull(definition.visibleSection(requireNotNull(link.target), emptyMap()))
+            assertEquals(link.title, section.title)
+            assertTrue(definition.hasVisibleContent(section.children, emptyMap()))
+            link.title to section.children
+        }
+        val settings = pages.getValue("更多设置").filterIsInstance<UiNode.Section>().flatMap { it.children }
+        val transparency = settings.filterIsInstance<UiNode.Segmented>().single { it.state == "anc.transparencyLevel" }
+        val labels = definition.states.getValue(transparency.state).effectiveEnumValues(definition.enums)
+        assertEquals(listOf("标准", "人声增强", "环境音增强"), transparency.options.map { labels[it] })
+        fun visibleIn(mode: String) = UiNodeGateEvaluator.isVisible(
+            transparency.visibleWhen, definition, mapOf("ancMode" to StateValue.StringValue(mode)),
+        )
+        assertTrue(visibleIn("transparency"))
+        assertFalse(visibleIn("anc"))
+        val switches = settings.filterIsInstance<UiNode.Switch>()
+        assertEquals(
+            setOf("audio.multipoint", "wear.autoPause", "call.autoAnswer", "anc.adaptive", "anc.personalized", "audio.adaptiveVolume"),
+            switches.map { it.state }.toSet(),
+        )
+        val find = pages.getValue("查找耳机").filterIsInstance<UiNode.Button>()
+        assertEquals(
+            listOf("device.findLeft", "device.findRight", "device.findBoth", "device.findStop"),
+            find.map { it.action },
+        )
+        val details = pages.getValue("设备信息与调试")
+        assertEquals(
+            listOf("设备信息", "连接诊断"),
+            details.filterIsInstance<UiNode.Section>().map { it.title },
+        )
+        assertTrue(details.filterIsInstance<UiNode.Button>().any { it.action == "device.refreshAll" })
+    }
+
+    @Test
+    fun mmaDriver_matchesAllFourRealDeviceVectorsWithBidirectionalReverseAuth() = runBlocking {
+        val pkg = validatedMmaPackage()
+        OFFICIAL_REAL_DEVICE_VECTORS.forEachIndexed { index, (challengeHex, expectedHex) ->
+            val connection = FakeRfcommConnection(name = "Redmi Buds 5 Pro")
+            var reverseAnswer: DecodedRcspResponse? = null
+            connection.onWrite = { frame ->
+                if (isRcspResponse(frame)) {
+                    reverseAnswer = decodeRcspResponse(frame)
+                } else {
+                    val req = decodeRcspRequest(frame)
+                    when (req.command) {
+                        0x50 -> {
+                            assertEquals("0x50 must use APP_AUTH (0xC1)", 0xC1, req.control)
+                            if (index == 0) {
+                                assertArrayEquals(
+                                    hex("FE DC BA C1 50 00 12 90 01") + hex(challengeHex) + hex("EF"),
+                                    frame,
+                                )
+                            }
+                            assertArrayEquals(byteArrayOf(0x01) + hex(challengeHex), req.payload)
+                            connection.emit(rcspResponse(0x01, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex)))
+                        }
+                        0x51 -> {
+                            assertEquals("0x51 must use APP_AUTH (0xC1)", 0xC1, req.control)
+                            assertArrayEquals(hex("01 00"), req.payload)
+                            connection.emit(rcspResponse(0x01, 0x51, 0, req.sequence, byteArrayOf(0x01)))
+                            // Issue device reverse challenge after host confirms 0x51
+                            val revPair = OFFICIAL_REAL_DEVICE_VECTORS[(index + 1) % OFFICIAL_REAL_DEVICE_VECTORS.size]
+                            connection.emit(rcspCommand(0xC1, 0x50, 0x55, byteArrayOf(0x01) + hex(revPair.first)))
+                        }
+                        0x02 -> {
+                            assertEquals("0x02 must use APP_AUTH (0xC1)", 0xC1, req.control)
+                            assertEquals("0x02 must use sn=0", 0, req.sequence)
+                            assertArrayEquals(hex("FF FF FF FF"), req.payload)
+                            connection.emit(rcspResponse(0x01, 0x02, 0, req.sequence, hex("04 07 D5 53 45")))
+                        }
+                        0xF3 -> {
+                            assertEquals("0xF3 must use APP_CONFIG (0xC0)", 0xC0, req.control)
+                            connection.emit(rcspResponse(0x01, 0xF3, 0, req.sequence, hex("04 00 0B 01 02")))
+                        }
+                        else -> error("Unexpected MMA command 0x${req.command.toString(16)}")
+                    }
+                }
+            }
+            val session = mmaSessionFactory(pkg, seqByte = 0x90, challengeHex = challengeHex).openStream(
+                BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds 5 Pro"),
+                connection,
+                pkg.definition,
+            )
+            try {
+                assertEquals("official vector $index ($challengeHex)", DeviceLifecycleState.Ready, session.lifecycle.value)
+                assertEquals(StateValue.BooleanValue(true), session.state.value("authenticated"))
+                assertEquals(StateValue.StringValue("framed"), session.state.value("authMode"))
+                val revExpected = OFFICIAL_REAL_DEVICE_VECTORS[(index + 1) % OFFICIAL_REAL_DEVICE_VECTORS.size].second
+                val rev = requireNotNull(reverseAnswer) { "Expected host reply to device reverse challenge" }
+                assertEquals(0x01, rev.control)
+                assertEquals(0x50, rev.command)
+                assertEquals(0x55, rev.sequence)
+                assertArrayEquals(byteArrayOf(0x01) + hex(revExpected), rev.payload)
+            } finally {
+                session.close()
+            }
+        }
+    }
+
+    @Test
+    fun mmaDriver_matchesAllThirtySixLegacyFallbackVectorsAndRejectsBadAuth() = runBlocking {
+        val pkg = validatedMmaPackage()
+        LEGACY_VECTORS.forEachIndexed { index, (challengeHex, expectedHex) ->
             val connection = FakeRfcommConnection(name = "Redmi Buds 6 Play")
             connection.onWrite = { frame ->
                 val req = decodeRcspRequest(frame)
                 when (req.command) {
                     0x50 -> {
-                        if (index == 0) {
-                            assertArrayEquals(
-                                hex("FE DC BA C4 50 00 12 90 01") + hex(challengeHex) + hex("EF"),
-                                frame,
-                            )
-                        }
+                        assertEquals(0xC1, req.control)
                         assertArrayEquals(byteArrayOf(0x01) + hex(challengeHex), req.payload)
-                        connection.emit(rcspResponse(0x00, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex)))
+                        connection.emit(rcspResponse(0x01, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex)))
                     }
                     0x51 -> {
+                        assertEquals(0xC1, req.control)
                         assertArrayEquals(hex("01 00"), req.payload)
-                        connection.emit(rcspResponse(0x00, 0x51, 0, req.sequence, byteArrayOf(0x01)))
+                        connection.emit(rcspResponse(0x01, 0x51, 0, req.sequence, byteArrayOf(0x01)))
                     }
-                    0x02 -> connection.emit(rcspResponse(0x00, 0x02, 0, req.sequence, hex("04 07 D5 53 45")))
-                    0xF3 -> connection.emit(rcspResponse(0x00, 0xF3, 0, req.sequence, hex("04 00 0B 01 00")))
+                    0x02 -> connection.emit(rcspResponse(0x01, 0x02, 0, req.sequence, hex("04 07 D5 53 45")))
+                    0xF3 -> connection.emit(rcspResponse(0x01, 0xF3, 0, req.sequence, hex("04 00 0B 01 00")))
                     else -> error("Unexpected MMA command 0x${req.command.toString(16)}")
                 }
             }
@@ -143,7 +321,7 @@ class XiaomiPackageTest {
                 pkg.definition,
             )
             try {
-                assertEquals("vector $index ($challengeHex)", DeviceLifecycleState.Ready, session.lifecycle.value)
+                assertEquals("legacy vector $index ($challengeHex)", DeviceLifecycleState.Ready, session.lifecycle.value)
                 assertEquals(StateValue.BooleanValue(true), session.state.value("authenticated"))
             } finally {
                 session.close()
@@ -151,14 +329,14 @@ class XiaomiPackageTest {
             assertTrue(connection.closed)
         }
 
-        // Flip 1 bit of the first vector's response to verify rejection.
-        val (firstChallenge, firstExpected) = VECTORS.first()
+        // Flip 1 bit of the first official vector's response to verify rejection.
+        val (firstChallenge, firstExpected) = OFFICIAL_REAL_DEVICE_VECTORS.first()
         val badResponse = hex(firstExpected).also { it[0] = (it[0].toInt() xor 0x01).toByte() }
         val badConnection = FakeRfcommConnection(name = "Redmi Buds")
         badConnection.onWrite = { frame ->
             val req = decodeRcspRequest(frame)
             if (req.command == 0x50) {
-                badConnection.emit(rcspResponse(0x00, 0x50, 0, req.sequence, byteArrayOf(0x01) + badResponse))
+                badConnection.emit(rcspResponse(0x01, 0x50, 0, req.sequence, byteArrayOf(0x01) + badResponse))
             }
         }
         val failure = runCatching {
@@ -174,76 +352,210 @@ class XiaomiPackageTest {
     }
 
     @Test
-    fun mmaDriver_authenticatesUpdatesBatteryHandlesSingleByteChunksAndSetsNoiseMode() = runBlocking {
+    fun mmaDriver_rawStreamAuth_handlesProvedKeyDeviceChallengeAndPassToken() = runBlocking {
         val pkg = validatedMmaPackage()
-        val (challengeHex, expectedHex) = VECTORS[2]
-        val connection = FakeRfcommConnection(name = "Redmi Buds 6 Play")
-        var noiseCode = 0x01
-        var batteryPayload = hex("04 07 D5 53 45")
-        var lastSetPayload = byteArrayOf()
+        val (hostChalHex, hostAnsHex) = OFFICIAL_REAL_DEVICE_VECTORS[0]
+        val (devChalHex, devAnsHex) = OFFICIAL_REAL_DEVICE_VECTORS[2]
 
-        connection.onWrite = { frame ->
+        // 1) Auto mode switches immediately to raw when receiving 0x02 'pass'
+        val passConn = FakeRfcommConnection(name = "Xiaomi Buds")
+        passConn.onWrite = { frame ->
             val req = decodeRcspRequest(frame)
             when (req.command) {
-                0x50 -> {
-                    val reply = rcspResponse(0x00, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex))
-                    // Feed single-byte chunks to verify streaming resync & reassembly in JS.
-                    reply.forEach { byte -> connection.emit(byteArrayOf(byte)) }
+                0x50 -> passConn.emit(byteArrayOf(0x02, 'p'.code.toByte(), 'a'.code.toByte(), 's'.code.toByte(), 's'.code.toByte()))
+                0x02 -> passConn.emit(rcspResponse(0x01, 0x02, 0, req.sequence, hex("04 07 50 50 50")))
+                0xF3 -> passConn.emit(rcspResponse(0x01, 0xF3, 0, req.sequence, hex("04 00 0B 00 00")))
+            }
+        }
+        val passSession = mmaSessionFactory(pkg, seqByte = 0x10, challengeHex = hostChalHex).openStream(
+            BleDevice("AA:BB:CC:DD:EE:01", "Xiaomi Buds"),
+            passConn,
+            pkg.definition,
+        )
+        try {
+            assertEquals(DeviceLifecycleState.Ready, passSession.lifecycle.value)
+            assertEquals(StateValue.StringValue("raw"), passSession.state.value("authMode"))
+        } finally {
+            passSession.close()
+        }
+
+        // 2) Auto mode falls back on framed timeout -> sends raw 16B challenge -> receives [0x01][ans] + [0x00][devChal] -> answers [0x01][devAns]
+        val rawFallbackConn = FakeRfcommConnection(name = "Xiaomi Buds")
+        var rawAnswerSeen: ByteArray? = null
+        rawFallbackConn.onWrite = { frame ->
+            when {
+                frame.size == 16 -> {
+                    // Device echoes our encrypted challenge, then issues its own challenge.
+                    assertArrayEquals(hex(hostChalHex), frame)
+                    rawFallbackConn.emit(byteArrayOf(0x01) + hex(hostAnsHex))
+                    rawFallbackConn.emit(byteArrayOf(0x00) + hex(devChalHex))
                 }
-                0x51 -> {
-                    connection.emit(rcspResponse(0x00, 0x51, 0, req.sequence, byteArrayOf(0x01)))
+                frame.size == 17 && frame[0] == 0x01.toByte() -> {
+                    rawAnswerSeen = frame.clone()
                 }
-                0x02 -> {
-                    assertArrayEquals(hex("00 00 00 80"), req.payload)
-                    connection.emit(rcspResponse(0x00, 0x02, 0, req.sequence, batteryPayload))
+                frame.isNotEmpty() && frame[0] == 0xFE.toByte() -> {
+                    val req = decodeRcspRequest(frame)
+                    when (req.command) {
+                        0x50 -> Unit // ignore framed 0x50 to trigger timeout fallback to raw
+                        0x02 -> rawFallbackConn.emit(rcspResponse(0x01, 0x02, 0, req.sequence, hex("04 07 60 60 60")))
+                        0xF3 -> rawFallbackConn.emit(rcspResponse(0x01, 0xF3, 0, req.sequence, hex("04 00 0B 01 02")))
+                    }
                 }
-                0xF3 -> {
-                    assertArrayEquals(hex("00 0B"), req.payload)
-                    // Coalesce an unrelated noise-free frame or deliver direct response.
-                    connection.emit(rcspResponse(0x00, 0xF3, 0, req.sequence, byteArrayOf(0x04, 0x00, 0x0B, noiseCode.toByte(), 0x00)))
+            }
+        }
+        val rawSession = mmaSessionFactory(pkg, seqByte = 0x20, challengeHex = hostChalHex, initTimeoutMs = 6_000).openStream(
+            BleDevice("AA:BB:CC:DD:EE:02", "Xiaomi Buds"),
+            rawFallbackConn,
+            pkg.definition,
+        )
+        try {
+            assertEquals(DeviceLifecycleState.Ready, rawSession.lifecycle.value)
+            assertEquals(StateValue.BooleanValue(true), rawSession.state.value("authenticated"))
+            assertEquals(StateValue.StringValue("raw"), rawSession.state.value("authMode"))
+            assertArrayEquals(byteArrayOf(0x01) + hex(devAnsHex), requireNotNull(rawAnswerSeen))
+        } finally {
+            rawSession.close()
+        }
+    }
+
+    @Test
+    fun mmaDriver_supportsFullTargetInfoConfigsControlsSingleByteChunksAndNotificationAcks() = runBlocking {
+        val pkg = validatedMmaPackage()
+        val (challengeHex, expectedHex) = OFFICIAL_REAL_DEVICE_VECTORS[1]
+        val connection = FakeRfcommConnection(name = "Redmi Buds 5 Pro")
+        var ackedF4 = false
+        var acked0E = false
+        val writtenConfigs = mutableListOf<ByteArray>()
+        var batteryPayload = hex("06 00 52 65 64 6D 69 03 01 23 45 05 03 27 17 50 6C 04 07 D5 53 45")
+
+        connection.onWrite = { frame ->
+            if (isRcspResponse(frame)) {
+                val rsp = decodeRcspResponse(frame)
+                if (rsp.command == 0xF4 && rsp.sequence == 0x42) ackedF4 = true
+                if (rsp.command == 0x0E && rsp.sequence == 0x43) acked0E = true
+            } else {
+                val req = decodeRcspRequest(frame)
+                when (req.command) {
+                    0x50 -> {
+                        val reply = rcspResponse(0x01, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex))
+                        reply.forEach { byte -> connection.emit(byteArrayOf(byte)) }
+                    }
+                    0x51 -> {
+                        connection.emit(rcspResponse(0x01, 0x51, 0, req.sequence, byteArrayOf(0x01)))
+                    }
+                    0x02 -> {
+                        assertEquals(0xC1, req.control)
+                        assertEquals(0, req.sequence)
+                        assertArrayEquals(hex("FF FF FF FF"), req.payload)
+                        connection.emit(rcspResponse(0x01, 0x02, 0, req.sequence, batteryPayload))
+                    }
+                    0xF3 -> {
+                        assertEquals(0xC0, req.control)
+                        val payload = when {
+                            req.payload.contentEquals(hex("00 1E")) -> hex("03 00 1E 02")
+                            req.payload.size == 10 -> hex("04 00 0B 01 02 03 00 07 02 03 00 2F 01 03 00 04 01 03 00 25 00")
+                            else -> hex("03 00 1E 0B 04 00 36 01 02 03 00 3B 01 03 00 48 00 03 00 03 01 03 00 06 01 05 00 27 53 4E 31")
+                        }
+                        connection.emit(rcspResponse(0x01, 0xF3, 0, req.sequence, payload))
+                    }
+                    0xF2 -> {
+                        assertEquals(0xC0, req.control)
+                        writtenConfigs += req.payload.clone()
+                        connection.emit(rcspResponse(0x01, 0xF2, 0, req.sequence, byteArrayOf()))
+                    }
+                    else -> error("Unexpected MMA command 0x${req.command.toString(16)}")
                 }
-                0xF2 -> {
-                    lastSetPayload = req.payload.clone()
-                    noiseCode = req.payload[3].toInt() and 0xff
-                }
-                else -> error("Unexpected MMA command 0x${req.command.toString(16)}")
             }
         }
 
         val session = mmaSessionFactory(pkg, seqByte = 0xFE, challengeHex = challengeHex).openStream(
-            BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds 6 Play"),
+            BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds 5 Pro"),
             connection,
             pkg.definition,
         )
 
         assertEquals(DeviceLifecycleState.Ready, session.lifecycle.value)
         assertEquals(StateValue.BooleanValue(true), session.state.value("authenticated"))
+        assertEquals(StateValue.StringValue("Redmi"), session.state.value("device.name"))
+        assertEquals(StateValue.StringValue("Redmi"), session.state.value("device.brand"))
+        assertEquals(StateValue.StringValue("Redmi Buds 5 Pro"), session.state.value("device.model"))
+        assertEquals(StateValue.StringValue("2.3.4.5"), session.state.value("device.firmwareVersion"))
+        assertEquals(StateValue.StringValue("SN1"), session.state.value("device.serialNumber"))
         assertEquals(StateValue.IntValue(85), session.state.value("battery.left"))
         assertEquals(StateValue.IntValue(83), session.state.value("battery.right"))
         assertEquals(StateValue.IntValue(69), session.state.value("battery.case"))
         assertEquals(StateValue.BooleanValue(true), session.state.value("battery.leftCharging"))
         assertEquals(StateValue.BooleanValue(false), session.state.value("battery.rightCharging"))
-        assertEquals(StateValue.StringValue("anc"), session.state.value("noiseMode"))
+        assertEquals(StateValue.StringValue("anc"), session.state.value("ancMode"))
+        assertEquals(StateValue.StringValue("deep"), session.state.value("ancLevel"))
 
-        val setResult = session.execute(
-            DeviceAction("noise.setMode", mapOf("value" to StateValue.StringValue("transparency"))),
+        // Switch mode to off, then enable adaptive ANC -> must re-enable ANC first (CFG 11) before CFG 37=1.
+        assertTrue(session.execute(DeviceAction("anc.setMode", mapOf("value" to StateValue.StringValue("off")))) is ActionResult.Success)
+        assertTrue(session.execute(DeviceAction("anc.setAdaptive", mapOf("enabled" to StateValue.BooleanValue(true)))) is ActionResult.Success)
+        assertEquals(StateValue.StringValue("anc"), session.state.value("ancMode"))
+        assertEquals(StateValue.BooleanValue(true), session.state.value("anc.adaptive"))
+
+        // Switch to manual mild level -> must clear adaptive ANC (CFG 37=0) before CFG 11=[1,1].
+        assertTrue(session.execute(DeviceAction("anc.setLevel", mapOf("value" to StateValue.StringValue("mild")))) is ActionResult.Success)
+        assertEquals(StateValue.BooleanValue(false), session.state.value("anc.adaptive"))
+        assertEquals(StateValue.StringValue("mild"), session.state.value("ancLevel"))
+
+        assertTrue(session.execute(DeviceAction("eq.setPreset", mapOf("preset" to StateValue.StringValue("bass")))) is ActionResult.Success)
+        assertEquals(StateValue.StringValue("bass"), session.state.value("eq.preset"))
+
+        assertTrue(session.execute(DeviceAction("audio.setSpatial", mapOf("enabled" to StateValue.BooleanValue(false)))) is ActionResult.Success)
+        assertEquals(StateValue.BooleanValue(false), session.state.value("audio.spatial"))
+        assertEquals(StateValue.BooleanValue(false), session.state.value("audio.headTracking"))
+
+        assertTrue(session.execute(DeviceAction("audio.setMultipoint", mapOf("enabled" to StateValue.BooleanValue(false)))) is ActionResult.Success)
+        assertTrue(session.execute(DeviceAction("audio.setLowLatency", mapOf("enabled" to StateValue.BooleanValue(false)))) is ActionResult.Success)
+        assertTrue(session.execute(DeviceAction("device.findLeft")) is ActionResult.Success)
+
+        val expectedWrites = listOf(
+            hex("04 00 0B 00 00"), // anc.setMode off
+            hex("04 00 0B 01 02"), // anc.setAdaptive re-enables ANC first
+            hex("03 00 25 01"),    // CFG 37 = 1
+            hex("03 00 25 00"),    // anc.setLevel clears CFG 37 = 0 first
+            hex("04 00 0B 01 01"), // CFG 11 = [1, 1] mild
+            hex("03 00 07 05"),    // CFG 7 = bass
+            hex("03 00 1D 02"),    // CFG 29 spatial off, pref=1
+            hex("03 00 04 00"),    // CFG 4 multipoint off
+            hex("03 00 2F 00"),    // CFG 47 lowLatency off
+            hex("04 00 09 01 01"), // CFG 9 find left
         )
-        assertTrue(setResult is ActionResult.Success)
-        assertArrayEquals(hex("04 00 0B 02 00"), lastSetPayload)
-        assertEquals(StateValue.StringValue("transparency"), session.state.value("noiseMode"))
+        assertEquals(expectedWrites.size, writtenConfigs.size)
+        expectedWrites.forEachIndexed { idx, expected ->
+            assertArrayEquals("write #$idx", expected, writtenConfigs[idx])
+        }
 
-        // Verify 0xFF keeps existing slot untouched during refresh while updating present slots.
-        batteryPayload = hex("04 07 40 FF 50")
-        assertTrue(session.execute(DeviceAction("battery.refresh")) is ActionResult.Success)
-        assertEquals(StateValue.IntValue(64), session.state.value("battery.left"))
+        // Verify 0xF4 config notification updates state and is ACKed.
+        connection.emit(rcspCommand(0xC0, 0xF4, 0x42, hex("04 00 0B 02 01")))
+        withTimeout(1_000) {
+            session.state.entries.first { entries ->
+                entries["ancMode"]?.value == StateValue.StringValue("transparency") &&
+                    entries["anc.transparencyLevel"]?.value == StateValue.StringValue("vocal")
+            }
+        }
+        assertTrue(ackedF4)
+
+        // Verify 0x0E updates battery but does NOT clobber ancMode from attr 0x04.
+        connection.emit(rcspCommand(0xC7, 0x0E, 0x43, hex("04 00 40 FF 50 02 04 00")))
+        withTimeout(1_000) {
+            session.state.entries.first { entries ->
+                entries["battery.left"]?.value == StateValue.IntValue(64) &&
+                    entries["battery.case"]?.value == StateValue.IntValue(80)
+            }
+        }
+        assertTrue(acked0E)
         assertEquals(StateValue.IntValue(83), session.state.value("battery.right"))
-        assertEquals(StateValue.IntValue(80), session.state.value("battery.case"))
-        assertEquals(StateValue.BooleanValue(false), session.state.value("battery.leftCharging"))
+        assertEquals(StateValue.StringValue("transparency"), session.state.value("ancMode"))
 
-        val sequences = connection.writes.map { decodeRcspRequest(it).sequence }
-        assertTrue(sequences.size >= 6)
-        assertTrue(sequences.zipWithNext().all { (previous, next) -> (previous + 1) and 0xff == next })
-        assertFalse(connection.closed)
+        // Verify 0xFF keeps existing slot untouched during refresh.
+        batteryPayload = hex("04 07 32 FF 55")
+        assertTrue(session.execute(DeviceAction("battery.refresh")) is ActionResult.Success)
+        assertEquals(StateValue.IntValue(50), session.state.value("battery.left"))
+        assertEquals(StateValue.IntValue(83), session.state.value("battery.right"))
+        assertEquals(StateValue.IntValue(85), session.state.value("battery.case"))
 
         session.close()
         assertTrue(connection.closed)
@@ -252,13 +564,13 @@ class XiaomiPackageTest {
     @Test
     fun mmaDriver_rejectsUnacknowledgedCompletionAndClosesTransport() = runBlocking {
         val pkg = validatedMmaPackage()
-        val (challengeHex, expectedHex) = VECTORS[1]
+        val (challengeHex, expectedHex) = OFFICIAL_REAL_DEVICE_VECTORS[1]
         val connection = FakeRfcommConnection(name = "Redmi Buds")
         connection.onWrite = { frame ->
             val req = decodeRcspRequest(frame)
             when (req.command) {
-                0x50 -> connection.emit(rcspResponse(0x00, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex)))
-                0x51 -> connection.emit(rcspResponse(0x00, 0x51, 0, req.sequence, byteArrayOf(0x00)))
+                0x50 -> connection.emit(rcspResponse(0x01, 0x50, 0, req.sequence, byteArrayOf(0x01) + hex(expectedHex)))
+                0x51 -> connection.emit(rcspResponse(0x01, 0x51, 0, req.sequence, byteArrayOf(0x00)))
             }
         }
 
@@ -501,6 +813,7 @@ class XiaomiPackageTest {
         pkg: DevicePackage,
         seqByte: Int,
         challengeHex: String,
+        initTimeoutMs: Long = 3_000,
     ): DefinitionSessionFactory {
         val mmaDriver = validatedMmaDriver()
         val fallback = StandardDriverCrypto()
@@ -521,7 +834,7 @@ class XiaomiPackageTest {
             extensionRegistry = emptyExtensions,
             driverFactory = { QuickJsVm(crypto) },
             resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.driver) },
-            driverInitTimeoutMs = 3_000,
+            driverInitTimeoutMs = initTimeoutMs,
         )
     }
 
@@ -539,19 +852,56 @@ class XiaomiPackageTest {
         .filter { file -> file.isFile && file.name.startsWith("xiaomi.redmi_buds6-") }
         .maxByOrNull { it.name }
 
-    private data class DecodedRcspRequest(val command: Int, val sequence: Int, val payload: ByteArray)
+    private data class DecodedRcspRequest(val control: Int, val command: Int, val sequence: Int, val payload: ByteArray)
+    private data class DecodedRcspResponse(val control: Int, val command: Int, val status: Int, val sequence: Int, val payload: ByteArray)
+
+    private fun isRcspResponse(frame: ByteArray): Boolean =
+        frame.size >= 9 &&
+            frame[0] == 0xFE.toByte() &&
+            frame[1] == 0xDC.toByte() &&
+            frame[2] == 0xBA.toByte() &&
+            (frame[3].toInt() and 0x80) == 0
 
     private fun decodeRcspRequest(frame: ByteArray): DecodedRcspRequest {
         require(frame.size >= 9)
         require(frame[0] == 0xFE.toByte() && frame[1] == 0xDC.toByte() && frame[2] == 0xBA.toByte())
-        require(frame[3] == 0xC4.toByte() && frame.last() == 0xEF.toByte())
+        require((frame[3].toInt() and 0x80) != 0 && frame.last() == 0xEF.toByte())
         val paramLen = ((frame[5].toInt() and 0xff) shl 8) or (frame[6].toInt() and 0xff)
         require(frame.size == 8 + paramLen)
         return DecodedRcspRequest(
+            control = frame[3].toInt() and 0xff,
             command = frame[4].toInt() and 0xff,
             sequence = frame[7].toInt() and 0xff,
             payload = frame.copyOfRange(8, frame.size - 1),
         )
+    }
+
+    private fun decodeRcspResponse(frame: ByteArray): DecodedRcspResponse {
+        require(frame.size >= 10)
+        require(isRcspResponse(frame) && frame.last() == 0xEF.toByte())
+        val paramLen = ((frame[5].toInt() and 0xff) shl 8) or (frame[6].toInt() and 0xff)
+        require(frame.size == 8 + paramLen)
+        return DecodedRcspResponse(
+            control = frame[3].toInt() and 0xff,
+            command = frame[4].toInt() and 0xff,
+            status = frame[7].toInt() and 0xff,
+            sequence = frame[8].toInt() and 0xff,
+            payload = frame.copyOfRange(9, frame.size - 1),
+        )
+    }
+
+    private fun rcspCommand(
+        control: Int,
+        opcode: Int,
+        sequence: Int,
+        payload: ByteArray,
+    ): ByteArray {
+        val parameter = byteArrayOf(sequence.toByte()) + payload
+        return byteArrayOf(
+            0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte(),
+            control.toByte(), opcode.toByte(),
+            (parameter.size ushr 8).toByte(), parameter.size.toByte(),
+        ) + parameter + byteArrayOf(0xEF.toByte())
     }
 
     private fun rcspResponse(
@@ -621,7 +971,16 @@ class XiaomiPackageTest {
             File("samples"),
         )
 
-        val VECTORS = listOf(
+        // Official real-device capture vectors from MiEarphonePC/test_core.cpp (kConst6 = 11 22 33 33 22 11).
+        val OFFICIAL_REAL_DEVICE_VECTORS = listOf(
+            "74a3be2b9b5579c1be7d8e2104baeb0d" to "33623ae7a9915ed6d95577c063d3fd11",
+            "35cfe002ca52cc1c268d7848552385f0" to "d7d20f717ef84987847d4bf030d8ccb0",
+            "3e911f7b7fb05fd5beaac4ce1461db65" to "ad7418ab8d7d5cc6c5ae835dc1e2c4ba",
+            "5afaaf15be6b32e163d6c23445067de5" to "30ddb0e38fa248d47f3663c11437db5c",
+        )
+
+        // Legacy fallback vectors from TWS-Pods-PC (seed 06 77 5F 87 91 8D).
+        val LEGACY_VECTORS = listOf(
             "00000000000000000000000000000000" to "d7aa553b54d77bb0c9db70fcc959a405",
             "ffffffffffffffffffffffffffffffff" to "95b161c41ab63e5f5a8406154b09f94c",
             "000102030405060708090a0b0c0d0e0f" to "e0cd679c84d5b7204f17a5d923435a68",

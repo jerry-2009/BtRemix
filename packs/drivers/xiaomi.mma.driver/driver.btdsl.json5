@@ -1,11 +1,11 @@
-// Standalone Xiaomi MMA protocol driver manifest compiled via `btxc compile-driver`.
+// Standalone Xiaomi MMA / RCSP protocol driver manifest compiled via `btxc compile-driver`.
 {
   driverFormat: 1,
   id: "xiaomi.mma.driver",
-  version: "2.0.0",
-  displayName: "Xiaomi MMA Protocol Driver",
+  version: "3.0.0",
+  displayName: "Xiaomi MMA / RCSP Protocol Driver",
   author: "FusionBT",
-  description: "Shared MMA RFCOMM authentication, battery reporting, and noise-control driver.",
+  description: "MiEarphonePC v2.1.0-aligned Xiaomi/Redmi/ZMI RCSP & raw-stream authentication, TargetInfo TLV, and CommonConfig control driver.",
   driver: {
     runtime: "quickjs-v1",
     entry: "driver/driver.js",

@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-19T17:34:06Z",
+  "updatedAt": "2026-12-19T17:41:33Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -50,16 +50,16 @@
     },
     {
       "id": "xiaomi.mma",
-      "displayName": "Xiaomi / Redmi Buds (MMA)",
-      "version": "3.1.0",
+      "displayName": "小米 / Redmi 耳机 (MMA)",
+      "version": "3.1.1",
       "author": "FusionBT",
-      "description": "MiEarphonePC v2.1.0-aligned control profile for Xiaomi, Redmi, and ZMI TWS devices referencing the standalone xiaomi.mma.driver.",
+      "description": "适用于小米、Redmi 和紫米耳机，支持降噪、通透、均衡器、空间音频和查找耳机。需安装 xiaomi.mma.driver 3.0.0，部分功能因型号和固件而异。",
       "deviceType": "earbuds",
       "capabilities": ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"],
       "driverRef": "xiaomi.mma.driver",
-      "url": "devices/xiaomi.mma/xiaomi.mma-3.1.0.dcpkg",
-      "sha256": "73fe39beeb9f9d6488fc3ab9f783978b0f65ba4a54884b006a160fd3e6d727c6",
-      "sizeBytes": 3265,
+      "url": "devices/xiaomi.mma/xiaomi.mma-3.1.1.dcpkg",
+      "sha256": "29a5344b569180d46248698df60007ba08b21345226d4dc98c9c5d116a22c11f",
+      "sizeBytes": 3893,
       "packageFormat": 1,
       "schemaVersion": 7,
       "minRuntime": null
