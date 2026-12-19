@@ -70,13 +70,21 @@ tasks.test {
     dependsOn(":driver-runtime-quickjs:buildDesktop")
     inputs.file(quickJsNativeLib)
     inputs.dir(rootProject.file("packs/examples"))
+    inputs.dir(rootProject.file("packs/drivers"))
     inputs.dir(rootProject.file("packs/xiaomi.mma"))
+    inputs.dir(rootProject.file("packs/cleer.arc3"))
     systemProperty("java.library.path", quickJsNativeDir.absolutePath)
+    if (javaLauncher.get().metadata.languageVersion.asInt() >= 24) {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
 }
 
 tasks.named<JavaExec>("run") {
     dependsOn(":driver-runtime-quickjs:buildDesktop")
     systemProperty("java.library.path", quickJsNativeDir.absolutePath)
+    if (javaLauncher.get().metadata.languageVersion.asInt() >= 24) {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
 }
 
 tasks.register<JavaExec>("indexOfficialRepo") {

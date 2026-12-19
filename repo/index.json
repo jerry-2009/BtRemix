@@ -4,8 +4,20 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-19T16:52:46Z",
+  "updatedAt": "2026-12-19T17:34:06Z",
   "drivers": [
+    {
+      "id": "cleer.v5.driver",
+      "displayName": "Cleer V5 / GAIA v3 Protocol Driver",
+      "version": "1.2.0",
+      "author": "FusionBT",
+      "description": "Reusable Cleer V5 over GAIA v3 (Vendor 0x0A80, Feature 0x30) protocol driver with standard Qualcomm GAIA RFCOMM framing (0xFF SOF, version, flags, optional XOR checksum, v3 nocrc first), command-key correlation, capability probing, and write-safety gating.",
+      "url": "drivers/cleer.v5.driver/cleer.v5.driver-1.2.0.drpkg",
+      "sha256": "e3ac9199f92d1e4172dea1d19ddd2960683d992ea0205e31cffd2caa867ddcb6",
+      "sizeBytes": 10835,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
     {
       "id": "xiaomi.mma.driver",
       "displayName": "Xiaomi MMA / RCSP Protocol Driver",
@@ -20,6 +32,22 @@
     }
   ],
   "devices": [
+    {
+      "id": "cleer.arc3",
+      "displayName": "Cleer ARC 3",
+      "version": "2.2.1",
+      "author": "FusionBT",
+      "description": "支持电量、降噪、均衡器、杜比空间音频和 LDAC。需安装 cleer.v5.driver 1.2.0，部分功能因型号和固件而异。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "anc", "eq", "spatial", "audio"],
+      "driverRef": "cleer.v5.driver",
+      "url": "devices/cleer.arc3/cleer.arc3-2.2.1.dcpkg",
+      "sha256": "11116e256801207e8a592958408094a7269bdaf0b0684a79a476b6e514f2917a",
+      "sizeBytes": 3978,
+      "packageFormat": 1,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
     {
       "id": "xiaomi.mma",
       "displayName": "Xiaomi / Redmi Buds (MMA)",

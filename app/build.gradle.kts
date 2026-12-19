@@ -95,7 +95,12 @@ tasks.withType<Test>().configureEach {
     dependsOn(":driver-runtime-quickjs:buildDesktop")
     inputs.file(rootProject.file("driver-runtime-quickjs/build/native/${System.mapLibraryName("btremix_driver")}"))
     systemProperty("java.library.path", rootProject.file("driver-runtime-quickjs/build/native").absolutePath)
+    if (javaLauncher.get().metadata.languageVersion.asInt() >= 24) {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
     inputs.dir(rootProject.file("packs/examples/sandbox-earbuds"))
+    inputs.file(rootProject.file("packs/cleer.arc3/device.btdsl.json5"))
+    inputs.dir(rootProject.file("packs/drivers"))
     inputs.dir(rootProject.file("packs/xiaomi.mma"))
     inputs.file(rootProject.file("packs/examples/standard-earbuds/device.btdsl.json5"))
 }

@@ -1,0 +1,511 @@
+// Cleer ARC 3 (V5 over GAIA v3) zero-script v7 device definition compiled via `:tools:btxc`.
+// Strictly aligned with static research in Cleer+协议研究 (Cleer+ 2.0.49, com.cleer.connect):
+// - Primary transport: Classic RFCOMM SPP (00001101-...) with legacy GAIA fallback (00001107-...).
+// - Framing header: Vendor 0x0A80, Feature 0x30, descriptor = (feature << 9) | (type << 7) | command.
+// - Payload evidence and variant limits: FusionBT/docs/cleer-arc3-protocol.md
+{
+  manifest: {
+    id: "cleer.arc3",
+    displayName: "Cleer ARC 3",
+    version: "2.2.1",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    author: "FusionBT",
+    deviceType: "earbuds",
+    description: "支持电量、降噪、均衡器、杜比空间音频和 LDAC。需安装 cleer.v5.driver 1.2.0，部分功能因型号和固件而异。",
+    capabilities: ["battery", "anc", "eq", "spatial", "audio"],
+    requires: ["driver.sandbox.v1"],
+    matchers: [
+      {
+        type: "nameExact",
+        value: "Cleer ARC 3",
+        priority: 120,
+      },
+      {
+        // Exclude charging case / ring / frame endpoints listed in ARC3.md §1.
+        type: "nameRegex",
+        value: "(?i)^cleer[\\s_-]*arc[\\s_-]*(3|iii)(?!.*(case|ring|hz|frame|zhihuan)).*$",
+        priority: 90,
+      },
+    ],
+  },
+  melody: {
+    support: {
+      mode: "bridge",
+      name: "Cleer ARC 3",
+      brand: "Cleer",
+      productType: 1,
+      uuid: "00001101-0000-1000-8000-00805f9b34fb",
+      supportSpp: false,
+      suppressMelodyTransport: true,
+    },
+    panel: {
+      sectionTitle: "高级功能",
+      hideSections: ["devices", "control", "other", "earphone", "about", "my", "guide"],
+      hideKeys: [],
+      greyKeys: [],
+    },
+    anc: {
+      uiVersion: 1,
+      modes: [
+        { modeType: 5, protocolIndex: 0, state: "anc", label: "降噪" },
+        { modeType: 1, protocolIndex: 1, state: "off", label: "关闭" },
+      ],
+      strength: {
+        state: "ancLevel",
+        action: "anc.setLevel",
+        levels: [
+          { modeType: 3, protocolIndex: 10, level: 0 },
+          { modeType: 8, protocolIndex: 11, level: 1 },
+          { modeType: 4, protocolIndex: 12, level: 2 },
+        ],
+      },
+    },
+    bindings: {
+      battery: {
+        left: "battery.left",
+        right: "battery.right",
+        case: "battery.case",
+      },
+      anc: {
+        modeState: "ancMode",
+        modeAction: "anc.setMode",
+        modeParam: "value",
+        levelState: "ancLevel",
+        levelAction: "anc.setLevel",
+        levelParam: "value",
+      },
+    },
+  },
+  driverRef: {
+    id: "cleer.v5.driver",
+    config: {
+      vendorId: 0x0a80,
+      featureId: 0x30,
+      // The driver probes v3 without checksum first, as observed on ARC 3.
+      framingMode: "auto",
+      probeTimeoutMs: 700,
+      commandTimeoutMs: 1500,
+      maxInitTimeouts: 2,
+      initProbes: [0x14, 0x06, 0x2e, 0x0e, 0x44, 0x42, 0x3f],
+      refreshProbes: [
+        0x14, 0x15, 0x02, 0x4a, 0x06, 0x2e, 0x0e, 0x44, 0x42, 0x3f,
+        0x30, 0x74, 0x52, 0x4c,
+      ],
+      codecs: {
+        battery: { leftIndex: 0, rightIndex: 1, caseIndex: 2 },
+        ancMode: { values: { off: 0, anc: 1 }, fallback: "off" },
+        ancLevel: { levels: [2, 1, 0] },
+        eqPreset: {
+          values: { flat: 0, rock: 1, jazz: 2, classical: 3, pop: 4, custom: 5, fps: 11, rts: 12, sport: 21 },
+          // FF is the firmware's default preset sentinel. Other unknown IDs stay unknown.
+          aliases: { "255": "flat" }, fallback: "unknown",
+        },
+        dolby: true,
+        ldac: { on: 1, off: 0 },
+        smartVoice: { on: 1, off: 0 },
+        limiter: { on: 2, off: 1 },
+        lostReminder: { on: 1, off: 0 },
+        autoOff: { values: { never: 0, min15: 15, min30: 30, min60: 60 } },
+      },
+    },
+  },
+  protocol: {
+    transport: {
+      type: "rfcomm",
+      service: "00001101-0000-1000-8000-00805F9B34FB",
+      fallbackServices: [
+        "00001107-D102-11E1-9B23-00025B00A5A5",
+      ],
+      bonded: true,
+    },
+  },
+  enums: {
+    ancMode: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "unsupported", code: 0xff, label: "不支持" },
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+    ],
+    ancControlMode: [
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+    ],
+    eqPreset: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "flat", code: 0, label: "原声" },
+      { key: "rock", code: 1, label: "摇滚" },
+      { key: "jazz", code: 2, label: "爵士" },
+      { key: "classical", code: 3, label: "古典" },
+      { key: "pop", code: 4, label: "流行" },
+      { key: "custom", code: 5, label: "自定义" },
+      { key: "fps", code: 11, label: "射击游戏（游戏版或 Max）" },
+      { key: "rts", code: 12, label: "即时战略（游戏版或 Max）" },
+      { key: "sport", code: 21, label: "运动（部分运动版、CFDA 或 Max）" },
+    ],
+    eqControlPreset: [
+      { key: "flat", code: 0, label: "原声" },
+      { key: "rock", code: 1, label: "摇滚" },
+      { key: "jazz", code: 2, label: "爵士" },
+      { key: "classical", code: 3, label: "古典" },
+      { key: "pop", code: 4, label: "流行" },
+      { key: "custom", code: 5, label: "自定义" },
+      { key: "fps", code: 11, label: "射击游戏（游戏版或 Max）" },
+      { key: "rts", code: 12, label: "即时战略（游戏版或 Max）" },
+      { key: "sport", code: 21, label: "运动（部分运动版、CFDA 或 Max）" },
+    ],
+    dolbyMode: [
+      { key: "movie", code: 0, label: "电影" },
+      { key: "music", code: 1, label: "音乐" },
+    ],
+    autoOff: [
+      { key: "never", code: 0, label: "永不" },
+      { key: "min15", code: 15, label: "15 分钟" },
+      { key: "min30", code: 30, label: "30 分钟" },
+      { key: "min60", code: 60, label: "60 分钟" },
+    ],
+  },
+  states: {
+    "device.leftFirmware": { type: "string", displayName: "左耳固件版本", default: "" },
+    "device.rightFirmware": { type: "string", displayName: "右耳固件版本", default: "" },
+    "device.caseFirmware": { type: "string", displayName: "充电盒固件版本", default: "" },
+    "audio.headTracking": { type: "boolean", displayName: "头部追踪", default: false },
+    "audio.dolbyEnhanced": { type: "boolean", displayName: "杜比增强标志位", default: false },
+    "audio.dolbyMode": { type: "enum", displayName: "杜比场景", enumRef: "dolbyMode", default: "movie" },
+    "device.smartVoice": { type: "boolean", displayName: "智能语音控制", default: false },
+    "device.lostReminder": { type: "boolean", displayName: "防丢提醒", default: false },
+    "audio.hearingProtection": { type: "boolean", displayName: "听力保护", default: false },
+    "device.autoOff": { type: "enum", displayName: "自动关机", enumRef: "autoOff", default: "never" },
+    "device.name": {
+      type: "string",
+      displayName: "设备名称",
+      default: "",
+    },
+    "device.model": {
+      type: "string",
+      displayName: "设备型号",
+      default: "",
+    },
+    "device.firmwareVersion": {
+      type: "string",
+      displayName: "固件版本",
+      default: "",
+    },
+    "device.serialNumber": {
+      type: "string",
+      displayName: "序列号",
+      default: "",
+    },
+    "battery.left": {
+      type: "integer",
+      displayName: "左耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.right": {
+      type: "integer",
+      displayName: "右耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.case": {
+      type: "integer",
+      displayName: "充电盒",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    ancMode: {
+      type: "enum",
+      displayName: "降噪模式",
+      default: "unknown",
+      enumRef: "ancMode",
+    },
+    ancLevel: {
+      type: "integer",
+      displayName: "降噪强度",
+      default: 0,
+      min: 0,
+      max: 2,
+      step: 1,
+    },
+    "eq.preset": {
+      type: "enum",
+      displayName: "均衡器",
+      default: "unknown",
+      enumRef: "eqPreset",
+    },
+    "audio.spatial": {
+      type: "boolean",
+      displayName: "杜比空间音频",
+      default: false,
+    },
+    "audio.upscaling": {
+      type: "boolean",
+      displayName: "LDAC 高清音频",
+      default: false,
+    },
+    // Protocol diagnostics & raw response observability
+    "protocol.vendorId": {
+      type: "string",
+      displayName: "GAIA 厂商编号",
+      default: "",
+    },
+    "protocol.featureId": {
+      type: "string",
+      displayName: "GAIA 功能编号",
+      default: "",
+    },
+    "protocol.activeFraming": {
+      type: "string",
+      displayName: "当前帧格式",
+      default: "",
+    },
+    "protocol.lastRawRxHex": {
+      type: "string",
+      displayName: "最近接收的原始数据",
+      default: "",
+    },
+    "protocol.lastCommand": {
+      type: "string",
+      displayName: "最近命令",
+      default: "",
+    },
+    "protocol.lastResponseHex": {
+      type: "string",
+      displayName: "最近响应",
+      default: "",
+    },
+    "protocol.lastError": {
+      type: "string",
+      displayName: "最近错误",
+      default: "",
+    },
+    "protocol.supportedCommands": {
+      type: "string",
+      displayName: "支持的命令",
+      default: "",
+    },
+    "protocol.unsupportedCommands": {
+      type: "string",
+      displayName: "不支持的命令",
+      default: "",
+    },
+    "raw.batteryHex": {
+      type: "string",
+      displayName: "电量数据",
+      default: "",
+    },
+    "raw.firmwareHex": {
+      type: "string",
+      displayName: "固件数据",
+      default: "",
+    },
+    "raw.earbudTypeHex": {
+      type: "string",
+      displayName: "耳机类型数据",
+      default: "",
+    },
+    "raw.ancHex": {
+      type: "string",
+      displayName: "降噪数据",
+      default: "",
+    },
+    "raw.eqHex": {
+      type: "string",
+      displayName: "均衡器数据",
+      default: "",
+    },
+  },
+  actions: {
+    "audio.setHeadTracking": {
+      displayName: "设置头部追踪",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setDolbyMode": {
+      displayName: "设置杜比场景",
+      parameters: [{ name: "mode", type: "enum", enumRef: "dolbyMode" }],
+    },
+    "device.setSmartVoice": {
+      displayName: "设置智能语音控制",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "device.setLostReminder": {
+      displayName: "设置防丢提醒",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setHearingProtection": {
+      displayName: "设置听力保护",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "device.setAutoOff": {
+      displayName: "设置自动关机",
+      parameters: [{ name: "value", type: "enum", enumRef: "autoOff" }],
+    },
+    "battery.refresh": {
+      displayName: "刷新电量",
+    },
+    "anc.refresh": {
+      displayName: "刷新降噪状态",
+    },
+    "device.refreshAll": {
+      displayName: "刷新全部状态",
+    },
+    "anc.setMode": {
+      displayName: "设置降噪模式",
+      parameters: [
+        { name: "value", type: "enum", enumRef: "ancControlMode" },
+      ],
+    },
+    "anc.setLevel": {
+      displayName: "设置降噪强度",
+      parameters: [
+        { name: "value", type: "integer", min: 0, max: 2, step: 1 },
+      ],
+    },
+    "eq.setPreset": {
+      displayName: "设置均衡器",
+      parameters: [
+        { name: "preset", type: "enum", enumRef: "eqControlPreset" },
+      ],
+    },
+    "audio.setSpatial": {
+      displayName: "设置杜比空间音频",
+      parameters: [
+        { name: "enabled", type: "boolean" },
+      ],
+    },
+    "audio.setUpscaling": {
+      displayName: "设置 LDAC 高清音频",
+      parameters: [
+        { name: "enabled", type: "boolean" },
+      ],
+    },
+  },
+
+  ui: {
+    title: "Cleer ARC 3",
+    children: [
+      // Melody already provides battery and ANC controls in its native panel.
+      {
+        type: "section",
+        title: "电量",
+        melodyPresentation: "hidden",
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "progress", state: "battery.case" },
+        ],
+      },
+      {
+        type: "section",
+        title: "降噪",
+        melodyPresentation: "hidden",
+        children: [
+          { type: "segmented", state: "ancMode", action: "anc.setMode", options: ["off", "anc"] },
+          { type: "slider", state: "ancLevel", action: "anc.setLevel" },
+        ],
+      },
+      {
+        type: "section",
+        title: "音效",
+        children: [
+          {
+            type: "segmented",
+            state: "eq.preset",
+            action: "eq.setPreset",
+            options: ["flat", "rock", "jazz", "classical", "pop", "custom", "fps", "rts", "sport"],
+          },
+          { type: "switch", state: "audio.spatial", action: "audio.setSpatial" },
+          {
+            type: "column",
+            visibleWhen: { state: "audio.spatial" },
+            children: [
+              { type: "switch", state: "audio.headTracking", action: "audio.setHeadTracking" },
+              {
+                type: "segmented", state: "audio.dolbyMode", action: "audio.setDolbyMode",
+                options: ["movie", "music"],
+              },
+            ],
+          },
+          { type: "switch", state: "audio.upscaling", action: "audio.setUpscaling" },
+        ],
+      },
+      {
+        type: "section",
+        title: "更多设置",
+        melodyPresentation: "link",
+        linkTarget: "gestures",
+        children: [
+          { type: "switch", state: "device.smartVoice", action: "device.setSmartVoice" },
+          { type: "switch", state: "audio.hearingProtection", action: "audio.setHearingProtection" },
+          { type: "switch", state: "device.lostReminder", action: "device.setLostReminder" },
+          {
+            type: "segmented", state: "device.autoOff", action: "device.setAutoOff",
+            options: ["never", "min15", "min30", "min60"],
+          },
+          { type: "button", label: "刷新设置", action: "device.refreshAll" },
+        ],
+      },
+      {
+        type: "section",
+        title: "设备信息与调试",
+        melodyPresentation: "link",
+        linkTarget: "device",
+        children: [
+          {
+            type: "section",
+            title: "设备信息",
+            children: [
+              { type: "value", state: "device.name" },
+              { type: "value", state: "device.model" },
+              { type: "value", state: "device.serialNumber" },
+              { type: "value", state: "device.firmwareVersion" },
+              { type: "value", state: "device.leftFirmware" },
+              { type: "value", state: "device.rightFirmware" },
+              { type: "value", state: "device.caseFirmware" },
+            ],
+          },
+          { type: "button", label: "刷新全部状态", action: "device.refreshAll" },
+          {
+            type: "section",
+            title: "协议诊断",
+            children: [
+              { type: "value", state: "protocol.activeFraming" },
+              { type: "value", state: "protocol.lastError" },
+              { type: "value", state: "protocol.lastCommand" },
+              { type: "value", state: "protocol.lastResponseHex" },
+              { type: "value", state: "protocol.lastRawRxHex" },
+              { type: "value", state: "protocol.vendorId" },
+              { type: "value", state: "protocol.featureId" },
+              { type: "value", state: "protocol.supportedCommands" },
+              { type: "value", state: "protocol.unsupportedCommands" },
+              { type: "value", state: "audio.dolbyEnhanced" },
+            ],
+          },
+          {
+            type: "section",
+            title: "原始数据（十六进制）",
+            children: [
+              { type: "value", state: "raw.batteryHex" },
+              { type: "value", state: "raw.ancHex" },
+              { type: "value", state: "raw.eqHex" },
+              { type: "value", state: "raw.firmwareHex" },
+              { type: "value", state: "raw.earbudTypeHex" },
+            ],
+          },
+          { type: "button", label: "刷新电量", action: "battery.refresh" },
+          { type: "button", label: "刷新降噪状态", action: "anc.refresh" },
+        ],
+      },
+    ],
+  },
+}

@@ -1,0 +1,13 @@
+// Standalone Cleer V5 over GAIA v3 protocol driver manifest compiled via `btxc compile-driver`.
+{
+  driverFormat: 1,
+  id: "cleer.v5.driver",
+  version: "1.2.0",
+  displayName: "Cleer V5 / GAIA v3 Protocol Driver",
+  author: "FusionBT",
+  description: "Reusable Cleer V5 over GAIA v3 (Vendor 0x0A80, Feature 0x30) protocol driver with standard Qualcomm GAIA RFCOMM framing (0xFF SOF, version, flags, optional XOR checksum, v3 nocrc first), command-key correlation, capability probing, and write-safety gating.",
+  driver: {
+    runtime: "quickjs-v1",
+    entry: "driver/driver.js",
+  },
+}

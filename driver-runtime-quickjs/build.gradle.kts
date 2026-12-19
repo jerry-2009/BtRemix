@@ -43,4 +43,7 @@ val buildDesktop = tasks.register<Exec>("buildDesktop") {
 tasks.test {
     inputs.files(buildDesktop)
     systemProperty("java.library.path", desktop.get().asFile.absolutePath)
+    if (javaLauncher.get().metadata.languageVersion.asInt() >= 24) {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
 }

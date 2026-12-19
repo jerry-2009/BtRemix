@@ -44,6 +44,15 @@ class FixtureRunnerTest {
     }
 
     @Test
+    fun cliTest_runsDecoupledCleerArc3WithDriverLib() {
+        val driversDir = packsRoot.resolve("drivers")
+        assertEquals(
+            0,
+            runCli(arrayOf("test", "--input", packsRoot.resolve("cleer.arc3").toString(), "--driver-lib", driversDir.toString())),
+        )
+    }
+
+    @Test
     fun cliTest_supportsFilterGlob() {
         val exitCode = runCli(arrayOf("test", "--input", examplesRoot.toString(), "--filter", "*handshake*"))
         assertEquals(0, exitCode)
