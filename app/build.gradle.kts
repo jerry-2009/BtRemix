@@ -75,6 +75,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // Liquid Glass bottom navigation (DEVICE_CENTER_UI_PLAN §4.9 / §10).
     implementation(libs.kyant.backdrop)
+    implementation(libs.coui.ui)
+    implementation(libs.coui.preference)
     // libxposed API 101 entry point; the framework supplies the implementation at runtime.
     compileOnly(libs.libxposed.api)
     // Host (com.oplus.melody) class lookup for R8-renamed anchors; used from M1 onwards.

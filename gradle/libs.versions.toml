@@ -14,6 +14,7 @@ coroutines = "1.10.2"
 libxposed = "101.0.1"
 dexkit = "2.2.0"
 backdrop = "1.0.6"
+coui = "2.3.0"
 navigationCompose = "2.9.8"
 datastore = "1.2.1"
 
@@ -40,6 +41,8 @@ androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "l
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
+coui-ui = { group = "io.github.suqi8.coui.kmp", name = "coui-ui-android", version.ref = "coui" }
+coui-preference = { group = "io.github.suqi8.coui.kmp", name = "coui-preference-android", version.ref = "coui" }
 # Melody bridge (MELODY_BRIDGE_SPEC §11.1). libxposed is provided by LSPosed at runtime.
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed" }
 dexkit = { group = "org.luckypray", name = "dexkit", version.ref = "dexkit" }

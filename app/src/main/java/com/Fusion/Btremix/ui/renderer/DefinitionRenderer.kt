@@ -280,7 +280,7 @@ private fun DefinitionNode(
     }
 }
 
-private fun displayValue(value: StateValue?, generated: Boolean = false): String = when (value) {
+internal fun displayValue(value: StateValue?, generated: Boolean = false): String = when (value) {
     null -> "--"
     is StateValue.BooleanValue -> if (value.value) "On" else "Off"
     is StateValue.IntValue -> value.value.toString()
@@ -293,7 +293,7 @@ private fun displayValue(value: StateValue?, generated: Boolean = false): String
     is StateValue.MapValue -> value.value.toString()
 }
 
-private fun numericValue(value: StateValue?): Double = when (value) {
+internal fun numericValue(value: StateValue?): Double = when (value) {
     is StateValue.IntValue -> value.value.toDouble()
     is StateValue.LongValue -> value.value.toDouble()
     is StateValue.FloatValue -> value.value.toDouble()
@@ -301,11 +301,11 @@ private fun numericValue(value: StateValue?): Double = when (value) {
     else -> 0.0
 }
 
-private fun actionParameter(definition: LoadedDeviceDefinition, action: String): String = definition.actions[action]?.parameters?.firstOrNull()?.name ?: "value"
+internal fun actionParameter(definition: LoadedDeviceDefinition, action: String): String = definition.actions[action]?.parameters?.firstOrNull()?.name ?: "value"
 
-private fun numericArgument(type: StateDefinitionType?, value: Double): StateValue = when (type) {
+internal fun numericArgument(type: StateDefinitionType?, value: Double): StateValue = when (type) {
     StateDefinitionType.INTEGER -> StateValue.IntValue(value.toInt())
     else -> StateValue.DoubleValue(value)
 }
 
-private fun steps(step: Double?, range: ClosedFloatingPointRange<Float>): Int = step?.takeIf { it > 0 }?.let { ((range.endInclusive - range.start) / it).toInt().coerceAtLeast(0) - 1 }?.coerceAtLeast(0) ?: 0
+internal fun steps(step: Double?, range: ClosedFloatingPointRange<Float>): Int = step?.takeIf { it > 0 }?.let { ((range.endInclusive - range.start) / it).toInt().coerceAtLeast(0) - 1 }?.coerceAtLeast(0) ?: 0
