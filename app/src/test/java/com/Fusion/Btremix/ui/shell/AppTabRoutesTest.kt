@@ -40,6 +40,8 @@ class AppTabRoutesTest {
             )
         }
         assertTrue(AppTab.of(Routes.deviceSession("AA:BB")) == AppTab.DEVICES)
+        assertTrue(Routes.PACKAGE_REPO in Routes.registered)
+        assertTrue(AppTab.of(Routes.PACKAGE_REPO) == AppTab.DEFINITIONS)
         assertTrue(AppTab.of(Routes.packageDetail("demo.fusion")) == AppTab.DEFINITIONS)
         assertTrue(AppTab.of(Routes.MELODY_DIAGNOSTICS) == AppTab.SETTINGS)
     }

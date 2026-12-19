@@ -36,6 +36,7 @@ object Routes {
         return if (tab == DevicePanelDeepLink.DEFAULT_TAB) route else "$route?tab=$tab"
     }
 
+    const val PACKAGE_REPO = "definitions/repo"
     const val PACKAGE_DETAIL_ARG = "packageId"
     const val PACKAGE_DETAIL = "definitions/package/{$PACKAGE_DETAIL_ARG}"
     fun packageDetail(packageId: String): String = "definitions/package/$packageId"
@@ -51,6 +52,7 @@ object Routes {
         DEFINITIONS,
         SETTINGS,
         DEVICE_SESSION,
+        PACKAGE_REPO,
         PACKAGE_DETAIL,
         LOGS,
         ABOUT,

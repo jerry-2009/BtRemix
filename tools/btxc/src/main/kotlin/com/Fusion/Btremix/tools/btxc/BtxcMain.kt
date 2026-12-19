@@ -18,6 +18,7 @@ import kotlin.system.exitProcess
 private const val USAGE = """Usage:
   btxc [compile] --input <file-or-dir> --out <dir> [--target-schema 5|6|7] [--std-lib <dir>]
   btxc compile-driver --input <file-or-dir> --out <dir>
+  btxc index-repo --repo <dir> [--repo-id <id>] [--name <name>] [--description <desc>] [--homepage <url>]
   btxc list-templates [--std-lib <dir>]
   btxc init --family <name> --id <pkg.id> --name <displayName> [--mixins <m1,m2>] --out <dir> [--std-lib <dir>]
   btxc test --input <pack-dir-or-root> [--driver-lib <dir> ...] [--filter <glob>] [--std-lib <dir>]
@@ -38,6 +39,7 @@ internal fun runCli(args: Array<String>): Int {
         val allowed = when (command) {
             null, "compile" -> setOf("--input", "--out", "--target-schema")
             "compile-driver" -> setOf("--input", "--out")
+            "index-repo" -> setOf("--repo", "--repo-id", "--name", "--description", "--homepage")
             "list-templates" -> emptySet()
             "init" -> setOf("--family", "--id", "--name", "--mixins", "--out")
             "test" -> setOf("--input", "--filter", "--driver-lib")
@@ -65,6 +67,14 @@ internal fun runCli(args: Array<String>): Int {
                 Path.of(required("--input")).toAbsolutePath().normalize(),
                 Path.of(required("--out")).toAbsolutePath().normalize(),
             )
+            "index-repo" -> {
+                val repo = Path.of(required("--repo")).toAbsolutePath().normalize()
+                RepoIndexBuilder.write(
+                    repo, options["--repo-id"] ?: repo.fileName.toString(),
+                    options["--name"] ?: repo.fileName.toString(), options["--description"], options["--homepage"],
+                )
+                println("Generated ${repo.resolve("index.json")}")
+            }
             "list-templates" -> listTemplates(library)
             "init" -> initialize(
                 library, Path.of(required("--out")), required("--id"), required("--name"),

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
@@ -72,6 +73,7 @@ fun DefinitionsScreen(
     modifier: Modifier = Modifier,
     onSelectTab: (DefinitionsTab) -> Unit = {},
     onUninstallDriver: (String) -> Unit = {},
+    onOpenRepo: () -> Unit = {},
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onImport)
@@ -81,8 +83,8 @@ fun DefinitionsScreen(
             title = "定义",
             subtitle = "设备包、协议驱动与匹配规则",
             actions = {
-                IconButton(onClick = { picker.launch(arrayOf("*/*")) }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "导入包文件")
+                IconButton(onClick = onOpenRepo) {
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = "打开包仓库")
                 }
             },
         )

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "repoId": "btremix-official",
+  "name": "BtRemix 官方仓库",
+  "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
+  "homepage": "https://github.com/jerry-2009/BtRemix",
+  "updatedAt": "2026-12-19T16:52:46Z",
+  "drivers": [
+    {
+      "id": "xiaomi.mma.driver",
+      "displayName": "Xiaomi MMA / RCSP Protocol Driver",
+      "version": "3.0.0",
+      "author": "FusionBT",
+      "description": "MiEarphonePC v2.1.0-aligned Xiaomi/Redmi/ZMI RCSP & raw-stream authentication, TargetInfo TLV, and CommonConfig control driver.",
+      "url": "drivers/xiaomi.mma.driver/xiaomi.mma.driver-3.0.0.drpkg",
+      "sha256": "3e288a6bd291ce21120b0affe2957925af5cb5b7e18592bfd6a8a6b002133d9f",
+      "sizeBytes": 15214,
+      "driverFormat": 1,
+      "minRuntime": null
+    }
+  ],
+  "devices": [
+    {
+      "id": "xiaomi.mma",
+      "displayName": "Xiaomi / Redmi Buds (MMA)",
+      "version": "3.1.0",
+      "author": "FusionBT",
+      "description": "MiEarphonePC v2.1.0-aligned control profile for Xiaomi, Redmi, and ZMI TWS devices referencing the standalone xiaomi.mma.driver.",
+      "deviceType": "earbuds",
+      "capabilities": ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"],
+      "driverRef": "xiaomi.mma.driver",
+      "url": "devices/xiaomi.mma/xiaomi.mma-3.1.0.dcpkg",
+      "sha256": "73fe39beeb9f9d6488fc3ab9f783978b0f65ba4a54884b006a160fd3e6d727c6",
+      "sizeBytes": 3265,
+      "packageFormat": 1,
+      "schemaVersion": 7,
+      "minRuntime": null
+    }
+  ]
+}

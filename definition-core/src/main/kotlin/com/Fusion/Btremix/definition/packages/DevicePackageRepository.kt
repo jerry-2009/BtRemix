@@ -73,10 +73,17 @@ class DevicePackageRepository(
         persist()
     }
 
-    fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): PackageInstallResult {
+    fun load(bytes: ByteArray, sourceName: String): DevicePackage = manager.load(bytes, sourceName)
+
+    fun install(
+        bytes: ByteArray,
+        sourceName: String,
+        replace: Boolean = false,
+        updateSource: String? = null,
+    ): PackageInstallResult {
         val result = manager.install(bytes, sourceName, replace)
         if (result is PackageInstallResult.Installed) {
-            recordInstall(result.packageInstalled.packageId, sourceName)
+            recordInstall(result.packageInstalled.packageId, sourceName, updateSource)
         }
         return result
     }
@@ -94,7 +101,7 @@ class DevicePackageRepository(
 
     fun metadataOf(packageId: String): InstalledPackageMetadata? = metadata.value[packageId]
 
-    private fun recordInstall(packageId: String, sourceName: String) {
+    private fun recordInstall(packageId: String, sourceName: String, updateSource: String?) {
         val current = metadata.value.toMutableMap()
         val existing = current[packageId]
         current[packageId] = InstalledPackageMetadata(
@@ -102,7 +109,7 @@ class DevicePackageRepository(
             enabled = existing?.enabled ?: true,
             installedAt = System.currentTimeMillis(),
             source = sourceName,
-            updateSource = existing?.updateSource,
+            updateSource = updateSource ?: existing?.updateSource,
             pinnedVersion = existing?.pinnedVersion,
             lastCheckedAt = existing?.lastCheckedAt,
         )

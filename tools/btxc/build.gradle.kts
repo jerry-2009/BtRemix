@@ -78,3 +78,16 @@ tasks.named<JavaExec>("run") {
     dependsOn(":driver-runtime-quickjs:buildDesktop")
     systemProperty("java.library.path", quickJsNativeDir.absolutePath)
 }
+
+tasks.register<JavaExec>("indexOfficialRepo") {
+    group = "build"
+    description = "Validate published archives and generate the official repository index"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.Fusion.Btremix.tools.btxc.BtxcMainKt")
+    args(
+        "index-repo", "--repo", rootProject.file("repo").absolutePath,
+        "--repo-id", "btremix-official", "--name", "BtRemix 官方仓库",
+        "--description", "BtRemix 官方维护的协议驱动包与设备定义包仓库",
+        "--homepage", "https://github.com/jerry-2009/BtRemix",
+    )
+}

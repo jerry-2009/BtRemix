@@ -58,6 +58,8 @@ import com.Fusion.Btremix.core.settings.ThemeMode
 import com.Fusion.Btremix.ui.definitions.DefinitionsScreen
 import com.Fusion.Btremix.ui.definitions.DefinitionsViewModel
 import com.Fusion.Btremix.ui.definitions.PackageDetailScreen
+import com.Fusion.Btremix.ui.definitions.PackageRepoScreen
+import com.Fusion.Btremix.ui.definitions.PackageRepoViewModel
 import com.Fusion.Btremix.ui.devices.DeviceSessionScreen
 import com.Fusion.Btremix.ui.devices.DevicesScreen
 import com.Fusion.Btremix.ui.devices.DevicesViewModel
@@ -333,6 +335,7 @@ private fun DeviceCenterShell(
                         val definitionsState by definitionsViewModel.state.collectAsState()
                         DefinitionsScreen(
                             state = definitionsState,
+                            onOpenRepo = { navController.navigate(Routes.PACKAGE_REPO) },
                             onImport = definitionsViewModel::pick,
                             onToggle = definitionsViewModel::setEnabled,
                             onOpenDetail = { packageId -> navController.navigate(Routes.packageDetail(packageId)) },
@@ -345,6 +348,11 @@ private fun DeviceCenterShell(
                             onUninstallDriver = definitionsViewModel::uninstallDriver,
                         )
                     }
+                }
+
+                composable(Routes.PACKAGE_REPO) {
+                    val repoViewModel: PackageRepoViewModel = viewModel()
+                    PackageRepoScreen(repoViewModel, onBack = { navController.popBackStack() })
                 }
 
                 composable(

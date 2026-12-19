@@ -479,7 +479,7 @@ class DefinitionsViewModel(application: Application) : AndroidViewModel(applicat
     }
 }
 
-private fun PackageError.display(): String = when (this) {
+internal fun PackageError.display(): String = when (this) {
     is PackageError.PackageConflict -> "${detail}"
     is PackageError.DefinitionInvalid -> "定义无效：${detail}"
     is PackageError.UnsupportedFormat -> "不支持的包格式：${detail}"

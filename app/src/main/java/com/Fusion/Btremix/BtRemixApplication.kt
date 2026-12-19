@@ -16,6 +16,9 @@ import com.Fusion.Btremix.core.hook.ModuleStatusRepository
 import com.Fusion.Btremix.core.logging.InMemoryLogger
 import com.Fusion.Btremix.core.settings.SettingsRepository
 import com.Fusion.Btremix.core.settings.settingsDataStore
+import com.Fusion.Btremix.definition.repo.HttpUrlConnectionRepoTransport
+import com.Fusion.Btremix.definition.repo.PackageRepoManager
+import com.Fusion.Btremix.definition.repo.PackageRepoSourceStore
 import com.Fusion.Btremix.definition.loader.AndroidAssetBuiltInDefinitionSource
 import com.Fusion.Btremix.definition.loader.AndroidAssetDriverSource
 import com.Fusion.Btremix.definition.loader.DefinitionLoader
@@ -115,6 +118,15 @@ class BtRemixApplication : Application() {
 
     val driverRepository: DriverPackageRepository by lazy {
         DriverPackageRepository(drivers)
+    }
+
+    val packageRepo: PackageRepoManager by lazy {
+        PackageRepoManager(
+            store = PackageRepoSourceStore(File(filesDir, PackageRepoSourceStore.FILE_NAME)),
+            transport = HttpUrlConnectionRepoTransport("BtRemix/1.0 (Android)"),
+            driverRepository = driverRepository,
+            deviceRepository = packageRepository,
+        )
     }
 
     val packageBootstrap: DevicePackageBootstrap by lazy {
