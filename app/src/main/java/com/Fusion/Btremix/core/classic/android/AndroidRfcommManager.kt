@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.Fusion.Btremix.core.classic.api.ClassicDevice
 import com.Fusion.Btremix.core.classic.api.ClassicDeviceIdProvider
@@ -130,6 +131,7 @@ class AndroidRfcommManager(
                         }
                         try {
                             socket.connect()
+                            Log.i("BtRemixRfcomm", "connected mac=$address target=$target insecure=$insecure")
                             return@withContext AndroidRfcommConnection(device, socket)
                         } catch (error: Exception) {
                             lastError = error
@@ -273,10 +275,12 @@ private class AndroidRfcommConnection(
             val read = try {
                 input.read(buffer)
             } catch (error: Exception) {
+                Log.w("BtRemixRfcomm", "readLoop closed mac=$address error=${error.javaClass.simpleName}: ${error.message}")
                 mutableState.value = TransportState.Disconnected
                 return
             }
             if (read < 0) {
+                Log.w("BtRemixRfcomm", "readLoop eof mac=$address")
                 mutableState.value = TransportState.Disconnected
                 return
             }

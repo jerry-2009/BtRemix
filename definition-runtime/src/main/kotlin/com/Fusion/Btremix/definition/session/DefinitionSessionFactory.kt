@@ -27,6 +27,7 @@ import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.CompositeProtocolSession
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceAction
+import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.runtime.DeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
 import com.Fusion.Btremix.device.runtime.InitializationDiagnostic
@@ -193,6 +194,7 @@ class DefinitionSessionFactory(
             runInitialization(session, definition, sessionIo, driver)
             bindDriver(session, definition, sessionIo)
             session.markReady()
+            requireReady(session)
             gattBindings.startLegacyInitialization()
             return BoundDefinitionSession(
                 session,
@@ -419,6 +421,7 @@ class DefinitionSessionFactory(
 
             bindDriver(compositeSession, definition, io)
             compositeSession.markReady()
+            requireReady(compositeSession)
             streamBindings.startLegacyInitialization()
             return BoundCompositeSession(
                 compositeSession,
@@ -505,6 +508,7 @@ class DefinitionSessionFactory(
             runInitialization(session, definition, io, driver)
             bindDriver(session, definition, sessionIo)
             session.markReady()
+            requireReady(session)
             streamBindings.startLegacyInitialization()
             return BoundStreamSession(
                 session,
@@ -573,6 +577,7 @@ class DefinitionSessionFactory(
         steps: List<InitializationStepDefinition> = definition.protocol.initialization,
     ) {
         steps.forEachIndexed { index, step ->
+            requireTransportAlive(session)
             val failure: Throwable? = try {
                 executeInitializationStep(session, definition, sessionIo, driver, step)
                 null
@@ -582,6 +587,7 @@ class DefinitionSessionFactory(
                 error
             }
             if (failure != null) {
+                requireTransportAlive(session)
                 val error = RuntimeError.InitializationFailed(
                     "Initialization step $index (${step.label}) failed: ${failure.message ?: failure::class.simpleName}",
                 )
@@ -591,6 +597,30 @@ class DefinitionSessionFactory(
                 }
                 session.recordInitializationFailure(InitializationDiagnostic(step.label, false, error))
             }
+        }
+        requireTransportAlive(session)
+    }
+
+    private fun requireTransportAlive(session: ProtocolSession) {
+        when (val lc = session.lifecycle.value) {
+            DeviceLifecycleState.Disconnected,
+            DeviceLifecycleState.Disconnecting,
+            is DeviceLifecycleState.Error,
+            -> {
+                val error = (lc as? DeviceLifecycleState.Error)?.error
+                    ?: RuntimeError.ConnectionFailed("Transport disconnected during initialization")
+                throw RequiredInitializationException(error)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun requireReady(session: ProtocolSession) {
+        val settled = session.lifecycle.value
+        if (settled != DeviceLifecycleState.Ready) {
+            val error = (settled as? DeviceLifecycleState.Error)?.error
+                ?: RuntimeError.ConnectionFailed("Session failed to reach Ready (lifecycle=$settled)")
+            throw RequiredInitializationException(error)
         }
     }
 

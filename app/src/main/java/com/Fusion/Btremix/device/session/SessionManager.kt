@@ -143,15 +143,20 @@ class SessionManager(
      */
     suspend fun holdOrOpen(mac: String, reason: HoldReason, open: suspend () -> ProtocolSession): Boolean {
         val key = SessionRegistry.normalize(mac)
-        if (!record(key, reason)) return true
         val existing = registry.snapshot(key)
-        if (existing != null && !existing.lifecycle.isLive()) {
+        val alreadyLive = existing != null && existing.lifecycle.isLive()
+        val added = record(key, reason)
+        if (!added && alreadyLive) return true
+        if (existing != null && !alreadyLive) {
             runCatching { registry.close(key) }
         }
         return runCatching { registry.acquire(key, open) }
             .fold(
                 onSuccess = { true },
-                onFailure = { unrecord(key, reason); false },
+                onFailure = {
+                    if (added) unrecord(key, reason)
+                    false
+                },
             )
     }
 

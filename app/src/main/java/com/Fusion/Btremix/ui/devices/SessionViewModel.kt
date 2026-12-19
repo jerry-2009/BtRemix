@@ -16,6 +16,7 @@ import com.Fusion.Btremix.device.runtime.StateEntry
 import com.Fusion.Btremix.device.session.DeviceSessionOpener
 import com.Fusion.Btremix.device.session.HoldReason
 import com.Fusion.Btremix.device.session.SessionRegistry
+import com.Fusion.Btremix.device.session.isLive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,7 +112,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun open(mac: String, name: String? = null) {
         val normalized = SessionRegistry.normalize(mac)
-        if (session != null && currentMac == normalized) {
+        if (session != null && currentMac == normalized && session?.lifecycle?.value?.isLive() == true) {
             startCollecting()
             return
         }
@@ -131,6 +132,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             val displayName = resolved.displayName
             app.activity.registerDeviceName(normalized, displayName ?: entry?.packageDisplayName)
             runCatching {
+                val existingSnapshot = app.sessions.snapshot(normalized)
+                if (existingSnapshot != null && !existingSnapshot.lifecycle.isLive()) {
+                    runCatching { app.sessions.close(normalized) }
+                }
                 app.sessionManager.noteHeld(normalized)
                 opener.acquire(
                     registry = app.sessions,

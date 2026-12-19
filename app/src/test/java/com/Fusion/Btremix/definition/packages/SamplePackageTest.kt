@@ -83,9 +83,8 @@ class SamplePackageTest {
      */
     @Test
     fun sonyWf1000Xm3Sample_isClassicSppFramingAsConfiguration() {
-        // The package version is part of the file name; the newest sample is the one that carries the
-        // current M4.3b `melody.anc` contract.
-        val file = samplePackageFiles().filter { it.name.startsWith("sony.wf1000xm3-") }.maxByOrNull { it.name }
+        // This test pins the legacy v5 `.dcpkg` contract (`states.*.notify`); v6 is verified in SampleV6GoldenVectorTest.
+        val file = samplePackageFiles().filter { it.name.startsWith("sony.wf1000xm3-1.") }.maxByOrNull { it.name }
         assumeTrue("no Sony WF-1000XM3 sample device package found", file != null)
         val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).definition
 
