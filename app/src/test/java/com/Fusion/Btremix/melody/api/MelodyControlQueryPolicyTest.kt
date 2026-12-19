@@ -4,6 +4,7 @@ import com.Fusion.Btremix.definition.api.MelodyAncMode
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -181,5 +182,191 @@ class MelodyControlQueryPolicyTest {
             MelodyControlQueryPolicy.NOTIFY_FLAG_WEAR_BASE,
             MelodyControlQueryPolicy.wearNotifyFlags(online = false, wearBothInEar = true, hasAnc = true),
         )
+    }
+
+    @Test
+    fun initializingLifecycle_isConsideredOnline() {
+        assertTrue(MelodyControlQueryPolicy.isOnline("Initializing"))
+
+        val active = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA),
+            snapshots = listOf(snap(macA, lifecycle = "Initializing")),
+            nameOf = { "Headset" },
+            ancOf = { anc },
+        )
+        assertNotNull(active)
+        assertFalse(active!!.audioFallback)
+        assertArrayEquals(arrayOf<Any?>("Headset", macA), active.rows.single())
+
+        val noise = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_NOISE_REDUCTION,
+            queryParameters = emptyMap(),
+            selectionArgs = arrayOf(macA),
+            managedMacs = setOf(macA),
+            snapshots = listOf(snap(macA, lifecycle = "Initializing", ancMode = "anc")),
+            nameOf = { "Headset" },
+            ancOf = { anc },
+        )
+        assertNotNull(noise)
+        assertFalse(noise!!.audioFallback)
+        assertArrayEquals(arrayOf<Any?>("Headset", macA, 5, "[5,1,2]"), noise.rows.single())
+    }
+
+    @Test
+    fun audioFallback_resolvesActiveNoiseAndWearWhenNoOnlineSnapshot() {
+        val scenarios = listOf(
+            emptyList(),
+            listOf(snap(macA, lifecycle = "Disconnected", ancMode = "ambient", wearBothInEar = false)),
+        )
+        for (snapshots in scenarios) {
+            val active = MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE,
+                queryParameters = emptyMap(),
+                selectionArgs = null,
+                managedMacs = setOf(macA),
+                snapshots = snapshots,
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                connectedAudioMacs = setOf(macA.lowercase()),
+            )
+            assertNotNull(active)
+            assertTrue(active!!.audioFallback)
+            assertArrayEquals(arrayOf<Any?>("Headset", macA), active.rows.single())
+
+            val noise = MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_NOISE_REDUCTION,
+                queryParameters = emptyMap(),
+                selectionArgs = arrayOf(macA),
+                managedMacs = setOf(macA),
+                snapshots = snapshots,
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                connectedAudioMacs = setOf(macA.lowercase()),
+            )
+            assertNotNull(noise)
+            assertTrue(noise!!.audioFallback)
+            assertArrayEquals(arrayOf<Any?>("Headset", macA, 5, "[5,1,2]"), noise.rows.single())
+
+            val wear = MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_CONTROL_WEAR,
+                queryParameters = emptyMap(),
+                selectionArgs = arrayOf(macA),
+                managedMacs = setOf(macA),
+                snapshots = snapshots,
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                connectedAudioMacs = setOf(macA.lowercase()),
+            )
+            assertNotNull(wear)
+            assertTrue(wear!!.audioFallback)
+            assertEquals("assumed_in_ear", wear.wearFallback)
+            assertArrayEquals(arrayOf<Any?>("Headset", macA, 1, 1), wear.rows.single())
+        }
+    }
+
+    @Test
+    fun audioFallback_failsOpenForNoAncOrUnmanagedOrMismatchedReqMac() {
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE,
+                queryParameters = emptyMap(),
+                selectionArgs = null,
+                managedMacs = setOf(macA),
+                snapshots = emptyList(),
+                nameOf = { "Headset" },
+                ancOf = { MelodyAncPolicy.NONE },
+                connectedAudioMacs = setOf(macA),
+            ),
+        )
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE,
+                queryParameters = emptyMap(),
+                selectionArgs = null,
+                managedMacs = setOf(macA),
+                snapshots = emptyList(),
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                connectedAudioMacs = setOf(macB),
+            ),
+        )
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_NOISE_REDUCTION,
+                queryParameters = mapOf("address" to macB),
+                selectionArgs = null,
+                managedMacs = setOf(macA),
+                snapshots = emptyList(),
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                connectedAudioMacs = setOf(macA),
+            ),
+        )
+    }
+
+    @Test
+    fun liveOnlineSnapshot_takesPriorityOverAudioFallback() {
+        val active = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA, macB),
+            snapshots = listOf(snap(macA, lifecycle = "Ready", ancMode = "ambient", wearBothInEar = false)),
+            nameOf = { if (it == macA) "Buds A" else "Buds B" },
+            ancOf = { anc },
+            connectedAudioMacs = setOf(macB, macA),
+        )
+        assertNotNull(active)
+        assertFalse(active!!.audioFallback)
+        assertArrayEquals(arrayOf<Any?>("Buds A", macA), active.rows.single())
+
+        val noise = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_NOISE_REDUCTION,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA, macB),
+            snapshots = listOf(snap(macA, lifecycle = "Ready", ancMode = "ambient", wearBothInEar = false)),
+            nameOf = { "Buds A" },
+            ancOf = { anc },
+            connectedAudioMacs = setOf(macB, macA),
+        )
+        assertNotNull(noise)
+        assertFalse(noise!!.audioFallback)
+        assertArrayEquals(arrayOf<Any?>("Buds A", macA, 2, "[5,1,2]"), noise.rows.single())
+
+        val wear = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_CONTROL_WEAR,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA, macB),
+            snapshots = listOf(snap(macA, lifecycle = "Ready", ancMode = "ambient", wearBothInEar = false)),
+            nameOf = { "Buds A" },
+            ancOf = { anc },
+            connectedAudioMacs = setOf(macB, macA),
+        )
+        assertNotNull(wear)
+        assertFalse(wear!!.audioFallback)
+        assertNull(wear.wearFallback)
+        assertArrayEquals(arrayOf<Any?>("Buds A", macA, 0, 0), wear.rows.single())
+    }
+
+    @Test
+    fun controlNotifyFingerprint_distinguishesWearFlagChangesWhenAncBecomesAvailable() {
+        val beforeProjection = MelodyControlQueryPolicy.controlNotifyFingerprint(
+            online = true,
+            modeType = null,
+            wearBothInEar = null,
+            wearFlags = null,
+        )
+        val afterProjection = MelodyControlQueryPolicy.controlNotifyFingerprint(
+            online = true,
+            modeType = null,
+            wearBothInEar = null,
+            wearFlags = MelodyControlQueryPolicy.NOTIFY_FLAG_WEAR_BOTH_IN_EAR,
+        )
+        assertNotEquals(beforeProjection, afterProjection)
     }
 }

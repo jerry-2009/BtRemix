@@ -3,6 +3,7 @@ package com.Fusion.Btremix.melody.hook.injection
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.Fusion.Btremix.melody.api.MelodyControlQueryPolicy
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyAnchorSession
@@ -223,6 +224,10 @@ internal class MelodyAncRefreshInjection(
         val managedSet = managed.map(MelodyMac::normalize).toSet()
         var activeReposted = false
         for (mac in managedSet) {
+            if (!MelodyControlQueryPolicy.isOnline(client.lifecycleFast(mac))) {
+                lastIndexByMac.remove(mac)
+                continue
+            }
             val index = client.currentAncIndexFast(mac) ?: continue
             if (lastIndexByMac.put(mac, index) == index) continue
             // The main process has no ANC preference of its own, but the card model maps this DTO

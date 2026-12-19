@@ -6,6 +6,7 @@ import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.melody.api.MelodyAncPolicy
 import com.Fusion.Btremix.melody.api.MelodyAncRedirectPolicy
 import com.Fusion.Btremix.melody.api.MelodyBridgeResult
+import com.Fusion.Btremix.melody.api.MelodyControlQueryPolicy
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.api.MelodyProviderCallPolicy
 import com.Fusion.Btremix.melody.hook.MelodyAnchorResolver
@@ -75,17 +76,27 @@ internal class MelodyProviderCallRedirectInjection(
                 if (context != null) {
                     val handled = runCatching {
                         val client = MelodyBridgeClients.getOrCreate(context, log)
-                        if (client.managedMacsFast().none { MelodyMac.normalize(it) == mac }) {
+                        val managedMacs = client.managedMacsFast().mapTo(HashSet()) { MelodyMac.normalize(it) }
+                        if (mac !in managedMacs) {
                             false
                         } else if (wearSub.enabled) {
-                            val flags = client.pushWearNotifyFast(mac)
+                            val connectedAudio = mac in MelodyConnectedAudioMacs.query(context, managedMacs)
+                            val snapOnline = MelodyControlQueryPolicy.isOnline(client.lifecycleFast(mac))
+                            val flags = client.pushWearNotifyFast(mac, connectedAudio = connectedAudio)
                             if (flags != null) {
-                                log.event("melody.control.wear_subscribe", "mac" to mac, "enabled" to true, "flags" to flags)
+                                log.event(
+                                    "melody.control.wear_subscribe",
+                                    "mac" to mac,
+                                    "enabled" to true,
+                                    "flags" to flags,
+                                    "audio_fallback" to (!snapOnline && connectedAudio),
+                                )
                                 true
                             } else {
                                 false
                             }
                         } else {
+                            client.clearPushedWearState(mac)
                             log.event("melody.control.wear_subscribe", "mac" to mac, "enabled" to false)
                             true
                         }

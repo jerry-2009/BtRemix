@@ -98,6 +98,11 @@ internal class MelodyControlQueryInjection(
                 return null
             }
         }
+        val connectedAudioMacs = if (managedMacs.isNotEmpty()) {
+            MelodyConnectedAudioMacs.query(context, managedMacs)
+        } else {
+            emptySet()
+        }
         val result = MelodyControlQueryPolicy.resolve(
             pathSegment = path,
             queryParameters = queryParameters(uri),
@@ -106,6 +111,7 @@ internal class MelodyControlQueryInjection(
             snapshots = client.allSnapshotsFast(),
             nameOf = client::deviceNameFast,
             ancOf = client::ancFast,
+            connectedAudioMacs = connectedAudioMacs,
         )
         if (result == null) {
             noteOnce(
@@ -119,6 +125,14 @@ internal class MelodyControlQueryInjection(
             )
             return null
         }
+        if (result.audioFallback) {
+            val hitMac = result.rows.firstOrNull()?.getOrNull(1) as? String
+            if (hitMac != null) {
+                client.ensureControlSync(hitMac, "control_query")
+            } else {
+                client.requestLink("control_query")
+            }
+        }
         val cursor = MatrixCursor(result.columns, result.rows.size)
         for (row in result.rows) {
             cursor.addRow(row)
@@ -127,7 +141,7 @@ internal class MelodyControlQueryInjection(
         val replacedOfficial = officialCount > 0
         val summary = result.rows.firstOrNull()?.joinToString("|") +
             (result.wearFallback?.let { "|$it" } ?: "") +
-            "|$officialCount|$replacedOfficial"
+            "|$officialCount|$replacedOfficial|${result.audioFallback}"
         noteOnce(
             key = "$path:hit",
             summary = summary,
@@ -136,6 +150,7 @@ internal class MelodyControlQueryInjection(
             wear = result.wearFallback,
             officialCount = officialCount,
             replaced = replacedOfficial,
+            audioFallback = result.audioFallback,
         )
         return cursor
     }
@@ -168,6 +183,7 @@ internal class MelodyControlQueryInjection(
         officialCount: Int = 0,
         replaced: Boolean = false,
         reason: String? = null,
+        audioFallback: Boolean = false,
     ) {
         if (lastLogged.put(key, summary) == summary) return
         log.event(
@@ -178,6 +194,7 @@ internal class MelodyControlQueryInjection(
             "replaced" to replaced,
             "wear" to wear,
             "reason" to reason,
+            "audio_fallback" to audioFallback,
         )
     }
 

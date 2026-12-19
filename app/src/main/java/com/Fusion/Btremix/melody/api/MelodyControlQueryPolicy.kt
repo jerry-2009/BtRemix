@@ -23,7 +23,7 @@ object MelodyControlQueryPolicy {
     val COLUMNS_NOISE_REDUCTION: Array<String> = arrayOf("name", "address", "type", "supports")
     val COLUMNS_CONTROL_WEAR: Array<String> = arrayOf("name", "address", "ear_left", "ear_right")
 
-    val ONLINE_LIFECYCLES: Set<String> = setOf("Connected", "Ready", "RefreshingState")
+    val ONLINE_LIFECYCLES: Set<String> = setOf("Connected", "Initializing", "Ready", "RefreshingState")
 
     private val MAC_QUERY_KEYS = listOf("address", "mac", "device_mac")
 
@@ -31,9 +31,17 @@ object MelodyControlQueryPolicy {
         val columns: Array<String>,
         val rows: List<Array<Any?>>,
         val wearFallback: String? = null,
+        val audioFallback: Boolean = false,
     )
 
     fun isOnline(lifecycle: String?): Boolean = lifecycle != null && lifecycle in ONLINE_LIFECYCLES
+
+    fun controlNotifyFingerprint(
+        online: Boolean,
+        modeType: Int?,
+        wearBothInEar: Boolean?,
+        wearFlags: Int?,
+    ): String = "$online|$modeType|$wearBothInEar|$wearFlags"
 
     /**
      * Maps live online/wear/ANC state to the ColorOS `ContentObserver.onChange(..., flags)` bitmask
@@ -96,6 +104,7 @@ object MelodyControlQueryPolicy {
         snapshots: List<MelodyBridgeCache.CachedSnapshot>,
         nameOf: (String) -> String?,
         ancOf: (String) -> MelodyAncPolicy?,
+        connectedAudioMacs: Set<String> = emptySet(),
     ): ControlQueryResult? {
         val path = pathSegment?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (path != PATH_ACTIVE_DEVICE && path != PATH_NOISE_REDUCTION && path != PATH_CONTROL_WEAR) {
@@ -110,22 +119,44 @@ object MelodyControlQueryPolicy {
             .filter { (snap, mac) -> mac in normalizedManaged && isOnline(snap.lifecycle) }
             .sortedByDescending { (snap, _) -> snap.updatedAtMs }
             .toList()
-        if (online.isEmpty()) return null
 
         val reqMac = extractReqMac(queryParameters, selectionArgs)
-        val selected = if (reqMac != null) {
+        val liveMatch = if (reqMac != null) {
             online.firstOrNull { (_, mac) -> mac == reqMac }
         } else {
             online.firstOrNull()
-        } ?: return null
+        }
 
-        val (snapshot, mac) = selected
+        val snapshot: MelodyBridgeCache.CachedSnapshot?
+        val mac: String
+        val audioFallback: Boolean
+        if (liveMatch != null) {
+            snapshot = liveMatch.first
+            mac = liveMatch.second
+            audioFallback = false
+        } else {
+            val normalizedAudio = connectedAudioMacs.mapTo(LinkedHashSet()) { MelodyMac.normalize(it) }
+            val candidates = if (reqMac != null) {
+                if (reqMac in normalizedManaged && reqMac in normalizedAudio) listOf(reqMac) else emptyList()
+            } else {
+                normalizedAudio.filter { it in normalizedManaged }
+            }
+            val fallbackMac = candidates.firstOrNull { candidate ->
+                val anc = ancOf(candidate)
+                anc != null && !anc.isEmpty
+            } ?: return null
+            snapshot = null
+            mac = fallbackMac
+            audioFallback = true
+        }
+
         val name = nameOf(mac)?.takeIf { it.isNotBlank() } ?: mac
 
         return when (path) {
             PATH_ACTIVE_DEVICE -> ControlQueryResult(
                 columns = COLUMNS_ACTIVE_DEVICE,
                 rows = listOf(arrayOf(name, mac)),
+                audioFallback = audioFallback,
             )
 
             PATH_NOISE_REDUCTION -> {
@@ -134,24 +165,28 @@ object MelodyControlQueryPolicy {
                 val ordered = MelodyAncRenderOrder.of(anc.uiVersion, anc.modes)
                     .ifEmpty { anc.modes.map { it.modeType }.distinct() }
                 if (ordered.isEmpty()) return null
-                val modeType = anc.modes.firstOrNull { it.state == snapshot.ancMode }?.modeType
+                val modeType = snapshot?.ancMode
+                    ?.let { mode -> anc.modes.firstOrNull { it.state == mode }?.modeType }
                     ?: anc.modes.first().modeType
                 val supportsJson = ordered.joinToString(prefix = "[", postfix = "]", separator = ",")
                 ControlQueryResult(
                     columns = COLUMNS_NOISE_REDUCTION,
                     rows = listOf(arrayOf(name, mac, modeType, supportsJson)),
+                    audioFallback = audioFallback,
                 )
             }
 
             PATH_CONTROL_WEAR -> {
-                when (snapshot.wearBothInEar) {
+                when (snapshot?.wearBothInEar) {
                     true -> ControlQueryResult(
                         columns = COLUMNS_CONTROL_WEAR,
                         rows = listOf(arrayOf(name, mac, 1, 1)),
+                        audioFallback = audioFallback,
                     )
                     false -> ControlQueryResult(
                         columns = COLUMNS_CONTROL_WEAR,
                         rows = listOf(arrayOf(name, mac, 0, 0)),
+                        audioFallback = audioFallback,
                     )
                     null -> {
                         val anc = ancOf(mac)
@@ -160,6 +195,7 @@ object MelodyControlQueryPolicy {
                                 columns = COLUMNS_CONTROL_WEAR,
                                 rows = listOf(arrayOf(name, mac, 1, 1)),
                                 wearFallback = "assumed_in_ear",
+                                audioFallback = audioFallback,
                             )
                         } else {
                             null

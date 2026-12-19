@@ -803,19 +803,26 @@ internal class MelodyBridgeClient(
         if (context.packageName != MELODY_PACKAGE) return
         val key = MelodyMac.normalize(snapshot.mac)
         val online = MelodyControlQueryPolicy.isOnline(snapshot.lifecycle)
+        val anc = ancFast(key)
+        val hasAnc = !anc.isEmpty
         val modeType = if (online) {
-            ancFast(key).modes.firstOrNull { it.state == snapshot.ancMode }?.modeType
+            anc.modes.firstOrNull { it.state == snapshot.ancMode }?.modeType
         } else {
             null
         }
-        val fingerprint = "$online|$modeType|${snapshot.wearBothInEar}"
-        if (lastControlFingerprints.put(key, fingerprint) == fingerprint) return
-        pendingNoiseNotify.set(true)
         val wearFlags = MelodyControlQueryPolicy.wearNotifyFlags(
             online = online,
             wearBothInEar = snapshot.wearBothInEar,
-            hasAnc = !ancFast(key).isEmpty,
+            hasAnc = hasAnc,
         )
+        val fingerprint = MelodyControlQueryPolicy.controlNotifyFingerprint(
+            online = online,
+            modeType = modeType,
+            wearBothInEar = snapshot.wearBothInEar,
+            wearFlags = wearFlags,
+        )
+        if (lastControlFingerprints.put(key, fingerprint) == fingerprint) return
+        pendingNoiseNotify.set(true)
         val hadNonZeroWear = (lastPushedWearFlags[key] ?: 0) > MelodyControlQueryPolicy.NOTIFY_FLAG_WEAR_BASE
         if (wearFlags != null && (online || hadNonZeroWear)) {
             pendingWearFlags.set(wearFlags)
@@ -832,17 +839,18 @@ internal class MelodyBridgeClient(
 
     /**
      * Immediately emits the ColorOS wear-state `notifyChange` flag for an online managed device
-     * (used when SystemUI subscribes via `EarphoneControlProvider.call("melody_method_control_wear")`).
+     * (or one connected as Bluetooth audio output during the connect-time handshake window).
      */
-    fun pushWearNotifyFast(mac: String): Int? {
+    fun pushWearNotifyFast(mac: String, connectedAudio: Boolean = false): Int? {
         if (context.packageName != MELODY_PACKAGE) return null
         val key = MelodyMac.normalize(mac)
         if (managedMacsFast().none { MelodyMac.normalize(it) == key }) return null
-        val snap = cache.snapshot(key) ?: return null
-        if (!MelodyControlQueryPolicy.isOnline(snap.lifecycle)) return null
+        val snap = cache.snapshot(key)
+        val snapOnline = MelodyControlQueryPolicy.isOnline(snap?.lifecycle)
+        if (!snapOnline && !connectedAudio) return null
         val flags = MelodyControlQueryPolicy.wearNotifyFlags(
             online = true,
-            wearBothInEar = snap.wearBothInEar,
+            wearBothInEar = if (snapOnline) snap?.wearBothInEar else null,
             hasAnc = !ancFast(key).isEmpty,
         ) ?: return null
         runCatching {
@@ -852,7 +860,21 @@ internal class MelodyBridgeClient(
             return null
         }
         lastPushedWearFlags[key] = flags
+        if (!snapOnline) {
+            ensureControlSync(key, "wear_subscribe")
+        }
         return flags
+    }
+
+    /** Clears remembered pushed wear state when SystemUI unsubscribes from wear updates. */
+    fun clearPushedWearState(mac: String) {
+        lastPushedWearFlags.remove(MelodyMac.normalize(mac))
+    }
+
+    /** Wakes the bridge doorbell (if unlinked) and triggers a rate-limited snapshot pull. */
+    fun ensureControlSync(mac: String, reason: String) {
+        requestLink(reason)
+        requestSnapshot(MelodyMac.normalize(mac))
     }
 
     /**
