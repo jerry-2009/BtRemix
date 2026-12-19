@@ -562,7 +562,7 @@ internal class MelodyPanelInjection(
                 .setPackage(MelodyDeepLinkContract.TARGET_PACKAGE)
                 .putExtra(MelodyDeepLinkContract.EXTRA_MAC, targetMac)
                 .putExtra(MelodyDeepLinkContract.EXTRA_TAB, targetTab)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             runCatching {
                 launcherContext.startActivity(deepLink)
                 true

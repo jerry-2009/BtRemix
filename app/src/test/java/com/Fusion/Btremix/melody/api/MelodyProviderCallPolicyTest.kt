@@ -98,6 +98,49 @@ class MelodyProviderCallPolicyTest {
         )
     }
 
+    @Test
+    fun wearSubscribe_decodesEnableDisableAndFailsOpenOtherwise() {
+        assertEquals(
+            MelodyProviderCallPolicy.WearSubscribe(mac = MAC, enabled = true),
+            MelodyProviderCallPolicy.parseWearSubscribe(
+                MelodyProviderCallPolicy.METHOD_CONTROL_WEAR,
+                extras("name" to "WF-1000XM3", "address" to MAC, "type" to 1),
+            ),
+        )
+        assertEquals(
+            MelodyProviderCallPolicy.WearSubscribe(mac = MAC, enabled = false),
+            MelodyProviderCallPolicy.parseWearSubscribe(
+                MelodyProviderCallPolicy.METHOD_CONTROL_WEAR,
+                extras("name" to "WF-1000XM3", "address" to MAC, "type" to 0),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseWearSubscribe(
+                MelodyProviderCallPolicy.METHOD_CONTROL_WEAR,
+                extras("type" to 1),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseWearSubscribe(
+                MelodyProviderCallPolicy.METHOD_CONTROL_WEAR,
+                extras("address" to "   ", "type" to 1),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseWearSubscribe(
+                MelodyProviderCallPolicy.METHOD_CONTROL_WEAR,
+                extras("address" to MAC),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseWearSubscribe(
+                MelodyProviderCallPolicy.METHOD_NOISE_REDUCTION,
+                extras("address" to MAC, "type" to 1),
+            ),
+        )
+        assertNull(MelodyProviderCallPolicy.parseWearSubscribe(null, extras("address" to MAC, "type" to 1)))
+    }
+
     private fun extras(vararg values: Pair<String, Any>): MelodyProviderCallPolicy.Extras =
         object : MelodyProviderCallPolicy.Extras {
             override fun string(key: String): String? =

@@ -68,6 +68,34 @@ internal class MelodyProviderCallRedirectInjection(
                     "extras" to describeBundle(chain.args.getOrNull(2) as? Bundle),
                 )
             }
+            val wearSub = MelodyProviderCallPolicy.parseWearSubscribe(methodName, extras)
+            if (wearSub != null && MelodyMac.isMacAddress(wearSub.mac)) {
+                val mac = MelodyMac.normalize(wearSub.mac)
+                val context = (chain.thisObject as? ContentProvider)?.context
+                if (context != null) {
+                    val handled = runCatching {
+                        val client = MelodyBridgeClients.getOrCreate(context, log)
+                        if (client.managedMacsFast().none { MelodyMac.normalize(it) == mac }) {
+                            false
+                        } else if (wearSub.enabled) {
+                            val flags = client.pushWearNotifyFast(mac)
+                            if (flags != null) {
+                                log.event("melody.control.wear_subscribe", "mac" to mac, "enabled" to true, "flags" to flags)
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            log.event("melody.control.wear_subscribe", "mac" to mac, "enabled" to false)
+                            true
+                        }
+                    }.onFailure { log.warn("melody.control.wear_subscribe_failed", it) }.getOrDefault(false)
+                    if (handled) {
+                        runCatching { logDone(methodName, null) }
+                        return@Hooker null
+                    }
+                }
+            }
             val result = dispatcher.handle(methodName, extras) { chain.proceed() }
             runCatching { logDone(methodName, result) }
             result

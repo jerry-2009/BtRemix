@@ -62,6 +62,42 @@ fun DefinitionDevicePage(
     }
 }
 
+/** Renders one visible [UiNode.Section]'s children directly (no outer card surface) for modal sheets. */
+@Composable
+fun DefinitionSectionContent(
+    definition: LoadedDeviceDefinition,
+    section: UiNode.Section,
+    state: Map<String, StateEntry>,
+    onAction: (DeviceAction) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenLink: ((String) -> Unit)? = null,
+    actionsEnabled: Boolean = true,
+) {
+    val stateValues = remember(state) { state.mapValues { (_, entry) -> entry.value } }
+    val gate = UiNodeGateEvaluator.evaluate(
+        node = section,
+        parentEnabled = actionsEnabled,
+        definition = definition,
+        stateValues = stateValues,
+    )
+    if (!gate.visible) return
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(DcSpacing.md)) {
+        section.children.forEach { child ->
+            DefinitionNode(
+                node = child,
+                definition = definition,
+                state = state,
+                stateValues = stateValues,
+                parentEnabled = gate.enabled,
+                onAction = onAction,
+                onOpenLink = onOpenLink,
+                sectionModifier = { Modifier },
+                generated = false,
+            )
+        }
+    }
+}
+
 @Composable
 private fun DefinitionNode(
     node: UiNode,
@@ -132,10 +168,17 @@ private fun DefinitionNode(
             var dragging by remember(node.state) { mutableStateOf(false) }
             var local by remember(node.state) { mutableStateOf(external) }
             LaunchedEffect(external, dragging) { if (!dragging) local = external }
+            val unitSuffix = model?.unit?.let { " $it" }.orEmpty()
+            val shown = if (dragging || state[node.state]?.value != null) {
+                if (model?.type == StateDefinitionType.INTEGER) local.toInt().toString() + unitSuffix
+                else "%.1f%s".format(local, unitSuffix)
+            } else {
+                displayValue(state[node.state]?.value, generated)
+            }
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(definition.stateLabel(node.state, generated))
-                    Text(displayValue(state[node.state]?.value, generated), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(shown, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Slider(
                     value = local.coerceIn(range.start, range.endInclusive),
@@ -167,8 +210,7 @@ private fun DefinitionNode(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val modifier = if (generated) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-            Row(modifier, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 effectiveOptions.forEach { option ->
                     val selected = (state[node.state]?.value as? StateValue.StringValue)?.value == option
                     Surface(
@@ -241,13 +283,14 @@ private fun DefinitionNode(
 private fun displayValue(value: StateValue?, generated: Boolean = false): String = when (value) {
     null -> "--"
     is StateValue.BooleanValue -> if (value.value) "On" else "Off"
+    is StateValue.IntValue -> value.value.toString()
+    is StateValue.LongValue -> value.value.toString()
+    is StateValue.FloatValue -> value.value.toString()
+    is StateValue.DoubleValue -> value.value.toString()
+    is StateValue.StringValue -> value.value
     is StateValue.BytesValue -> value.value.joinToString(" ") { "%02X".format(it) }
     is StateValue.ListValue -> value.value.joinToString()
     is StateValue.MapValue -> value.value.toString()
-    else -> {
-        val text = value.toString().substringAfter("(").removeSuffix(")")
-        if (generated) text.removePrefix("value=") else text
-    }
 }
 
 private fun numericValue(value: StateValue?): Double = when (value) {

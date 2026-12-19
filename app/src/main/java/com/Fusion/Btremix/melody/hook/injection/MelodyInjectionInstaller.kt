@@ -115,6 +115,12 @@ internal class MelodyInjectionInstaller(
         // report can be told apart from "no push happened" without a debugger.
         runCatching { MelodyCardPushInjection(module, log, loader).install() }
             .onFailure { log.warn("melody.injection.card_push_failed", it) }
+        // Phase B: fill EarphoneControlProvider.query gaps from the 0-IPC snapshot cache.
+        runCatching { MelodyControlQueryInjection(module, log, loader).install() }
+            .onFailure { log.warn("melody.injection.control_query_failed", it) }
+        // Phase C: fill BatteryProvider.query gaps from live online session batteries.
+        runCatching { MelodyBatteryProviderInjection(module, log, loader).install() }
+            .onFailure { log.warn("melody.injection.battery_query_failed", it) }
     }
 
     private fun moduleApkStamp(): Long? =

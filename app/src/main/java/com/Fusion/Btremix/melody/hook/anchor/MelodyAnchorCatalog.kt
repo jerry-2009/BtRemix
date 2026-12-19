@@ -53,6 +53,7 @@ internal object MelodyAnchorCatalog {
 
     const val PROVIDER_ALIVE = "provider.melody_alive"
     const val PROVIDER_MY_DEVICE = "provider.my_device"
+    const val PROVIDER_BATTERY = "provider.battery"
     const val DTO_WHITELIST_CONFIG = "dto.whitelist_config"
     const val DTO_WHITELIST_CONTENT = "dto.whitelist_content"
     const val WHITELIST_REPO_MAPPER = "whitelist.repo_mapper"
@@ -258,6 +259,14 @@ internal object MelodyAnchorCatalog {
             feature = "provider.alive",
             baselineClasses = listOf("com.oplus.melody.alive.provider.MelodyAliveProvider"),
             packages = listOf("com.oplus.melody.alive.provider"),
+            query = MelodyAnchorQuery.SuperType(of(ContentProvider::class.java)),
+        ),
+        MelodyAnchorSpec(
+            id = PROVIDER_BATTERY,
+            host = MelodyAnchorHost.Melody,
+            feature = "provider.battery",
+            baselineClasses = listOf("$PROVIDER_PKG.BatteryProvider"),
+            packages = listOf(PROVIDER_PKG),
             query = MelodyAnchorQuery.SuperType(of(ContentProvider::class.java)),
         ),
         MelodyAnchorSpec(
@@ -527,6 +536,7 @@ internal object MelodyAnchorCatalog {
         DTO_EARPHONE to "详情页头部投影",
         PROVIDER_ALIVE to "白名单查询通道",
         PROVIDER_MY_DEVICE to "设备中心卡片通道",
+        PROVIDER_BATTERY to "电量查询通道",
         DTO_WHITELIST_CONFIG to "白名单配置对象",
         DTO_WHITELIST_CONTENT to "白名单内容对象",
         WHITELIST_REPO_MAPPER to "详情页能力表数据源",

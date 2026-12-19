@@ -2,6 +2,7 @@ package com.Fusion.Btremix.melody.hook.bridge
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.DeadObjectException
 import android.os.Handler
 import android.os.IBinder
@@ -15,6 +16,7 @@ import com.Fusion.Btremix.melody.api.MelodyBundleCodec
 import com.Fusion.Btremix.melody.api.MelodyAncStates
 import com.Fusion.Btremix.melody.api.MelodyAncPolicy
 import com.Fusion.Btremix.melody.api.MelodyBindingsPolicy
+import com.Fusion.Btremix.melody.api.MelodyControlQueryPolicy
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoIdentity
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
 import com.Fusion.Btremix.melody.api.MelodyDevicePolicy
@@ -43,6 +45,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -176,6 +179,36 @@ internal class MelodyBridgeClient(
     /** M4.4: in-process "a snapshot was recorded" fan-out for the panel's consistency refresh. */
     private val snapshotListeners = MelodySnapshotListeners()
 
+    /** Phase B: debounced `ContentResolver.notifyChange` state for `EarphoneControlProvider`. */
+    private val lastControlFingerprints = ConcurrentHashMap<String, String>()
+    private val lastPushedWearFlags = ConcurrentHashMap<String, Int>()
+    private val pendingControlNotify = AtomicBoolean(false)
+    private val pendingNoiseNotify = AtomicBoolean(false)
+    private val pendingWearFlags = AtomicInteger(-1)
+    private val controlNotifyRunnable = Runnable {
+        pendingControlNotify.set(false)
+        val sentNoise = pendingNoiseNotify.getAndSet(false)
+        val wear = pendingWearFlags.getAndSet(-1)
+        if (context.packageName != MELODY_PACKAGE) return@Runnable
+        if (sentNoise) {
+            runCatching {
+                context.contentResolver.notifyChange(
+                    CONTROL_ROOT_URI,
+                    null,
+                    MelodyControlQueryPolicy.NOTIFY_FLAG_NOISE_CHANGED,
+                )
+            }
+        }
+        if (wear >= 0) {
+            runCatching {
+                context.contentResolver.notifyChange(CONTROL_ROOT_URI, null, wear)
+            }
+        }
+        if (sentNoise || wear >= 0) {
+            log.event("melody.control.notify", "noise" to sentNoise, "wearFlags" to wear)
+        }
+    }
+
     /**
      * Doorbell handling runs here rather than on [calls].
      *
@@ -239,7 +272,7 @@ internal class MelodyBridgeClient(
             val rawValues = MelodyStateTexts.rawValuesOfSnapshot(snapshot)
             val ancMode = MelodyAncStates.ofSnapshot(snapshot, bound.ancModeState)
             val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState, ancFast(key).strength)
-            cache.recordSnapshot(
+            val recorded = cache.recordSnapshot(
                 key,
                 snapshot.lifecycle,
                 snapshot.stateKeys,
@@ -248,7 +281,9 @@ internal class MelodyBridgeClient(
                 ancLevel,
                 MelodyStateTexts.ofSnapshot(snapshot),
                 rawValues,
+                wearOf(snapshot, bound),
             )
+            maybeNotifyControlProviders(recorded)
             // M4.4: let the panel react to this push instead of waiting for its own 1 Hz tick.
             snapshotListeners.notifySnapshot(key)
             log.event(
@@ -406,7 +441,7 @@ internal class MelodyBridgeClient(
         val bound = bindingsFast(key)
         val ancMode = MelodyAncStates.ofSnapshot(snapshot, bound.ancModeState)
         val ancLevel = MelodyAncStates.levelOfSnapshot(snapshot, bound.ancLevelState, ancFast(key).strength)
-        cache.recordSnapshot(
+        val recorded = cache.recordSnapshot(
             key,
             snapshot.lifecycle,
             snapshot.stateKeys,
@@ -415,7 +450,9 @@ internal class MelodyBridgeClient(
             ancLevel,
             MelodyStateTexts.ofSnapshot(snapshot),
             MelodyStateTexts.rawValuesOfSnapshot(snapshot),
+            wearOf(snapshot, bound),
         )
+        maybeNotifyControlProviders(recorded)
         snapshotListeners.notifySnapshot(key)
         log.event(
             "melody.bridge.snapshot",
@@ -673,7 +710,9 @@ internal class MelodyBridgeClient(
             MelodyAncStates.levelOfSnapshot(payload, bound.ancLevelState, ancFast(mac).strength),
             MelodyStateTexts.ofSnapshot(payload),
             MelodyStateTexts.rawValuesOfSnapshot(payload),
+            wearOf(payload, bound),
         )
+        maybeNotifyControlProviders(recorded)
         snapshotListeners.notifySnapshot(mac)
         return recorded
     }
@@ -745,6 +784,76 @@ internal class MelodyBridgeClient(
 
     private fun policyOf(mac: String): MelodyDevicePolicy =
         policies[MelodyMac.normalize(mac)] ?: MelodyDevicePolicy.NEUTRAL
+
+    /** Zero-IPC snapshot list for provider queries (Phase B / Phase C). */
+    fun allSnapshotsFast(): List<MelodyBridgeCache.CachedSnapshot> = cache.allSnapshots()
+
+    /** Display name of a managed device from its cached whitelist identity. */
+    fun deviceNameFast(mac: String): String? = whitelistIdentityFast(mac)?.name
+
+    /** Whether the managed package ships an `assets/icon.png` (Phase D `pick_equipment_image`). */
+    fun hasIconFast(mac: String): Boolean {
+        val key = MelodyMac.normalize(mac)
+        if (!gateAllows(key)) return false
+        return whitelistIdentityFast(key) != null && policyOf(key).hasIcon
+    }
+
+    /** Schedules one coalesced 150 ms ColorOS-flagged `notifyChange` when online/ANC/wear changes. */
+    private fun maybeNotifyControlProviders(snapshot: MelodyBridgeCache.CachedSnapshot) {
+        if (context.packageName != MELODY_PACKAGE) return
+        val key = MelodyMac.normalize(snapshot.mac)
+        val online = MelodyControlQueryPolicy.isOnline(snapshot.lifecycle)
+        val modeType = if (online) {
+            ancFast(key).modes.firstOrNull { it.state == snapshot.ancMode }?.modeType
+        } else {
+            null
+        }
+        val fingerprint = "$online|$modeType|${snapshot.wearBothInEar}"
+        if (lastControlFingerprints.put(key, fingerprint) == fingerprint) return
+        pendingNoiseNotify.set(true)
+        val wearFlags = MelodyControlQueryPolicy.wearNotifyFlags(
+            online = online,
+            wearBothInEar = snapshot.wearBothInEar,
+            hasAnc = !ancFast(key).isEmpty,
+        )
+        val hadNonZeroWear = (lastPushedWearFlags[key] ?: 0) > MelodyControlQueryPolicy.NOTIFY_FLAG_WEAR_BASE
+        if (wearFlags != null && (online || hadNonZeroWear)) {
+            pendingWearFlags.set(wearFlags)
+            if (online) {
+                lastPushedWearFlags[key] = wearFlags
+            } else {
+                lastPushedWearFlags.remove(key)
+            }
+        }
+        if (pendingControlNotify.compareAndSet(false, true)) {
+            mainHandler.postDelayed(controlNotifyRunnable, CONTROL_NOTIFY_DEBOUNCE_MS)
+        }
+    }
+
+    /**
+     * Immediately emits the ColorOS wear-state `notifyChange` flag for an online managed device
+     * (used when SystemUI subscribes via `EarphoneControlProvider.call("melody_method_control_wear")`).
+     */
+    fun pushWearNotifyFast(mac: String): Int? {
+        if (context.packageName != MELODY_PACKAGE) return null
+        val key = MelodyMac.normalize(mac)
+        if (managedMacsFast().none { MelodyMac.normalize(it) == key }) return null
+        val snap = cache.snapshot(key) ?: return null
+        if (!MelodyControlQueryPolicy.isOnline(snap.lifecycle)) return null
+        val flags = MelodyControlQueryPolicy.wearNotifyFlags(
+            online = true,
+            wearBothInEar = snap.wearBothInEar,
+            hasAnc = !ancFast(key).isEmpty,
+        ) ?: return null
+        runCatching {
+            context.contentResolver.notifyChange(CONTROL_ROOT_URI, null, flags)
+        }.onFailure {
+            log.warn("melody.control.wear_notify_failed", it)
+            return null
+        }
+        lastPushedWearFlags[key] = flags
+        return flags
+    }
 
     /**
      * The M4.2 panel policy for [mac] from the (cached) projection envelope, or `null` when there is
@@ -1020,6 +1129,16 @@ internal class MelodyBridgeClient(
 
         /** Only reachable when a (malformed) envelope omitted `sectionTitle`; M4.3 uses it as the group title. */
         const val DEFAULT_PANEL_TITLE = "BtRemix"
+
+        /** Only emit `EarphoneControlProvider` notifications from the owning Melody main package. */
+        const val MELODY_PACKAGE = "com.oplus.melody"
+
+        /** Debounce window for `EarphoneControlProvider` `notifyChange` emissions (Phase B). */
+        const val CONTROL_NOTIFY_DEBOUNCE_MS = 150L
+
+        val CONTROL_ROOT_URI: Uri by lazy {
+            Uri.parse("content://com.oplus.melody.provider.EarphoneControlProvider")
+        }
 
     }
 }

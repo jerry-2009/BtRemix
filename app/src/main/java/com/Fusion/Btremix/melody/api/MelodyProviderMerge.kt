@@ -213,7 +213,8 @@ object MelodyProviderMerge {
             ?: MelodyDevicePolicy.NEUTRAL.productType
         val suppress = (definition.values["suppressTransport"] as? JsonValue.BooleanValue)?.value
             ?: MelodyDevicePolicy.NEUTRAL.suppressTransport
-        return MelodyDevicePolicy(productType = productType, suppressTransport = suppress)
+        val hasIcon = (definition.values["hasIcon"] as? JsonValue.BooleanValue)?.value ?: false
+        return MelodyDevicePolicy(productType = productType, suppressTransport = suppress, hasIcon = hasIcon)
     }
 
     /**

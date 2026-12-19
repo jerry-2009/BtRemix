@@ -43,6 +43,9 @@ object MelodyDiagnosticPolicy {
         "melody.anc.refresh.pass",
         "melody.observation.disabled",
         "melody.bridge.disabled",
+        "melody.control.",
+        "melody.battery.",
+        "melody.artwork.",
     )
 
     /** Ring-buffer size on the BtRemix side; the export says so when it drops older entries. */

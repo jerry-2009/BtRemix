@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.ui.shell
 
+import android.content.Context
 import android.content.Intent
 
 /** Validated Tier-3 DeepLink target parsed cleanly inside `ui/shell` with zero `melody.*` coupling. */
@@ -41,6 +42,16 @@ object DevicePanelDeepLink {
     }
 
     private val MAC = Regex("""[0-9A-F]{2}([:-]?)[0-9A-F]{2}(?:\1[0-9A-F]{2}){4}""")
+
+    fun fullPageIntent(context: Context, mac: String, tab: String = DEFAULT_TAB): Intent {
+        val cleanMac = normalizeMacOrNull(mac) ?: mac.trim().uppercase()
+        val cleanTab = tab.trim().lowercase().takeIf { it in ALLOWED_TABS } ?: DEFAULT_TAB
+        return Intent(ACTION_OPEN_DEVICE_PANEL)
+            .setClassName(context.packageName, "com.Fusion.Btremix.MainActivity")
+            .putExtra(EXTRA_MAC, cleanMac)
+            .putExtra(EXTRA_TAB, cleanTab)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
 
     fun normalizeMacOrNull(raw: String?): String? {
         val value = raw?.trim()?.uppercase() ?: return null

@@ -80,6 +80,8 @@ class MelodyProjectionBuilder(
      * [MelodyCapabilityDebug]); empty in release, where the rule table is the only writer.
      */
     private val capabilityOverrides: Map<String, JsonValue> = emptyMap(),
+    /** Optional check for whether a managed package ships a PNG `assets/icon.png` (Phase D). */
+    private val hasPackageIcon: (String) -> Boolean = { false },
 ) {
 
     fun build(
@@ -121,6 +123,7 @@ class MelodyProjectionBuilder(
                         "version" to JsonValue.StringValue(device.definition.manifest.version),
                         "productType" to JsonValue.NumberValue(device.melody.support.productType.toString()),
                         "suppressTransport" to JsonValue.BooleanValue(device.melody.support.suppressMelodyTransport),
+                        "hasIcon" to JsonValue.BooleanValue(hasPackageIcon(device.definition.manifest.id)),
                     ).apply {
                         device.melody.support.hostVersions?.let { put("hostVersions", JsonValue.StringValue(it)) }
                     },

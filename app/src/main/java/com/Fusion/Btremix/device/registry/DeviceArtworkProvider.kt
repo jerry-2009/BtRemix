@@ -24,6 +24,9 @@ interface DeviceArtworkProvider {
 
     /** Raw `assets/icon.png` of [packageId], or `null` when the package is unknown or has no icon. */
     fun iconBytes(packageId: String): ByteArray?
+
+    /** Whether [packageId] ships an `assets/icon.png` entry. */
+    fun hasIcon(packageId: String): Boolean = iconBytes(packageId) != null
 }
 
 /** Android implementation: APK assets for built-ins, the `.dcpkg` zip for installed packages. */

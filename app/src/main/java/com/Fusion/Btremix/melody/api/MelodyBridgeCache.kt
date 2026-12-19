@@ -41,6 +41,8 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
         val updatedAtMs: Long,
         /** Raw wire values retained so custom `bindings` survive snapshots arriving before envelopes. */
         val rawValues: Map<String, WireValue> = emptyMap(),
+        /** Live "both earbuds in ear" flag decoded at record time for 0-IPC provider queries. */
+        val wearBothInEar: Boolean? = null,
     )
 
     data class CachedSupport(
@@ -77,6 +79,7 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
         ancLevel: Int? = null,
         values: Map<String, String> = emptyMap(),
         rawValues: Map<String, WireValue> = emptyMap(),
+        wearBothInEar: Boolean? = null,
     ): CachedSnapshot {
         val key = MelodyMac.normalize(mac)
         val entry = CachedSnapshot(
@@ -89,6 +92,7 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
             values = values,
             updatedAtMs = clock(),
             rawValues = rawValues,
+            wearBothInEar = wearBothInEar,
         )
         snapshots[key] = entry
         return entry
@@ -115,6 +119,9 @@ class MelodyBridgeCache(private val clock: () -> Long = { System.currentTimeMill
 
     @Synchronized
     fun snapshot(mac: String): CachedSnapshot? = snapshots[MelodyMac.normalize(mac)]
+
+    @Synchronized
+    fun allSnapshots(): List<CachedSnapshot> = snapshots.values.toList()
 
     @Synchronized
     fun support(mac: String): CachedSupport? = supports[MelodyMac.normalize(mac)]

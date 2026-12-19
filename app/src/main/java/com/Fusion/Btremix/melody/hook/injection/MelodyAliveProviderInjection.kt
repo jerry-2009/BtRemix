@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
+import com.Fusion.Btremix.melody.api.MelodyArtworkContract
 import com.Fusion.Btremix.melody.api.MelodyInjectionTable
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.api.MelodyProviderMerge
@@ -50,6 +51,70 @@ internal class MelodyAliveProviderInjection(
             return
         }
         hookQuery(providerClass)
+        hookCall(providerClass)
+    }
+
+    private fun hookCall(providerClass: Class<*>) {
+        val candidates = listOf(
+            arrayOf(String::class.java, String::class.java, Bundle::class.java),
+            arrayOf(String::class.java, String::class.java, String::class.java, Bundle::class.java),
+        )
+        var hooked = 0
+        for (params in candidates) {
+            val method = Reflect.findHostDeclaredMethod(providerClass, "call", params) ?: continue
+            val isFourArg = params.size == 4
+            module.hook(method).intercept(XposedInterface.Hooker { chain ->
+                if (!providerClass.isInstance(chain.thisObject)) return@Hooker chain.proceed()
+                val official = chain.proceed()
+                val methodName = chain.args.getOrNull(if (isFourArg) 1 else 0) as? String
+                if (methodName != METHOD_PICK_EQUIPMENT_IMAGE) return@Hooker official
+                val replaced = runCatching {
+                    val extras = chain.args.getOrNull(if (isFourArg) 3 else 2) as? Bundle
+                    injectPickEquipmentImage(
+                        provider = chain.thisObject as? ContentProvider,
+                        extras = extras,
+                        official = official as? Bundle,
+                    )
+                }.onFailure { log.warn("melody.artwork.pick_failed", it) }.getOrNull()
+                replaced ?: official
+            })
+            hooked++
+            log.event(
+                "melody.anchor.hooked",
+                "hook" to "inject.call",
+                "class" to providerClass.name,
+                "method" to "call(${params.size})",
+            )
+        }
+        if (hooked == 0) {
+            log.event("melody.anchor.missing", "hook" to "inject.call", "class" to PROVIDER_CLASS)
+        }
+    }
+
+    private fun injectPickEquipmentImage(
+        provider: ContentProvider?,
+        extras: Bundle?,
+        official: Bundle?,
+    ): Bundle? {
+        if (!official?.getString(KEY_URI).isNullOrBlank()) return null
+        val rawAddr = listOf("address", "mac", "device_mac")
+            .firstNotNullOfOrNull { key -> extras?.getString(key)?.trim()?.takeIf { it.isNotEmpty() } }
+            ?: return null
+        if (!MelodyMac.isMacAddress(rawAddr)) return null
+        val mac = MelodyMac.normalize(rawAddr)
+        val context = provider?.context ?: return null
+        val client = MelodyBridgeClients.getOrCreate(context, log)
+        if (client.managedMacsFast().none { it == mac }) return null
+        if (!client.hasIconFast(mac)) {
+            log.event("melody.artwork.pick", "mac" to mac, "skipped" to "no_icon")
+            return null
+        }
+        val uri = MelodyArtworkContract.buildUriString(mac)
+        val out = (official?.let { Bundle(it) } ?: Bundle()).apply {
+            putString(KEY_URI, uri)
+        }
+        log.event("melody.artwork.pick", "mac" to mac, "uri" to uri)
+        return out
     }
 
     private fun hookQuery(providerClass: Class<*>) {
@@ -223,6 +288,8 @@ internal class MelodyAliveProviderInjection(
 
     private companion object {
         const val PROVIDER_CLASS = "com.oplus.melody.alive.provider.MelodyAliveProvider"
+        const val METHOD_PICK_EQUIPMENT_IMAGE = "pick_equipment_image"
+        const val KEY_URI = "uri"
         const val CONTENT_MEMO_MAX = 4
     }
 }

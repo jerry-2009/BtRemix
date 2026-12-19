@@ -1,0 +1,174 @@
+package com.Fusion.Btremix.melody.api
+
+/**
+ * Pure-Kotlin query resolution policy for `com.oplus.melody.provider.EarphoneControlProvider.query`.
+ *
+ * Kept free of `android.*` / `XposedInterface` dependencies so every path, column contract, online
+ * arbitration rule, and fail-open fallback is covered by fast JVM unit tests.
+ */
+object MelodyControlQueryPolicy {
+
+    const val PATH_ACTIVE_DEVICE = "melody_method_active_device"
+    const val PATH_NOISE_REDUCTION = "melody_method_noise_reduction"
+    const val PATH_CONTROL_WEAR = "melody_method_control_wear"
+
+    /** ColorOS `EarphoneControlProvider` / `EarphoneController` `ContentObserver.onChange` flags. */
+    const val NOTIFY_FLAG_NOISE_CHANGED = 513 // 0x201
+    const val NOTIFY_FLAG_WEAR_BASE = 1280 // 0x500
+    const val NOTIFY_FLAG_WEAR_LEFT = 16 // 0x10
+    const val NOTIFY_FLAG_WEAR_RIGHT = 1 // 0x01
+    const val NOTIFY_FLAG_WEAR_BOTH_IN_EAR = 1297 // 0x511
+
+    val COLUMNS_ACTIVE_DEVICE: Array<String> = arrayOf("name", "address")
+    val COLUMNS_NOISE_REDUCTION: Array<String> = arrayOf("name", "address", "type", "supports")
+    val COLUMNS_CONTROL_WEAR: Array<String> = arrayOf("name", "address", "ear_left", "ear_right")
+
+    val ONLINE_LIFECYCLES: Set<String> = setOf("Connected", "Ready", "RefreshingState")
+
+    private val MAC_QUERY_KEYS = listOf("address", "mac", "device_mac")
+
+    data class ControlQueryResult(
+        val columns: Array<String>,
+        val rows: List<Array<Any?>>,
+        val wearFallback: String? = null,
+    )
+
+    fun isOnline(lifecycle: String?): Boolean = lifecycle != null && lifecycle in ONLINE_LIFECYCLES
+
+    /**
+     * Maps live online/wear/ANC state to the ColorOS `ContentObserver.onChange(..., flags)` bitmask
+     * consumed by SystemUI's `EarphoneController` (`0x500` base + left `0x10` + right `0x01`).
+     */
+    fun wearNotifyFlags(
+        online: Boolean,
+        wearBothInEar: Boolean?,
+        hasAnc: Boolean,
+    ): Int? {
+        if (!online) return NOTIFY_FLAG_WEAR_BASE
+        return when (wearBothInEar) {
+            true -> NOTIFY_FLAG_WEAR_BOTH_IN_EAR
+            false -> NOTIFY_FLAG_WEAR_BASE
+            null -> if (hasAnc) NOTIFY_FLAG_WEAR_BOTH_IN_EAR else null
+        }
+    }
+
+    /**
+     * Strict official-first guard: returns `true` when [officialAddresses] is empty (no official
+     * row) or every row belongs to our own [managedMacs] (stale/suppressed host entry for a device
+     * we own). Any blank, non-MAC, or unmanaged official address returns `false`.
+     */
+    fun shouldReplaceOfficial(
+        officialAddresses: List<String>,
+        managedMacs: Set<String>,
+    ): Boolean {
+        if (officialAddresses.isEmpty()) return true
+        val normalizedManaged = managedMacs.mapTo(HashSet()) { MelodyMac.normalize(it) }
+        if (normalizedManaged.isEmpty()) return false
+        return officialAddresses.all { raw ->
+            val trimmed = raw.trim()
+            trimmed.isNotEmpty() &&
+                MelodyMac.isMacAddress(trimmed) &&
+                MelodyMac.normalize(trimmed) in normalizedManaged
+        }
+    }
+
+    fun extractReqMac(
+        queryParameters: Map<String, String?>,
+        selectionArgs: Array<String>?,
+    ): String? {
+        for (key in MAC_QUERY_KEYS) {
+            val value = queryParameters[key]?.trim()
+            if (!value.isNullOrEmpty() && MelodyMac.isMacAddress(value)) {
+                return MelodyMac.normalize(value)
+            }
+        }
+        val fromArgs = selectionArgs
+            ?.mapNotNull { it.trim().takeIf(MelodyMac::isMacAddress) }
+            ?.firstOrNull()
+        return fromArgs?.let(MelodyMac::normalize)
+    }
+
+    fun resolve(
+        pathSegment: String?,
+        queryParameters: Map<String, String?>,
+        selectionArgs: Array<String>?,
+        managedMacs: Set<String>,
+        snapshots: List<MelodyBridgeCache.CachedSnapshot>,
+        nameOf: (String) -> String?,
+        ancOf: (String) -> MelodyAncPolicy?,
+    ): ControlQueryResult? {
+        val path = pathSegment?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (path != PATH_ACTIVE_DEVICE && path != PATH_NOISE_REDUCTION && path != PATH_CONTROL_WEAR) {
+            return null
+        }
+        val normalizedManaged = managedMacs.mapTo(HashSet()) { MelodyMac.normalize(it) }
+        if (normalizedManaged.isEmpty()) return null
+
+        val online = snapshots
+            .asSequence()
+            .map { it to MelodyMac.normalize(it.mac) }
+            .filter { (snap, mac) -> mac in normalizedManaged && isOnline(snap.lifecycle) }
+            .sortedByDescending { (snap, _) -> snap.updatedAtMs }
+            .toList()
+        if (online.isEmpty()) return null
+
+        val reqMac = extractReqMac(queryParameters, selectionArgs)
+        val selected = if (reqMac != null) {
+            online.firstOrNull { (_, mac) -> mac == reqMac }
+        } else {
+            online.firstOrNull()
+        } ?: return null
+
+        val (snapshot, mac) = selected
+        val name = nameOf(mac)?.takeIf { it.isNotBlank() } ?: mac
+
+        return when (path) {
+            PATH_ACTIVE_DEVICE -> ControlQueryResult(
+                columns = COLUMNS_ACTIVE_DEVICE,
+                rows = listOf(arrayOf(name, mac)),
+            )
+
+            PATH_NOISE_REDUCTION -> {
+                val anc = ancOf(mac) ?: return null
+                if (anc.isEmpty) return null
+                val ordered = MelodyAncRenderOrder.of(anc.uiVersion, anc.modes)
+                    .ifEmpty { anc.modes.map { it.modeType }.distinct() }
+                if (ordered.isEmpty()) return null
+                val modeType = anc.modes.firstOrNull { it.state == snapshot.ancMode }?.modeType
+                    ?: anc.modes.first().modeType
+                val supportsJson = ordered.joinToString(prefix = "[", postfix = "]", separator = ",")
+                ControlQueryResult(
+                    columns = COLUMNS_NOISE_REDUCTION,
+                    rows = listOf(arrayOf(name, mac, modeType, supportsJson)),
+                )
+            }
+
+            PATH_CONTROL_WEAR -> {
+                when (snapshot.wearBothInEar) {
+                    true -> ControlQueryResult(
+                        columns = COLUMNS_CONTROL_WEAR,
+                        rows = listOf(arrayOf(name, mac, 1, 1)),
+                    )
+                    false -> ControlQueryResult(
+                        columns = COLUMNS_CONTROL_WEAR,
+                        rows = listOf(arrayOf(name, mac, 0, 0)),
+                    )
+                    null -> {
+                        val anc = ancOf(mac)
+                        if (anc != null && !anc.isEmpty) {
+                            ControlQueryResult(
+                                columns = COLUMNS_CONTROL_WEAR,
+                                rows = listOf(arrayOf(name, mac, 1, 1)),
+                                wearFallback = "assumed_in_ear",
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+
+            else -> null
+        }
+    }
+}

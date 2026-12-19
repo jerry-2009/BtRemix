@@ -14,12 +14,14 @@ package com.Fusion.Btremix.melody.api
 data class MelodyDevicePolicy(
     val productType: Int,
     val suppressTransport: Boolean,
+    val hasIcon: Boolean = false,
 ) {
     companion object {
         /** Used when the envelope predates the node or was truncated: keep the neutral defaults. */
         val NEUTRAL: MelodyDevicePolicy = MelodyDevicePolicy(
             productType = 1,
             suppressTransport = true,
+            hasIcon = false,
         )
     }
 }

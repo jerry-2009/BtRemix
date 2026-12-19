@@ -42,6 +42,11 @@ class MelodyDiagnosticPolicyTest {
         assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.anc.card.publish"))
         assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.anc.refresh.armed"))
         assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.anc.refresh.pass"))
+        // Phase B/C/D low-volume deduplicated diagnostics remain observable even when LSPosed caches off.
+        assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.control.query"))
+        assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.control.notify"))
+        assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.battery.query"))
+        assertFalse(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.artwork.pick"))
         // The noisy detail-page / panel evidence stays behind the switch (2026-10-06 noise trim).
         assertTrue(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.anc.refreshed"))
         assertTrue(MelodyDiagnosticPolicy.suppressedWhenDisabled("melody.anc.noiseinfo"))

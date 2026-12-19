@@ -289,6 +289,7 @@ class BtRemixApplication : Application() {
         MelodyProjectionBuilder(
             templates = AndroidMelodyTemplateSource(assets),
             capabilityOverrides = melodyCapabilityDebug,
+            hasPackageIcon = { packageId -> artwork.hasIcon(packageId) },
         )
     }
 
@@ -393,13 +394,29 @@ class BtRemixApplication : Application() {
                     packageId = event.packageId,
                 )
             }
-            is AutoSessionEvent.Failed -> bridgeLog.warn("auto.session.failed", event.error)
+            is AutoSessionEvent.Failed -> {
+                bridgeLog.warn("auto.session.failed", event.error)
+                activity.record(
+                    kind = ActivityKind.CONNECTION,
+                    title = "自动建立会话失败",
+                    detail = event.error?.message ?: event.error?.javaClass?.simpleName,
+                    deviceId = event.mac,
+                )
+            }
 
-            is AutoSessionEvent.Released -> bridgeLog.event(
-                "auto.session.released",
-                "mac" to event.mac,
-                "reason" to event.reason,
-            )
+            is AutoSessionEvent.Released -> {
+                bridgeLog.event(
+                    "auto.session.released",
+                    "mac" to event.mac,
+                    "reason" to event.reason,
+                )
+                activity.record(
+                    kind = ActivityKind.CONNECTION,
+                    title = "自动会话已释放",
+                    detail = event.reason,
+                    deviceId = event.mac,
+                )
+            }
 
             is AutoSessionEvent.Skipped -> bridgeLog.event(
                 "auto.session.skipped",

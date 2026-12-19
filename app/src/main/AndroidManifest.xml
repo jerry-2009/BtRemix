@@ -53,7 +53,18 @@
 
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
-            <!-- Explicit Tier-3 DeepLink from injected Melody panel LINK rows (D3). -->
+        </activity>
+
+        <!-- Transparent modal bottom-sheet host for Tier-3 DeepLink section overlays (Phase A). -->
+        <activity
+            android:name=".DevicePanelOverlayActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.Fusion.Btremix.overlay"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:theme="@style/Theme.BtRemix.OverlaySheet"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="com.Fusion.Btremix.action.OPEN_DEVICE_PANEL" />
 
@@ -108,6 +119,13 @@
                 <action android:name="com.Fusion.Btremix.melody.HOST_ANCHORS" />
             </intent-filter>
         </receiver>
+
+        <!-- Phase D: read-only allow-listed PNG artwork provider for pick_equipment_image. -->
+        <provider
+            android:name=".melody.provider.MelodyArtworkProvider"
+            android:authorities="com.Fusion.Btremix.melody.artwork"
+            android:exported="true"
+            android:grantUriPermissions="false" />
     </application>
 
 </manifest>
