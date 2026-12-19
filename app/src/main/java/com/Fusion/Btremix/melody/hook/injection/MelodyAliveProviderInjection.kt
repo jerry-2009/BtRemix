@@ -109,11 +109,17 @@ internal class MelodyAliveProviderInjection(
             log.event("melody.artwork.pick", "mac" to mac, "skipped" to "no_icon")
             return null
         }
-        val uri = MelodyArtworkContract.buildUriString(mac)
+        val fileUri = MelodyFileArtworkStore.cachedUriOrWarm(context, mac, loader, log)
+        val (uri, source) = if (fileUri != null) {
+            MelodyFileArtworkStore.grantReadPermissions(context, fileUri, extraPackage = provider.callingPackage)
+            fileUri to "file_provider"
+        } else {
+            MelodyArtworkContract.buildUriString(mac) to "artwork_provider"
+        }
         val out = (official?.let { Bundle(it) } ?: Bundle()).apply {
             putString(KEY_URI, uri)
         }
-        log.event("melody.artwork.pick", "mac" to mac, "uri" to uri)
+        log.event("melody.artwork.pick", "mac" to mac, "source" to source, "uri" to uri)
         return out
     }
 

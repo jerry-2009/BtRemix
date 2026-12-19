@@ -24,7 +24,7 @@ class MelodyAnchorCatalogTest {
                 assertTrue(
                     "${spec.id} baseline $name must be an Oplus/COUI class",
                     name.startsWith("com.oplus.") || name.startsWith("com.coui.") ||
-                        name.substringBeforeLast('.').substringBefore('.') in setOf("A9", "D0", "E2", "O3", "Ba", "c7", "d7", "c9", "i9", "n7"),
+                        name.substringBeforeLast('.').substringBefore('.') in setOf("A9", "D0", "E2", "O3", "Ba", "c7", "d7", "c9", "e9", "i9", "n7"),
                 )
             }
         }
@@ -90,6 +90,7 @@ class MelodyAnchorCatalogTest {
             MelodyAnchorCatalog.DETAIL_IMAGE_PLACEHOLDER,
             MelodyAnchorCatalog.ONESPACE_IMAGE_PLACEHOLDER,
             MelodyAnchorCatalog.DETAIL_HEADER_BIND,
+            MelodyAnchorCatalog.DEVICE_RES_UTILS,
             MelodyAnchorCatalog.SETTINGS_PODS_DATA_MANAGER,
             MelodyAnchorCatalog.SETTINGS_DEVICE_DETAIL,
         )) {

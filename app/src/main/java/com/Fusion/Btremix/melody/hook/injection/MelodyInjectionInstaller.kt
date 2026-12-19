@@ -77,6 +77,11 @@ internal class MelodyInjectionInstaller(
         // Devices page shows - and drop the spinner as soon as that picture is in hand.
         runCatching { MelodyDetailImageInjection(module, log, loader).install() }
             .onFailure { log.warn("melody.injection.artwork_failed", it) }
+        // Phase D follow-up: export managed `assets/icon.png` into `com.oplus.melody.fileProvider` and
+        // replace `DeviceResUtils` / `DeviceInfoManager.iconUrl` so Device Center, Control Center Device
+        // Card, desktop widgets, OneSpace, and capsules display the headset artwork.
+        runCatching { MelodyDeviceArtworkInjection(module, log, loader).install() }
+            .onFailure { log.warn("melody.injection.device_artwork_failed", it) }
         // M5.1: redirect every official ANC write (the single `earphone/b;->v0` collection point) into
         // `IMelodyBridge.execute`, so system/device-centre initiated controls also run through BtRemix.
         runCatching { MelodyAncRedirectInjection(module, log, loader, hostApkPath).install() }

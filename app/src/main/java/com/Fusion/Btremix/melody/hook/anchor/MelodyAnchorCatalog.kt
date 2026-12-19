@@ -77,6 +77,7 @@ internal object MelodyAnchorCatalog {
     const val DETAIL_IMAGE_PLACEHOLDER = "detail.image_placeholder"
     const val ONESPACE_IMAGE_PLACEHOLDER = "onespace.image_placeholder"
     const val DETAIL_HEADER_BIND = "detail.header_bind"
+    const val DEVICE_RES_UTILS = "artwork.device_res_utils"
 
     // --- wirelesssettings branch (M3.4c) -----------------------------------------------------------
 
@@ -483,6 +484,29 @@ internal object MelodyAnchorCatalog {
             ),
             methodAnchor = true,
         ),
+        /**
+         * `DeviceResUtils` (`e9.h` in 17.6.3): supplies the `com.oplus.melody.fileProvider` box image
+         * URI consumed by Device Center (`DeviceInfo.iconUrl`), desktop cards, OneSpace, and capsules.
+         * Matched by its two stable shapes: `f(MelodyApplication) -> String` (fileProvider authority)
+         * and `a/b/j(int, String, String) -> CompletableFuture` (box image / capsule video requests).
+         */
+        MelodyAnchorSpec(
+            id = DEVICE_RES_UTILS,
+            host = MelodyAnchorHost.Melody,
+            feature = "artwork.device_res_utils",
+            baselineClasses = listOf("e9.h"),
+            packages = listOf("e9"),
+            query = MelodyAnchorQuery.Structural(
+                methods = listOf(
+                    shape(null, listOf(named("com.oplus.melody.MelodyApplication")), of(String::class.java)),
+                    shape(
+                        null,
+                        listOf(of(Int::class.javaPrimitiveType!!), of(String::class.java), of(String::class.java)),
+                        of(CompletableFuture::class.java),
+                    ),
+                ),
+            ),
+        ),
         MelodyAnchorSpec(
             id = SETTINGS_PODS_DATA_MANAGER,
             host = MelodyAnchorHost.Settings,
@@ -554,6 +578,7 @@ internal object MelodyAnchorCatalog {
         DETAIL_IMAGE_PLACEHOLDER to "详情页占位图",
         ONESPACE_IMAGE_PLACEHOLDER to "OneSpace 占位图",
         DETAIL_HEADER_BIND to "详情页头图绑定",
+        DEVICE_RES_UTILS to "设备卡片图标资源",
         SETTINGS_PODS_DATA_MANAGER to "蓝牙设置页“耳机功能”入口",
         SETTINGS_DEVICE_DETAIL to "蓝牙设备详情页动态入口",
     )
