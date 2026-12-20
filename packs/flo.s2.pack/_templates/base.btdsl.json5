@@ -1,0 +1,84 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "整机电量、充电与标准、游泳、人声、增强四档音效。 需 flo.s2.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "flo.s2.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        },
+        "eq.setPreset": {
+            "displayName": "切换音效",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "standard": "标准",
+                        "swim": "游泳",
+                        "voice": "人声",
+                        "boost": "增强"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": [
+            {
+                "type": "section",
+                "title": "运动音效",
+                "visibleWhen": {
+                    "state": "available.eq"
+                },
+                "children": [
+                    {
+                        "type": "segmented",
+                        "state": "eq.preset",
+                        "action": "eq.setPreset",
+                        "options": [
+                            "standard",
+                            "swim",
+                            "voice",
+                            "boost"
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "states": {
+        "available.eq": {
+            "type": "boolean",
+            "displayName": "已读取音效",
+            "default": false
+        },
+        "eq.preset": {
+            "type": "enum",
+            "displayName": "音效",
+            "enumValues": {
+                "standard": "标准",
+                "swim": "游泳",
+                "voice": "人声",
+                "boost": "增强"
+            }
+        }
+    }
+}

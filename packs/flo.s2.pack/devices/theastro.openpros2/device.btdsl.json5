@@ -1,0 +1,33 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5"
+    ],
+    "$params": {
+        "id": "theastro.openpros2",
+        "model": "TheAstro OpenPro S2",
+        "brand": "TheAstro",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:TheAstro[ _-]*)?OpenPro[ _-]*S2$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "gatt",
+            "service": "0000ac00-0000-1000-8000-00805f9b34fb",
+            "writeCharacteristic": "0000ac01-0000-1000-8000-00805f9b34fb",
+            "notifyCharacteristic": "0000ac02-0000-1000-8000-00805f9b34fb",
+            "withResponse": false
+        },
+        "config": {},
+        "caps": [
+            "battery",
+            "spatial",
+            "eq"
+        ],
+        "uuid": "0000ac00-0000-1000-8000-00805f9b34fb"
+    }
+}

@@ -1,0 +1,33 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5"
+    ],
+    "$params": {
+        "id": "dreame.flos2",
+        "model": "Dreame Flo S2",
+        "brand": "Dreame",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:Dreame[ _-]*)?Flo[ _-]*S2$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "gatt",
+            "service": "0000ac00-0000-1000-8000-00805f9b34fb",
+            "writeCharacteristic": "0000ac01-0000-1000-8000-00805f9b34fb",
+            "notifyCharacteristic": "0000ac02-0000-1000-8000-00805f9b34fb",
+            "withResponse": false
+        },
+        "config": {},
+        "caps": [
+            "battery",
+            "spatial",
+            "eq"
+        ],
+        "uuid": "0000ac00-0000-1000-8000-00805f9b34fb"
+    }
+}

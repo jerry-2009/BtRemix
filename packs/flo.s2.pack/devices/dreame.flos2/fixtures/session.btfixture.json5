@@ -1,0 +1,110 @@
+{
+    "name": "dreame.flos2",
+    "transport": "gatt",
+    "deviceName": "Dreame Flo S2",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ae 66 ff 00 d8 e6"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "ae 66 ff",
+                        "48 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 50 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 9b 9a"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "standard"
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setPreset",
+                    "params": {
+                        "preset": "swim"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ae 67 03 01 01 7f 86"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ae 67 83 01 00 04 ad"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ae 66 ff 00 d8 e6"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ae 66 ff 48 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 50 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 90 ff ae 66 e0 02 28 01 26 ce"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "swim"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 40
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.leftCharging",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setPreset",
+                    "params": {
+                        "preset": "voice"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ae 67 03 01 02 1c b6"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ae 67 83 01 01 25 bd"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "swim"
+                }
+            ]
+        }
+    ]
+}

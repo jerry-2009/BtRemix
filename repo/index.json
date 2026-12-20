@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:52:38Z",
+  "updatedAt": "2026-12-20T16:53:44Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -27,6 +27,18 @@
       "url": "drivers/earfree.stream.driver/earfree.stream.driver-1.0.0.drpkg",
       "sha256": "fee1c1a45258954876aebf0f66b781a37c550e6ba478588437f81b0ff84016fa",
       "sizeBytes": 2055,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "flo.s2.driver",
+      "displayName": "Flo S2 Sport",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "整机电量、充电与标准、游泳、人声、增强四档音效。",
+      "url": "drivers/flo.s2.driver/flo.s2.driver-1.0.0.drpkg",
+      "sha256": "e4cc0456f0c096361c2ce387a573202052b63e1bc9e34e0f925e2a0462908ae3",
+      "sizeBytes": 2024,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -233,6 +245,40 @@
       "url": "devices/earfree.stream.pack/earfree.stream.pack-1.0.0.dcpkg",
       "sha256": "59a4b186909041a117965bf93ecef02ee99e048841a70b7eaf61ea9a5820f807",
       "sizeBytes": 3752,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "flo.s2.pack",
+      "displayName": "Flo S2 / OpenPro S2",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "整机电量、充电与标准、游泳、人声、增强四档音效。 需 flo.s2.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "eq"],
+      "driverRef": "flo.s2.driver",
+      "driverRefs": ["flo.s2.driver"],
+      "deviceCount": 2,
+      "devices": [
+        {
+          "id": "dreame.flos2",
+          "displayName": "Dreame Flo S2",
+          "deviceType": "earbuds",
+          "driverRef": "flo.s2.driver",
+          "capabilities": ["battery", "spatial", "eq"]
+        },
+        {
+          "id": "theastro.openpros2",
+          "displayName": "TheAstro OpenPro S2",
+          "deviceType": "earbuds",
+          "driverRef": "flo.s2.driver",
+          "capabilities": ["battery", "spatial", "eq"]
+        }
+      ],
+      "url": "devices/flo.s2.pack/flo.s2.pack-1.0.0.dcpkg",
+      "sha256": "c5f9a482ea0c74fe90cefda6d23a7a55ec5022905cee0286008f47df0269cdec",
+      "sizeBytes": 3108,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

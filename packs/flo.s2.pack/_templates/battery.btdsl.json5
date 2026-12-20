@@ -1,0 +1,45 @@
+{
+    "states": {
+        "battery.left": {
+            "type": "integer",
+            "displayName": "设备",
+            "min": 0,
+            "max": 100,
+            "unit": "%"
+        },
+        "battery.leftCharging": {
+            "type": "boolean",
+            "displayName": "设备充电中"
+        }
+    },
+    "actions": {},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "电量",
+                    "melodyPresentation": "hidden",
+                    "children": [
+                        {
+                            "type": "progress",
+                            "state": "battery.left"
+                        },
+                        {
+                            "type": "value",
+                            "state": "battery.leftCharging",
+                            "visibleWhen": {
+                                "state": "battery.leftCharging"
+                            }
+                        },
+                        {
+                            "type": "button",
+                            "action": "battery.refresh",
+                            "label": "刷新电量"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}
