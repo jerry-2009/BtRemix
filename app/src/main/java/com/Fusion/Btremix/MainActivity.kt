@@ -2,36 +2,67 @@ package com.Fusion.Btremix
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.Fusion.Btremix.melody.bridge.MelodyHostUpdateTracker
 import com.Fusion.Btremix.ui.shell.DeviceCenterApp
 import com.Fusion.Btremix.ui.shell.DevicePanelDeepLink
+import com.Fusion.Btremix.ui.shell.LiquidGlassNavBarController
 import com.Fusion.Btremix.ui.shell.Routes
 
 /**
  * Single activity hosting the Device Center shell (DEVICE_CENTER_UI_PLAN §6).
  *
- * Edge-to-edge is enabled here; the shell owns status/navigation bar insets and the Liquid Glass
- * bottom bar, so the activity itself stays thin.
+ * Edge-to-edge is enabled here. A root [FrameLayout] hosts the full-screen [ComposeView] and the
+ * native `LiquidGlassTabBar` as direct siblings so the glass bar can refract the Compose layer
+ * directly without wrapping a View inside Compose.
  */
 class MainActivity : ComponentActivity() {
 
     /** Set from notifications or validated Tier-3 DeepLinks so cold/warm starts navigate cleanly. */
     private val requestedPage = mutableStateOf<String?>(null)
+    private val navBarController = LiquidGlassNavBarController()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) requestedPage.value = resolveRouteFromIntent(intent)
-        setContent {
-            DeviceCenterApp(
-                initialRoute = requestedPage.value,
-                onInitialRouteConsumed = { requestedPage.value = null },
-            )
+
+        val root = FrameLayout(this)
+        val composeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                DeviceCenterApp(
+                    initialRoute = requestedPage.value,
+                    onInitialRouteConsumed = { requestedPage.value = null },
+                    navBarController = navBarController,
+                )
+            }
         }
+        root.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        navBarController.attachTo(root, backdropSource = composeView)
+        setContentView(root)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        navBarController.setActivityActive(true)
+    }
+
+    override fun onStop() {
+        navBarController.setActivityActive(false)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

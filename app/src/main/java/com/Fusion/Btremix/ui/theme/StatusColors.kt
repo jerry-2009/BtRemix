@@ -28,17 +28,17 @@ data class StatusColors(
 }
 
 val LightStatusColors: StatusColors = StatusColors(
-    running = Color(0xFF1B8A4B),
-    warning = Color(0xFFB26A00),
-    error = Color(0xFFC0392B),
-    idle = Color(0xFF8A8F98),
+    running = Color(0xFF0F8A5F),
+    warning = Color(0xFFC46D00),
+    error = Color(0xFFC62828),
+    idle = Color(0xFF7B8494),
 )
 
 val DarkStatusColors: StatusColors = StatusColors(
-    running = Color(0xFF5FD08A),
-    warning = Color(0xFFFFB868),
-    error = Color(0xFFFF8A80),
-    idle = Color(0xFF9AA0A6),
+    running = Color(0xFF4EE0A8),
+    warning = Color(0xFFFFBD59),
+    error = Color(0xFFFF867C),
+    idle = Color(0xFF9AA4B4),
 )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }

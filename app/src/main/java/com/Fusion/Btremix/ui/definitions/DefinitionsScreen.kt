@@ -3,7 +3,15 @@ package com.Fusion.Btremix.ui.definitions
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +21,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
@@ -33,30 +44,40 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.definition.packages.DriverRole
 import com.Fusion.Btremix.definition.packages.InstalledPackage
 import com.Fusion.Btremix.ui.components.DcCard
+import com.Fusion.Btremix.ui.components.DcDivider
 import com.Fusion.Btremix.ui.components.DcEmptyState
 import com.Fusion.Btremix.ui.components.DcErrorState
 import com.Fusion.Btremix.ui.components.DcLoadingState
 import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusChip
 import com.Fusion.Btremix.ui.components.DcTopBar
+import com.Fusion.Btremix.ui.theme.DcMotion
+import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
 
@@ -76,6 +97,7 @@ fun DefinitionsScreen(
     onSelectTab: (DefinitionsTab) -> Unit = {},
     onUninstallDriver: (String) -> Unit = {},
     onOpenRepo: () -> Unit = {},
+    onCancelInstall: () -> Unit = onDismissMessage,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onImport)
@@ -159,7 +181,8 @@ fun DefinitionsScreen(
     if (state.stage != InstallStage.IDLE) {
         InstallPackageSheet(
             state = state,
-            onDismiss = onDismissMessage,
+            onDismiss = onCancelInstall,
+            onDismissDone = onDismissMessage,
             onDismissError = onDismissError,
             onConfirmInstall = onConfirmInstall,
             onConfirmReplace = onConfirmReplace,
@@ -390,109 +413,379 @@ private fun DriverCard(
 private fun InstallPackageSheet(
     state: DefinitionsUiState,
     onDismiss: () -> Unit,
+    onDismissDone: () -> Unit,
     onDismissError: () -> Unit,
     onConfirmInstall: () -> Unit,
     onConfirmReplace: () -> Unit,
 ) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
+    val conflict = state.stage == InstallStage.CONFLICT
+    val dismissHandler = when (state.stage) {
+        InstallStage.DONE -> onDismissDone
+        InstallStage.ERROR -> onDismissError
+        else -> onDismiss
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = dismissHandler,
+        sheetState = sheetState,
+    ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = DcSpacing.screenPadding),
-            verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight),
         ) {
-            Text(
-                if (state.importKind == ImportKind.DRIVER_PACKAGE) "安装协议驱动包" else "安装设备包",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            when (state.stage) {
-                InstallStage.READING -> {
-                    Text("校验中…", style = MaterialTheme.typography.bodyMedium)
-                    com.Fusion.Btremix.ui.components.DcSkeletonBlock(height = 20.dp)
-                    com.Fusion.Btremix.ui.components.DcSkeletonBlock(height = 14.dp)
+            // Fixed header so the title and conflict badge never scroll away.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = DcSpacing.screenPadding)
+                    .padding(bottom = DcSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    if (state.importKind == ImportKind.DRIVER_PACKAGE) "安装协议驱动包" else "安装设备包",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                if (conflict) {
+                    DcStatusChip(text = "发现已安装版本", color = MaterialTheme.colorScheme.error)
                 }
-                InstallStage.PREVIEW, InstallStage.CONFLICT -> {
-                    if (state.importKind == ImportKind.DRIVER_PACKAGE) {
-                        state.driverPreview?.let { preview ->
-                            DriverPreviewContent(preview, conflict = state.stage == InstallStage.CONFLICT)
-                        }
-                    } else {
-                        state.preview?.let { preview ->
-                            PreviewContent(preview, conflict = state.stage == InstallStage.CONFLICT)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                        TextButton(onClick = onDismiss) { Text("取消") }
-                        if (state.stage == InstallStage.CONFLICT) {
-                            FilledTonalButton(onClick = onConfirmReplace) { Text("替换升级") }
-                        } else {
-                            FilledTonalButton(onClick = onConfirmInstall) { Text("安装") }
-                        }
-                    }
-                }
-                InstallStage.INSTALLING -> Text("安装中…", style = MaterialTheme.typography.bodyMedium)
-                InstallStage.DONE -> Text(state.message ?: "安装成功", style = MaterialTheme.typography.bodyMedium)
-                InstallStage.ERROR -> {
-                    DcErrorState(message = state.error ?: "安装失败", onRetry = onDismissError)
-                }
-                InstallStage.IDLE -> Unit
             }
-            Spacer(Modifier.height(DcSpacing.lg))
+
+            // Bounded scrollable body.
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = DcSpacing.screenPadding),
+                verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+            ) {
+                when (state.stage) {
+                    InstallStage.READING -> {
+                        Text("校验中…", style = MaterialTheme.typography.bodyMedium)
+                        com.Fusion.Btremix.ui.components.DcSkeletonBlock(height = 20.dp)
+                        com.Fusion.Btremix.ui.components.DcSkeletonBlock(height = 14.dp)
+                    }
+                    InstallStage.PREVIEW, InstallStage.CONFLICT -> {
+                        if (state.importKind == ImportKind.DRIVER_PACKAGE) {
+                            state.driverPreview?.let { preview ->
+                                DriverPreviewContent(preview, conflict = conflict)
+                            }
+                        } else {
+                            state.preview?.let { preview ->
+                                PreviewContent(preview, conflict = conflict)
+                            }
+                        }
+                    }
+                    InstallStage.INSTALLING -> Text("安装中…", style = MaterialTheme.typography.bodyMedium)
+                    InstallStage.DONE -> Text(state.message ?: "安装成功", style = MaterialTheme.typography.bodyMedium)
+                    InstallStage.ERROR -> {
+                        DcErrorState(message = state.error ?: "安装失败", onRetry = onDismissError)
+                    }
+                    InstallStage.IDLE -> Unit
+                }
+                Spacer(Modifier.height(DcSpacing.sm))
+            }
+
+            // Sticky bottom action bar so Install/Cancel never require scrolling.
+            when (state.stage) {
+                InstallStage.PREVIEW, InstallStage.CONFLICT -> {
+                    DcDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = DcSpacing.screenPadding, vertical = DcSpacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = DcShapes.pill,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("取消") }
+                        Button(
+                            onClick = if (conflict) onConfirmReplace else onConfirmInstall,
+                            shape = DcShapes.pill,
+                            modifier = Modifier.weight(1f),
+                        ) { Text(if (conflict) "替换升级" else "安装") }
+                    }
+                }
+                InstallStage.DONE -> {
+                    DcDivider()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = DcSpacing.screenPadding, vertical = DcSpacing.md),
+                    ) {
+                        Button(
+                            onClick = onDismissDone,
+                            shape = DcShapes.pill,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("完成") }
+                    }
+                }
+                InstallStage.ERROR -> {
+                    DcDivider()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = DcSpacing.screenPadding, vertical = DcSpacing.md),
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismissError,
+                            shape = DcShapes.pill,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("关闭") }
+                    }
+                }
+                else -> Spacer(Modifier.navigationBarsPadding().height(DcSpacing.md))
+            }
         }
     }
 }
 
 @Composable
 private fun PreviewContent(preview: PackagePreviewUi, conflict: Boolean) {
+    val hasMultipleDevices = preview.devices.size > 1 ||
+        preview.devices.singleOrNull()?.definitionId != preview.packageId
+
     DcCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+        Column(
+            modifier = Modifier.animateContentSize(DcMotion.spatialIntSize),
+            verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
+        ) {
             Text(preview.displayName, style = MaterialTheme.typography.titleMedium)
-            Text("${preview.packageId} · v${preview.version}", style = DcType.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${preview.packageId} · v${preview.version}",
+                style = DcType.mono,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             preview.author?.let { Text("作者 $it", style = MaterialTheme.typography.bodySmall) }
-            preview.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text("能力 ${preview.capabilities.size} · 匹配规则 ${preview.matcherCount} · 资源 ${preview.assetCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            preview.description?.let { ExpandableText(text = it, key = "pkg-desc:${preview.packageId}") }
+            Text(
+                "能力 ${preview.capabilities.size} · 匹配规则 ${preview.matcherCount} · 资源 ${preview.assetCount}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (preview.driverRefIds.isNotEmpty()) {
-                Text("驱动依赖 " + preview.driverRefIds.joinToString("、"), style = DcType.mono)
+                CollapsibleTagList(
+                    title = "驱动依赖",
+                    items = preview.driverRefIds,
+                    key = "pkg-refs:${preview.packageId}",
+                )
             }
-            if (preview.devices.size > 1 || preview.devices.singleOrNull()?.definitionId != preview.packageId) {
-                Text("包含的设备配置（${preview.devices.size}）", style = MaterialTheme.typography.titleSmall)
-                preview.devices.forEach { device ->
-                    Text("${device.displayName} · ${device.matcherCount} 条规则")
-                    Text(listOfNotNull(device.definitionId, device.driverRefId).joinToString(" · "), style = DcType.mono)
-                    if (device.hasOverlayScript) Text("含覆盖脚本", style = MaterialTheme.typography.bodySmall)
-                }
-            } else if (preview.devices.singleOrNull()?.hasOverlayScript == true) {
-                Text("含覆盖脚本", style = MaterialTheme.typography.bodySmall)
+            if (!hasMultipleDevices && preview.devices.singleOrNull()?.hasOverlayScript == true) {
+                DcStatusChip(text = "含覆盖脚本", color = MaterialTheme.colorScheme.secondary)
             }
             if (conflict) {
                 Text(
-                    "⚠ 已安装 v${preview.existingVersion}，是否替换？",
+                    "已安装 v${preview.existingVersion}，继续将替换现有版本",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
         }
     }
+
+    if (hasMultipleDevices) {
+        CollapsibleDevicesCard(
+            devices = preview.devices,
+            key = "pkg-devices:${preview.packageId}",
+        )
+    }
 }
 
 @Composable
 private fun DriverPreviewContent(preview: DriverPreviewUi, conflict: Boolean) {
     DcCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
+        Column(
+            modifier = Modifier.animateContentSize(DcMotion.spatialIntSize),
+            verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
+        ) {
             Text(preview.displayName, style = MaterialTheme.typography.titleMedium)
-            Text("${preview.driverId} · v${preview.version}", style = DcType.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${preview.driverId} · v${preview.version}",
+                style = DcType.mono,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             preview.author?.let { Text("作者 $it", style = MaterialTheme.typography.bodySmall) }
-            preview.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text("SHA-256 ${preview.sha256Prefix} · ${preview.sizeBytes} B", style = DcType.mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            preview.description?.let { ExpandableText(text = it, key = "drv-desc:${preview.driverId}") }
+            Text(
+                "SHA-256 ${preview.sha256Prefix} · ${preview.sizeBytes} B",
+                style = DcType.mono,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (conflict) {
-                val refHint = if (preview.referencingPackageIds.isNotEmpty()) {
-                    "；升级后将立即作用于 ${preview.referencingPackageIds.size} 个引用设备包（${preview.referencingPackageIds.joinToString("、")}）"
-                } else {
-                    ""
-                }
                 Text(
-                    "⚠ 已安装 v${preview.existingVersion}，是否替换升级$refHint？",
+                    "已安装 v${preview.existingVersion}，升级后将立即作用于引用此驱动的设备包",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+                if (preview.referencingPackageIds.isNotEmpty()) {
+                    CollapsibleTagList(
+                        title = "受影响设备包",
+                        items = preview.referencingPackageIds,
+                        key = "drv-refs:${preview.driverId}",
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableText(text: String, key: String) {
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    var canExpand by remember(key, text) { mutableStateOf(false) }
+    Column(modifier = Modifier.animateContentSize(DcMotion.spatialIntSize)) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (!expanded && result.hasVisualOverflow) canExpand = true
+            },
+        )
+        if (canExpand || expanded) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+            ) {
+                Text(if (expanded) "收起" else "展开全文", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleTagList(title: String, items: List<String>, key: String) {
+    if (items.size <= 3) {
+        Text(
+            "$title：${items.joinToString("、")}",
+            style = DcType.mono,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    Column(modifier = Modifier.animateContentSize(DcMotion.spatialIntSize)) {
+        Text(
+            text = if (expanded) {
+                "$title（${items.size}）：${items.joinToString("、")}"
+            } else {
+                "$title（${items.size}）：${items.take(3).joinToString("、")} 等"
+            },
+            style = DcType.mono,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = { expanded = !expanded },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+        ) {
+            Text(if (expanded) "收起" else "查看全部 ${items.size} 项", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleDevicesCard(devices: List<BundledDevicePreviewUi>, key: String) {
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = DcMotion.fastSpatial,
+        label = "preview-devices-chevron",
+    )
+    val summary = remember(devices) {
+        val head = devices.take(3).joinToString("、") { it.displayName }
+        if (devices.size > 3) "$head 等 ${devices.size} 个配置" else head
+    }
+
+    DcCard(contentPadding = PaddingValues(0.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = DcSpacing.md, vertical = DcSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "包含的设备配置（${devices.size}）",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (!expanded) {
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+                exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+            ) {
+                Column {
+                    DcDivider()
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp),
+                        contentPadding = PaddingValues(horizontal = DcSpacing.md, vertical = DcSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
+                    ) {
+                        items(devices, key = { it.definitionId }) { device ->
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = DcSpacing.sm, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        "${device.displayName} · ${device.matcherCount} 条规则",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        listOfNotNull(device.definitionId, device.driverRefId).joinToString(" · "),
+                                        style = DcType.mono,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (device.hasOverlayScript) {
+                                        Text(
+                                            "含覆盖脚本",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

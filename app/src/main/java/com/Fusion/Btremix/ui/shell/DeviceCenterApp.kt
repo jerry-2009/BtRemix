@@ -11,17 +11,24 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -78,10 +86,6 @@ import com.Fusion.Btremix.ui.settings.SettingsViewModel
 import com.Fusion.Btremix.ui.studio.StudioViewModel
 import com.Fusion.Btremix.ui.theme.BtRemixTheme
 import com.Fusion.Btremix.ui.theme.DcMotion
-import com.Fusion.Btremix.ui.theme.DcSpacing
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,13 +93,15 @@ import kotlinx.coroutines.withContext
 /**
  * Root of the product UI (DEVICE_CENTER_UI_PLAN §6/§7).
  *
- * One [NavHost] with four tab roots plus their detail routes, a persistent [LiquidGlassNavBar], and
- * the theme driven by persisted settings so the Settings page can change it live.
+ * One [NavHost] with four tab roots plus their detail routes, synced with the sibling native
+ * `LiquidGlassTabBar` via [navBarController], and themed from persisted settings so the Settings
+ * page can change appearance live.
  */
 @Composable
 fun DeviceCenterApp(
     initialRoute: String? = null,
     onInitialRouteConsumed: () -> Unit = {},
+    navBarController: LiquidGlassNavBarController? = null,
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as BtRemixApplication }
@@ -110,22 +116,27 @@ fun DeviceCenterApp(
         DeviceCenterShell(
             app = app,
             settings = settings,
+            darkTheme = darkTheme,
             initialRoute = initialRoute,
             onInitialRouteConsumed = onInitialRouteConsumed,
+            navBarController = navBarController,
         )
     }
 }
+
+private val TOP_LEVEL_ROUTES = setOf(Routes.HOME, Routes.DEVICES, Routes.DEFINITIONS, Routes.SETTINGS)
 
 @Composable
 private fun DeviceCenterShell(
     app: BtRemixApplication,
     settings: AppSettings,
+    darkTheme: Boolean,
     initialRoute: String?,
     onInitialRouteConsumed: () -> Unit,
+    navBarController: LiquidGlassNavBarController?,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
-    val backdrop: LayerBackdrop = rememberLayerBackdrop()
     val stateHolder = rememberSaveableStateHolder()
     val actionScope = rememberCoroutineScope()
     val hookState by app.hookGateway.state.collectAsState()
@@ -139,7 +150,7 @@ private fun DeviceCenterShell(
     }
     val glassEnabled = !settings.reduceTransparency && !lowRam
     // D-UI-2 keeps the bar on second-level pages, while full-screen control/debug surfaces hide it.
-    val showNavBar = currentRoute !in setOf(Routes.DEVICE_SESSION, Routes.EXPLORER, Routes.STUDIO)
+    val showNavBar = currentRoute !in setOf(Routes.DEVICE_SESSION, Routes.EXPLORER, Routes.STUDIO, Routes.LOGS)
 
     fun selectTab(tab: AppTab) {
         navController.navigate(tab.route) {
@@ -147,6 +158,27 @@ private fun DeviceCenterShell(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
+    val surfaceTintArgb = MaterialTheme.colorScheme.surfaceContainer.toArgb()
+
+    DisposableEffect(navBarController, navController) {
+        navBarController?.onTabSelected = ::selectTab
+        onDispose {
+            navBarController?.onTabSelected = null
+        }
+    }
+
+    LaunchedEffect(navBarController, currentTab, showNavBar, glassEnabled, darkTheme, primaryArgb, surfaceTintArgb) {
+        navBarController?.syncState(
+            selectedTab = currentTab,
+            visible = showNavBar,
+            glassEnabled = glassEnabled,
+            darkTheme = darkTheme,
+            selectedColorArgb = primaryArgb,
+            glassTintArgb = surfaceTintArgb,
+        )
     }
 
     LaunchedEffect(initialRoute) {
@@ -179,344 +211,411 @@ private fun DeviceCenterShell(
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            HostUpdateBanner(
-                state = hookState,
-                onOpen = {
-                    // Acknowledge first so the yellow banner clears the moment 查看 is tapped.
-                    app.moduleStatus.acknowledgeUpdate()
-                    navController.navigate(Routes.MELODY_DIAGNOSTICS)
-                },
-            )
-            NavHost(
-                navController = navController,
-                startDestination = Routes.HOME,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    .then(if (showNavBar) Modifier else Modifier.navigationBarsPadding()),
-                // Native push/pop motion instead of the library default cross-fade (§4.7).
-                enterTransition = {
-                    slideIntoContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Left,
-                        tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                    ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Left,
-                        tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                    ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Right,
-                        tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                    ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        AnimatedContentTransitionScope.SlideDirection.Right,
-                        tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                    ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS))
-                },
-            ) {
-                composable(Routes.HOME) {
-                    stateHolder.SaveableStateProvider(Routes.HOME) {
-                        val homeViewModel: HomeViewModel = viewModel()
-                        val homeState by homeViewModel.state.collectAsState()
-                        HomeScreen(
-                            state = homeState,
-                            onRefresh = homeViewModel::refresh,
-                            onQuickRestartScope = {
-                                actionScope.launch {
-                                    val ok = withContext(Dispatchers.IO) { ScopeRestarter.restart() }
+                HostUpdateBanner(
+                    state = hookState,
+                    onOpen = {
+                        // Acknowledge first so the yellow banner clears the moment 查看 is tapped.
+                        app.moduleStatus.acknowledgeUpdate()
+                        navController.navigate(Routes.MELODY_DIAGNOSTICS)
+                    },
+                )
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (showNavBar) Modifier else Modifier.navigationBarsPadding()),
+                    enterTransition = {
+                        val isTabSwitch =
+                            initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                targetState.destination.route in TOP_LEVEL_ROUTES
+                        if (isTabSwitch) {
+                            fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
+                                scaleIn(
+                                    initialScale = 0.97f,
+                                    animationSpec = tween(260, easing = DcMotion.fastOutSlowIn),
+                                )
+                        } else {
+                            slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Left,
+                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                            ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                )
+                        }
+                    },
+                    exitTransition = {
+                        val isTabSwitch =
+                            initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                targetState.destination.route in TOP_LEVEL_ROUTES
+                        if (isTabSwitch) {
+                            fadeOut(tween(180, easing = DcMotion.fastOutSlowIn)) +
+                                scaleOut(
+                                    targetScale = 0.98f,
+                                    animationSpec = tween(220, easing = DcMotion.fastOutSlowIn),
+                                )
+                        } else {
+                            slideOutOfContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Left,
+                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                            ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                scaleOut(
+                                    targetScale = 0.96f,
+                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                )
+                        }
+                    },
+                    popEnterTransition = {
+                        val isTabSwitch =
+                            initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                targetState.destination.route in TOP_LEVEL_ROUTES
+                        if (isTabSwitch) {
+                            fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
+                                scaleIn(
+                                    initialScale = 0.97f,
+                                    animationSpec = tween(260, easing = DcMotion.fastOutSlowIn),
+                                )
+                        } else {
+                            slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Right,
+                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                            ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                )
+                        }
+                    },
+                    popExitTransition = {
+                        val isTabSwitch =
+                            initialState.destination.route in TOP_LEVEL_ROUTES &&
+                                targetState.destination.route in TOP_LEVEL_ROUTES
+                        if (isTabSwitch) {
+                            fadeOut(tween(180, easing = DcMotion.fastOutSlowIn)) +
+                                scaleOut(
+                                    targetScale = 0.98f,
+                                    animationSpec = tween(220, easing = DcMotion.fastOutSlowIn),
+                                )
+                        } else {
+                            slideOutOfContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Right,
+                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                            ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                scaleOut(
+                                    targetScale = 0.96f,
+                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                )
+                        }
+                    },
+                ) {
+                    composable(Routes.HOME) {
+                        stateHolder.SaveableStateProvider(Routes.HOME) {
+                            val homeViewModel: HomeViewModel = viewModel()
+                            val homeState by homeViewModel.state.collectAsState()
+                            HomeScreen(
+                                state = homeState,
+                                onRefresh = homeViewModel::refresh,
+                                onQuickRestartScope = {
+                                    actionScope.launch {
+                                        val ok = withContext(Dispatchers.IO) { ScopeRestarter.restart() }
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) "作用域已重启" else "重启失败：需要 root 权限",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                                onDexAdapt = {
+                                    app.moduleStatus.requestDexRescan()
                                     Toast.makeText(
                                         context,
-                                        if (ok) "作用域已重启" else "重启失败：需要 root 权限",
+                                        "已清除锚点缓存，重启宿主后重新定位",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                                onOpenDiagnostics = { navController.navigate(Routes.MELODY_DIAGNOSTICS) },
+                                onOpenDevices = { selectTab(AppTab.DEVICES) },
+                                onOpenDefinitions = { selectTab(AppTab.DEFINITIONS) },
+                            )
+                        }
+                    }
+
+                    composable(Routes.DEVICES) {
+                        stateHolder.SaveableStateProvider(Routes.DEVICES) {
+                            val devicesViewModel: DevicesViewModel = viewModel()
+                            val devicesState by devicesViewModel.state.collectAsState()
+                            val lifecycleOwner = LocalLifecycleOwner.current
+                            val permissionLauncher = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestMultiplePermissions(),
+                            ) { result ->
+                                devicesViewModel.updatePermission(result.values.all { it })
+                            }
+                            DisposableEffect(lifecycleOwner) {
+                                val observer = LifecycleEventObserver { _, event ->
+                                    if (event == Lifecycle.Event.ON_RESUME) {
+                                        devicesViewModel.updatePermission(
+                                            devicesViewModel.requiredPermissions().all {
+                                                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+                                            },
+                                        )
+                                    }
+                                }
+                                lifecycleOwner.lifecycle.addObserver(observer)
+                                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                            }
+                            LaunchedEffect(devicesState.pendingRoute) {
+                                val mac = devicesState.pendingRoute
+                                if (mac != null) {
+                                    devicesViewModel.consumeRoute()
+                                    navController.navigate(Routes.deviceSession(mac))
+                                }
+                            }
+                            DevicesScreen(
+                                state = devicesState,
+                                artworkFor = app.artwork::artworkFor,
+                                onFilter = devicesViewModel::setFilter,
+                                onRefresh = devicesViewModel::refresh,
+                                onToggleScan = devicesViewModel::toggleScan,
+                                onConnect = devicesViewModel::connect,
+                                onRequestPermission = { permissionLauncher.launch(devicesViewModel.requiredPermissions()) },
+                                onDismissError = devicesViewModel::dismissError,
+                            )
+                        }
+                    }
+
+                    composable(
+                        route = Routes.DEVICE_SESSION,
+                        arguments = listOf(
+                            navArgument(Routes.DEVICE_SESSION_ARG) { type = NavType.StringType },
+                            navArgument(Routes.SESSION_TAB) {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
+                    ) { entry ->
+                        val mac = entry.arguments?.getString(Routes.DEVICE_SESSION_ARG).orEmpty()
+                        val pendingTab by entry.savedStateHandle.getStateFlow<String?>(
+                            Routes.SESSION_TAB,
+                            entry.arguments?.getString(Routes.SESSION_TAB),
+                        ).collectAsState()
+                        val sessionViewModel: SessionViewModel = viewModel()
+                        val sessionState by sessionViewModel.state.collectAsState()
+                        LaunchedEffect(mac) { if (mac.isNotBlank()) sessionViewModel.open(mac) }
+                        val leave: () -> Unit = {
+                            sessionViewModel.leave(settings.backgroundRun)
+                            navController.popBackStack()
+                        }
+                        BackHandler(enabled = true, onBack = leave)
+                        DeviceSessionScreen(
+                            state = sessionState,
+                            pendingTab = pendingTab,
+                            onTabRequest = { tab -> entry.savedStateHandle[Routes.SESSION_TAB] = tab },
+                            developerMode = settings.developerMode,
+                            onBack = leave,
+                            onAction = sessionViewModel::execute,
+                            onClearActionError = sessionViewModel::clearActionError,
+                            onRetry = sessionViewModel::retry,
+                        )
+                    }
+
+                    composable(Routes.DEFINITIONS) {
+                        stateHolder.SaveableStateProvider(Routes.DEFINITIONS) {
+                            val definitionsViewModel: DefinitionsViewModel = viewModel()
+                            val definitionsState by definitionsViewModel.state.collectAsState()
+                            DefinitionsScreen(
+                                state = definitionsState,
+                                onOpenRepo = { navController.navigate(Routes.PACKAGE_REPO) },
+                                onImport = definitionsViewModel::pick,
+                                onToggle = definitionsViewModel::setEnabled,
+                                onOpenDetail = { packageId -> navController.navigate(Routes.packageDetail(packageId)) },
+                                onUninstall = definitionsViewModel::uninstall,
+                                onConfirmInstall = definitionsViewModel::confirmInstall,
+                                onConfirmReplace = definitionsViewModel::confirmReplace,
+                                onDismissMessage = definitionsViewModel::dismissMessage,
+                                onDismissError = definitionsViewModel::dismissError,
+                                onSelectTab = definitionsViewModel::selectTab,
+                                onUninstallDriver = definitionsViewModel::uninstallDriver,
+                                onCancelInstall = definitionsViewModel::cancelInstall,
+                            )
+                        }
+                    }
+
+                    composable(Routes.PACKAGE_REPO) {
+                        val repoViewModel: PackageRepoViewModel = viewModel()
+                        PackageRepoScreen(repoViewModel, onBack = { navController.popBackStack() })
+                    }
+
+                    composable(
+                        route = Routes.PACKAGE_DETAIL,
+                        arguments = listOf(navArgument(Routes.PACKAGE_DETAIL_ARG) { type = NavType.StringType }),
+                    ) { entry ->
+                        val packageId = entry.arguments?.getString(Routes.PACKAGE_DETAIL_ARG).orEmpty()
+                        val definitionsViewModel: DefinitionsViewModel = viewModel()
+                        val definitionsState by definitionsViewModel.state.collectAsState()
+                        PackageDetailScreen(
+                            packageId = packageId,
+                            packages = definitionsState.packages,
+                            onBack = { navController.popBackStack() },
+                            onToggle = { definitionsViewModel.setEnabled(packageId, it) },
+                            onToggleDevice = { id, enabled -> definitionsViewModel.setDeviceEnabled(packageId, id, enabled) },
+                            artworkFor = app.artwork::artworkFor,
+                            onUninstall = {
+                                definitionsViewModel.uninstall(packageId)
+                                navController.popBackStack()
+                            },
+                            drivers = definitionsState.drivers,
+                        )
+                    }
+
+                    composable(Routes.SETTINGS) {
+                        stateHolder.SaveableStateProvider(Routes.SETTINGS) {
+                            val settingsViewModel: SettingsViewModel = viewModel()
+                            val current by settingsViewModel.settings.collectAsState()
+                            val permissionRequested by settingsViewModel.autoSessionPermissionRequest.collectAsState()
+                            val permissionDenied by settingsViewModel.autoSessionPermissionDenied.collectAsState()
+                            val autoSessionPermissionLauncher = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestMultiplePermissions(),
+                            ) { result ->
+                                settingsViewModel.onAutoSessionPermissionResult(result.values.all { it })
+                            }
+                            LaunchedEffect(permissionRequested) {
+                                if (permissionRequested) {
+                                    settingsViewModel.consumeAutoSessionPermissionRequest()
+                                    autoSessionPermissionLauncher.launch(settingsViewModel.requiredPermissions())
+                                }
+                            }
+                            LaunchedEffect(permissionDenied) {
+                                if (permissionDenied) {
+                                    settingsViewModel.consumeAutoSessionPermissionDenied()
+                                    Toast.makeText(
+                                        context,
+                                        "需要蓝牙权限才能自动建立会话",
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
-                            },
-                            onDexAdapt = {
-                                app.moduleStatus.requestDexRescan()
-                                Toast.makeText(
-                                    context,
-                                    "已清除锚点缓存，重启宿主后重新定位",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                            onOpenDiagnostics = { navController.navigate(Routes.MELODY_DIAGNOSTICS) },
-                            onOpenDevices = { selectTab(AppTab.DEVICES) },
-                            onOpenDefinitions = { selectTab(AppTab.DEFINITIONS) },
-                        )
-                    }
-                }
-
-                composable(Routes.DEVICES) {
-                    stateHolder.SaveableStateProvider(Routes.DEVICES) {
-                        val devicesViewModel: DevicesViewModel = viewModel()
-                        val devicesState by devicesViewModel.state.collectAsState()
-                        val lifecycleOwner = LocalLifecycleOwner.current
-                        val permissionLauncher = rememberLauncherForActivityResult(
-                            ActivityResultContracts.RequestMultiplePermissions(),
-                        ) { result ->
-                            devicesViewModel.updatePermission(result.values.all { it })
-                        }
-                        DisposableEffect(lifecycleOwner) {
-                            val observer = LifecycleEventObserver { _, event ->
-                                if (event == Lifecycle.Event.ON_RESUME) {
-                                    devicesViewModel.updatePermission(devicesViewModel.requiredPermissions().all {
-                                        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-                                    })
-                                }
                             }
-                            lifecycleOwner.lifecycle.addObserver(observer)
-                            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                            SettingsScreen(
+                                settings = current,
+                                version = com.Fusion.Btremix.BuildConfig.VERSION_NAME,
+                                onStartOnBoot = settingsViewModel::setStartOnBoot,
+                                onAutoSessionOnBluetoothConnect =
+                                    settingsViewModel::setAutoSessionOnBluetoothConnect,
+                                onBackgroundRun = settingsViewModel::setBackgroundRun,
+                                onDynamicColor = settingsViewModel::setDynamicColor,
+                                onReduceTransparency = settingsViewModel::setReduceTransparency,
+                                onThemeMode = settingsViewModel::setThemeMode,
+                                onAbout = { navController.navigate(Routes.ABOUT) },
+                                onDeveloper = { navController.navigate(Routes.DEVELOPER) },
+                            )
                         }
-                        LaunchedEffect(devicesState.pendingRoute) {
-                            val mac = devicesState.pendingRoute
-                            if (mac != null) {
-                                devicesViewModel.consumeRoute()
-                                navController.navigate(Routes.deviceSession(mac))
-                            }
-                        }
-                        DevicesScreen(
-                            state = devicesState,
-                            artworkFor = app.artwork::artworkFor,
-                            onFilter = devicesViewModel::setFilter,
-                            onRefresh = devicesViewModel::refresh,
-                            onToggleScan = devicesViewModel::toggleScan,
-                            onConnect = devicesViewModel::connect,
-                            onRequestPermission = { permissionLauncher.launch(devicesViewModel.requiredPermissions()) },
-                            onDismissError = devicesViewModel::dismissError,
+                    }
+
+                    composable(Routes.LOGS) {
+                        val settingsViewModel: SettingsViewModel = viewModel()
+                        val logs by settingsViewModel.logs.collectAsState()
+                        val current by settingsViewModel.settings.collectAsState()
+                        LogsScreen(
+                            logs = logs,
+                            settings = current,
+                            onToggleLogging = settingsViewModel::setLoggingEnabled,
+                            onLogLevel = settingsViewModel::setLogLevel,
+                            onLogRetention = settingsViewModel::setLogRetention,
+                            onClear = settingsViewModel::clearLogs,
+                            onBack = { navController.popBackStack() },
                         )
                     }
-                }
 
-                composable(
-                    route = Routes.DEVICE_SESSION,
-                    arguments = listOf(
-                        navArgument(Routes.DEVICE_SESSION_ARG) { type = NavType.StringType },
-                        navArgument(Routes.SESSION_TAB) {
-                            type = NavType.StringType
-                            nullable = true
-                            defaultValue = null
-                        },
-                    ),
-                ) { entry ->
-                    val mac = entry.arguments?.getString(Routes.DEVICE_SESSION_ARG).orEmpty()
-                    val pendingTab by entry.savedStateHandle.getStateFlow<String?>(
-                        Routes.SESSION_TAB,
-                        entry.arguments?.getString(Routes.SESSION_TAB),
-                    ).collectAsState()
-                    val sessionViewModel: SessionViewModel = viewModel()
-                    val sessionState by sessionViewModel.state.collectAsState()
-                    LaunchedEffect(mac) { if (mac.isNotBlank()) sessionViewModel.open(mac) }
-                    val leave: () -> Unit = {
-                        sessionViewModel.leave(settings.backgroundRun)
-                        navController.popBackStack()
-                    }
-                    BackHandler(enabled = true, onBack = leave)
-                    DeviceSessionScreen(
-                        state = sessionState,
-                        pendingTab = pendingTab,
-                        onTabRequest = { tab -> entry.savedStateHandle[Routes.SESSION_TAB] = tab },
-                        developerMode = settings.developerMode,
-                        onBack = leave,
-                        onAction = sessionViewModel::execute,
-                        onClearActionError = sessionViewModel::clearActionError,
-                        onRetry = sessionViewModel::retry,
-                    )
-                }
-
-                composable(Routes.DEFINITIONS) {
-                    stateHolder.SaveableStateProvider(Routes.DEFINITIONS) {
-                        val definitionsViewModel: DefinitionsViewModel = viewModel()
-                        val definitionsState by definitionsViewModel.state.collectAsState()
-                        DefinitionsScreen(
-                            state = definitionsState,
-                            onOpenRepo = { navController.navigate(Routes.PACKAGE_REPO) },
-                            onImport = definitionsViewModel::pick,
-                            onToggle = definitionsViewModel::setEnabled,
-                            onOpenDetail = { packageId -> navController.navigate(Routes.packageDetail(packageId)) },
-                            onUninstall = definitionsViewModel::uninstall,
-                            onConfirmInstall = definitionsViewModel::confirmInstall,
-                            onConfirmReplace = definitionsViewModel::confirmReplace,
-                            onDismissMessage = definitionsViewModel::dismissMessage,
-                            onDismissError = definitionsViewModel::dismissError,
-                            onSelectTab = definitionsViewModel::selectTab,
-                            onUninstallDriver = definitionsViewModel::uninstallDriver,
+                    composable(Routes.ABOUT) {
+                        AboutScreen(
+                            onBack = { navController.popBackStack() },
                         )
                     }
-                }
 
-                composable(Routes.PACKAGE_REPO) {
-                    val repoViewModel: PackageRepoViewModel = viewModel()
-                    PackageRepoScreen(repoViewModel, onBack = { navController.popBackStack() })
-                }
-
-                composable(
-                    route = Routes.PACKAGE_DETAIL,
-                    arguments = listOf(navArgument(Routes.PACKAGE_DETAIL_ARG) { type = NavType.StringType }),
-                ) { entry ->
-                    val packageId = entry.arguments?.getString(Routes.PACKAGE_DETAIL_ARG).orEmpty()
-                    val definitionsViewModel: DefinitionsViewModel = viewModel()
-                    val definitionsState by definitionsViewModel.state.collectAsState()
-                    PackageDetailScreen(
-                        packageId = packageId,
-                        packages = definitionsState.packages,
-                        onBack = { navController.popBackStack() },
-                        onToggle = { definitionsViewModel.setEnabled(packageId, it) },
-                        onToggleDevice = { id, enabled -> definitionsViewModel.setDeviceEnabled(packageId, id, enabled) },
-                        artworkFor = app.artwork::artworkFor,
-                        onUninstall = {
-                            definitionsViewModel.uninstall(packageId)
-                            navController.popBackStack()
-                        },
-                        drivers = definitionsState.drivers,
-                    )
-                }
-
-                composable(Routes.SETTINGS) {
-                    stateHolder.SaveableStateProvider(Routes.SETTINGS) {
+                    composable(Routes.DEVELOPER) {
                         val settingsViewModel: SettingsViewModel = viewModel()
                         val current by settingsViewModel.settings.collectAsState()
-                        val permissionRequested by settingsViewModel.autoSessionPermissionRequest.collectAsState()
-                        val permissionDenied by settingsViewModel.autoSessionPermissionDenied.collectAsState()
-                        // Same runtime-permission path as the Devices tab; the auto-session switch is
-                        // only persisted once BLUETOOTH_CONNECT is actually granted.
-                        val autoSessionPermissionLauncher = rememberLauncherForActivityResult(
-                            ActivityResultContracts.RequestMultiplePermissions(),
-                        ) { result ->
-                            settingsViewModel.onAutoSessionPermissionResult(result.values.all { it })
-                        }
-                        LaunchedEffect(permissionRequested) {
-                            if (permissionRequested) {
-                                settingsViewModel.consumeAutoSessionPermissionRequest()
-                                autoSessionPermissionLauncher.launch(settingsViewModel.requiredPermissions())
-                            }
-                        }
-                        LaunchedEffect(permissionDenied) {
-                            if (permissionDenied) {
-                                settingsViewModel.consumeAutoSessionPermissionDenied()
-                                Toast.makeText(
-                                    context,
-                                    "需要蓝牙权限才能自动建立会话",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        }
-                        SettingsScreen(
-                            settings = current,
-                            version = com.Fusion.Btremix.BuildConfig.VERSION_NAME,
-                            onStartOnBoot = settingsViewModel::setStartOnBoot,
-                            onAutoSessionOnBluetoothConnect =
-                                settingsViewModel::setAutoSessionOnBluetoothConnect,
-                            onBackgroundRun = settingsViewModel::setBackgroundRun,
-                            onDynamicColor = settingsViewModel::setDynamicColor,
-                            onReduceTransparency = settingsViewModel::setReduceTransparency,
-                            onThemeMode = settingsViewModel::setThemeMode,
-                            onAbout = { navController.navigate(Routes.ABOUT) },
-                            onDeveloper = { navController.navigate(Routes.DEVELOPER) },
+                        DeveloperScreen(
+                            developerMode = current.developerMode,
+                            onToggleDeveloperMode = settingsViewModel::setDeveloperMode,
+                            onOpenMelodyDiagnostics = { navController.navigate(Routes.MELODY_DIAGNOSTICS) },
+                            onOpenExplorer = { navController.navigate(Routes.EXPLORER) },
+                            onOpenStudio = { navController.navigate(Routes.STUDIO) },
+                            onBack = { navController.popBackStack() },
                         )
                     }
-                }
 
-                composable(Routes.LOGS) {
-                    val settingsViewModel: SettingsViewModel = viewModel()
-                    val logs by settingsViewModel.logs.collectAsState()
-                    val current by settingsViewModel.settings.collectAsState()
-                    LogsScreen(
-                        logs = logs,
-                        settings = current,
-                        onToggleLogging = settingsViewModel::setLoggingEnabled,
-                        onLogLevel = settingsViewModel::setLogLevel,
-                        onLogRetention = settingsViewModel::setLogRetention,
-                        onClear = settingsViewModel::clearLogs,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-
-                composable(Routes.ABOUT) {
-                    AboutScreen(
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-
-                composable(Routes.DEVELOPER) {
-                    val settingsViewModel: SettingsViewModel = viewModel()
-                    val current by settingsViewModel.settings.collectAsState()
-                    DeveloperScreen(
-                        developerMode = current.developerMode,
-                        onToggleDeveloperMode = settingsViewModel::setDeveloperMode,
-                        onOpenMelodyDiagnostics = { navController.navigate(Routes.MELODY_DIAGNOSTICS) },
-                        onOpenExplorer = { navController.navigate(Routes.EXPLORER) },
-                        onOpenStudio = { navController.navigate(Routes.STUDIO) },
-                        onOpenLogs = { navController.navigate(Routes.LOGS) },
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-
-                composable(Routes.EXPLORER) {
-                    val explorerViewModel: ExplorerViewModel = viewModel()
-                    Column(Modifier.fillMaxSize()) {
-                        BackBar(title = "BLE Explorer", onBack = { navController.popBackStack() })
-                        ExplorerScreen(
-                            viewModel = explorerViewModel,
-                            onOpenInStudio = { json ->
-                                app.pendingStudioSeedJson.value = json
-                                navController.navigate(Routes.STUDIO)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                composable(Routes.STUDIO) {
-                    val studioViewModel: StudioViewModel = viewModel()
-                    val pendingSeed by app.pendingStudioSeedJson.collectAsState()
-                    LaunchedEffect(pendingSeed) {
-                        val seed = pendingSeed
-                        if (seed != null) {
-                            studioViewModel.loadSeedJson(seed)
-                            app.pendingStudioSeedJson.value = null
+                    composable(Routes.EXPLORER) {
+                        val explorerViewModel: ExplorerViewModel = viewModel()
+                        Column(Modifier.fillMaxSize()) {
+                            BackBar(
+                                title = "BLE Explorer",
+                                onBack = { navController.popBackStack() },
+                                actions = {
+                                    TextButton(onClick = { navController.navigate(Routes.LOGS) }) {
+                                        Icon(
+                                            Icons.Rounded.ReceiptLong,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("原始日志")
+                                    }
+                                },
+                            )
+                            ExplorerScreen(
+                                viewModel = explorerViewModel,
+                                onOpenInStudio = { json ->
+                                    app.pendingStudioSeedJson.value = json
+                                    navController.navigate(Routes.STUDIO)
+                                },
+                                onOpenLogSettings = { navController.navigate(Routes.LOGS) },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
-                    Column(Modifier.fillMaxSize()) {
-                        BackBar(title = "定义 Studio", onBack = { navController.popBackStack() })
-                        StudioScreen(studioViewModel, Modifier.weight(1f))
+
+                    composable(Routes.STUDIO) {
+                        val studioViewModel: StudioViewModel = viewModel()
+                        val pendingSeed by app.pendingStudioSeedJson.collectAsState()
+                        LaunchedEffect(pendingSeed) {
+                            val seed = pendingSeed
+                            if (seed != null) {
+                                studioViewModel.loadSeedJson(seed)
+                                app.pendingStudioSeedJson.value = null
+                            }
+                        }
+                        Column(Modifier.fillMaxSize()) {
+                            BackBar(title = "定义 Studio", onBack = { navController.popBackStack() })
+                            StudioScreen(studioViewModel, Modifier.weight(1f))
+                        }
+                    }
+
+                    composable(Routes.MELODY_DIAGNOSTICS) {
+                        Column(Modifier.fillMaxSize()) {
+                            BackBar(title = "Melody 诊断", onBack = { navController.popBackStack() })
+                            MelodyDiagnosticsRoute(Modifier.weight(1f))
+                        }
                     }
                 }
-
-                composable(Routes.MELODY_DIAGNOSTICS) {
-                    Column(Modifier.fillMaxSize()) {
-                        BackBar(title = "Melody 诊断", onBack = { navController.popBackStack() })
-                        MelodyDiagnosticsRoute(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-            if (showNavBar) {
-                LiquidGlassNavBar(
-                    backdrop = backdrop,
-                    items = AppTab.entries,
-                    selected = currentTab,
-                    onSelect = ::selectTab,
-                    glassEnabled = glassEnabled,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = DcSpacing.sm),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun BackBar(title: String, onBack: () -> Unit) {
-    com.Fusion.Btremix.ui.components.DcTopBar(title = title, onBack = onBack)
+private fun BackBar(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit = {},
+) {
+    com.Fusion.Btremix.ui.components.DcTopBar(
+        title = title,
+        onBack = onBack,
+        actions = actions,
+    )
 }
 
 /**

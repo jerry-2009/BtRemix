@@ -1,11 +1,13 @@
 package com.Fusion.Btremix.ui.shell
 
+import androidx.annotation.DrawableRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.Fusion.Btremix.R
 
 /**
  * The four first-level destinations (D-UI-1). Developer tools are a Settings sub-page.
@@ -15,11 +17,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * "destination that matches route home cannot be found". Tab ownership is still resolved by prefix
  * in [of], which is why the concrete routes keep the graph prefixes.
  */
-enum class AppTab(val route: String, val label: String, val icon: ImageVector) {
-    HOME(Routes.HOME, "首页", Icons.Rounded.Home),
-    DEVICES(Routes.DEVICES, "设备", Icons.Rounded.BluetoothConnected),
-    DEFINITIONS(Routes.DEFINITIONS, "定义", Icons.Rounded.DashboardCustomize),
-    SETTINGS(Routes.SETTINGS, "设置", Icons.Rounded.Settings),
+enum class AppTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    @DrawableRes val iconRes: Int,
+) {
+    HOME(Routes.HOME, "首页", Icons.Rounded.Home, R.drawable.ic_nav_home),
+    DEVICES(Routes.DEVICES, "设备", Icons.Rounded.BluetoothConnected, R.drawable.ic_nav_devices),
+    DEFINITIONS(Routes.DEFINITIONS, "定义", Icons.Rounded.DashboardCustomize, R.drawable.ic_nav_definitions),
+    SETTINGS(Routes.SETTINGS, "设置", Icons.Rounded.Settings, R.drawable.ic_nav_settings),
     ;
 
     companion object {

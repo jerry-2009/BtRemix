@@ -14,8 +14,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,13 +64,25 @@ fun LogsScreen(
 
     Column(modifier.fillMaxWidth()) {
         DcTopBar(
-            title = "原始日志",
+            title = "BLE 原始日志",
             onBack = onBack,
             actions = {
                 IconButton(onClick = onClear) { Icon(Icons.Rounded.DeleteSweep, contentDescription = "清空") }
             },
         )
         Column(Modifier.padding(horizontal = DcSpacing.screenPadding)) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(bottom = DcSpacing.sm),
+            ) {
+                Text(
+                    "此日志仅记录 BLE Explorer 的扫描、连接与 GATT 通信事件",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = DcSpacing.md, vertical = DcSpacing.sm),
+                )
+            }
             DcSectionHeader(title = "日志设置")
             DcListGroup {
                 DcListItem(
@@ -172,7 +189,6 @@ fun DeveloperScreen(
     onOpenMelodyDiagnostics: () -> Unit,
     onOpenExplorer: () -> Unit,
     onOpenStudio: () -> Unit,
-    onOpenLogs: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -189,13 +205,47 @@ fun DeveloperScreen(
             }
             DcSectionHeader(title = "工具")
             DcListGroup {
-                DcListItem(title = "Melody 诊断", onClick = onOpenMelodyDiagnostics, trailing = { Text("→") })
+                DcListItem(
+                    title = "Melody 诊断",
+                    subtitle = "宿主 Hook 状态、锚点定位与桥接诊断",
+                    leadingIcon = Icons.Rounded.MonitorHeart,
+                    onClick = onOpenMelodyDiagnostics,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
                 DcDivider()
-                DcListItem(title = "BLE Explorer", onClick = onOpenExplorer, trailing = { Text("→") })
+                DcListItem(
+                    title = "BLE Explorer",
+                    subtitle = "BLE 扫描、GATT 调试、抓包与原始日志",
+                    leadingIcon = Icons.Rounded.BluetoothSearching,
+                    onClick = onOpenExplorer,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
                 DcDivider()
-                DcListItem(title = "定义 Studio", onClick = onOpenStudio, trailing = { Text("→") })
-                DcDivider()
-                DcListItem(title = "原始日志", onClick = onOpenLogs, trailing = { Text("→") })
+                DcListItem(
+                    title = "定义 Studio",
+                    subtitle = "设备定义编辑、校验与模拟运行",
+                    leadingIcon = Icons.Rounded.Code,
+                    onClick = onOpenStudio,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
             }
             androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = DcSpacing.lg))
         }

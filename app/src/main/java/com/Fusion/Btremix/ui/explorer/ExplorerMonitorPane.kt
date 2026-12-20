@@ -289,6 +289,7 @@ internal fun ExplorerLogsPane(
     logs: List<LogEntry>,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLogSettings: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     var categoryFilter by remember { mutableStateOf<LogCategory?>(null) }
@@ -300,6 +301,9 @@ internal fun ExplorerLogsPane(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("会话日志 (${visible.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (onOpenLogSettings != null) {
+                TextButton(onClick = onOpenLogSettings) { Text("日志设置") }
+            }
             TextButton(
                 enabled = logs.isNotEmpty(),
                 onClick = {

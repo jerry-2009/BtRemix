@@ -73,8 +73,9 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
-    // Liquid Glass bottom navigation (DEVICE_CENTER_UI_PLAN §4.9 / §10).
-    implementation(libs.kyant.backdrop)
+    // Liquid Glass bottom navigation (QWEA0/Liquid-Glass-Android) and M3 Expressive shapes.
+    implementation(libs.qwea.liquidglass)
+    implementation(libs.androidx.graphics.shapes)
     implementation(libs.coui.ui)
     implementation(libs.coui.preference)
     // libxposed API 101 entry point; the framework supplies the implementation at runtime.

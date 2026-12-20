@@ -49,6 +49,7 @@ fun ExplorerScreen(
     viewModel: ExplorerViewModel,
     modifier: Modifier = Modifier,
     onOpenInStudio: (String) -> Unit = {},
+    onOpenLogSettings: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
@@ -148,6 +149,7 @@ fun ExplorerScreen(
                 onSavePreset = viewModel::savePreset,
                 onDeletePreset = viewModel::deletePreset,
                 onClearLogs = viewModel::clearLogs,
+                onOpenLogSettings = onOpenLogSettings,
                 onGenerateToStudio = { onOpenInStudio(viewModel.generateDefinitionSkeleton()) },
                 onClearStatusMessage = viewModel::clearStatusMessage,
                 modifier = Modifier.weight(1f),

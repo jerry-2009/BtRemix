@@ -1,14 +1,26 @@
 package com.Fusion.Btremix.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BatteryAlert
@@ -41,11 +54,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,14 +70,17 @@ import com.Fusion.Btremix.ui.theme.DcMotion
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
+import com.Fusion.Btremix.ui.theme.ExpressiveShapeKind
+import com.Fusion.Btremix.ui.theme.rememberExpressiveMorphShape
 import com.Fusion.Btremix.ui.theme.statusColors
+import kotlinx.coroutines.launch
 
 /**
- * Material 3 Expressive card: one large-radius, tonal-filled block, never a drop shadow.
+ * Material 3 Expressive card: one large-radius, tonal-filled block with elastic press scale and
+ * corner-radius morphing when clickable.
  *
- * The fill is passed to `Surface` itself (never `Color.Transparent`): `Surface` derives its content
- * color from the background it is given, and a transparent background makes `contentColorFor()`
- * return `Unspecified`, which falls back to the framework's black text - invisible in dark mode.
+ * The fill is passed to `Surface` itself (never `Color.Transparent`) so `contentColorFor()`
+ * resolves a readable foreground color in both light and dark modes.
  */
 @Composable
 fun DcCard(
@@ -71,17 +90,41 @@ fun DcCard(
     contentPadding: PaddingValues = PaddingValues(DcSpacing.md),
     content: @Composable () -> Unit,
 ) {
-    val shape = MaterialTheme.shapes.large
+    val animatedColor by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = DcMotion.colorEffects,
+        label = "dc-card-color",
+    )
     val body: @Composable () -> Unit = { Box(Modifier.padding(contentPadding)) { content() } }
     if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val pressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed) 0.975f else 1f,
+            animationSpec = DcMotion.fastSpatial,
+            label = "dc-card-scale",
+        )
+        val corner by animateDpAsState(
+            targetValue = if (pressed) 18.dp else 28.dp,
+            animationSpec = DcMotion.fastSpatialDp,
+            label = "dc-card-corner",
+        )
         Surface(
             onClick = onClick,
-            modifier = modifier,
-            shape = shape,
-            color = containerColor,
+            modifier = modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            shape = RoundedCornerShape(corner),
+            color = animatedColor,
+            interactionSource = interactionSource,
         ) { body() }
     } else {
-        Surface(modifier = modifier, shape = shape, color = containerColor) { body() }
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            color = animatedColor,
+        ) { body() }
     }
 }
 
@@ -107,9 +150,8 @@ fun DcSectionHeader(
 /**
  * Big number + caption tile used by the Home stats row.
  *
- * [containerColor] lets the caller assign an expressive tonal role per tile (primary / secondary /
- * tertiary container), which is the cheapest way to give the dashboard the colour-blocked
- * expressive look without touching the copy.
+ * Supports optional [icon], [supportingText], animated vertical odometer transitions on [value],
+ * and elastic press scale + corner morphing when clickable.
  */
 @Composable
 fun DcStatTile(
@@ -117,9 +159,15 @@ fun DcStatTile(
     label: String,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    icon: ImageVector? = null,
+    supportingText: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val shape = MaterialTheme.shapes.large
+    val animatedContainer by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = DcMotion.colorEffects,
+        label = "dc-stat-color",
+    )
     val onContainer = contentColorFor(containerColor).takeOrElse { MaterialTheme.colorScheme.onSurface }
     val content: @Composable () -> Unit = {
         Column(
@@ -129,32 +177,143 @@ fun DcStatTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
         ) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, color = onContainer)
+            if (icon != null) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(onContainer.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = onContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = value,
+                transitionSpec = {
+                    val enter = slideInVertically(DcMotion.spatialIntOffset) { height -> height / 2 } +
+                        fadeIn(DcMotion.defaultEffects)
+                    val exit = slideOutVertically(DcMotion.spatialIntOffset) { height -> -height / 2 } +
+                        fadeOut(DcMotion.defaultEffects)
+                    enter togetherWith exit
+                },
+                label = "dc-stat-value",
+            ) { displayValue ->
+                Text(displayValue, style = MaterialTheme.typography.headlineMedium, color = onContainer)
+            }
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
-                color = onContainer.copy(alpha = 0.75f),
+                color = onContainer.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (supportingText != null) {
+                Text(
+                    supportingText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onContainer.copy(alpha = 0.65f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = shape, color = containerColor) { content() }
+        val interactionSource = remember { MutableInteractionSource() }
+        val pressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed) 0.95f else 1f,
+            animationSpec = DcMotion.fastSpatial,
+            label = "dc-stat-scale",
+        )
+        val corner by animateDpAsState(
+            targetValue = if (pressed) 16.dp else 28.dp,
+            animationSpec = DcMotion.fastSpatialDp,
+            label = "dc-stat-corner",
+        )
+        Surface(
+            onClick = onClick,
+            modifier = modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            shape = RoundedCornerShape(corner),
+            color = animatedContainer,
+            interactionSource = interactionSource,
+        ) { content() }
     } else {
-        Surface(modifier = modifier, shape = shape, color = containerColor) { content() }
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            color = animatedContainer,
+        ) { content() }
     }
 }
 
-/** 8dp status dot plus optional label. */
+/** 8dp status dot with optional concentric breathing halo ring for live/active states. */
 @Composable
 fun DcStatusDot(
     color: Color,
     modifier: Modifier = Modifier,
     label: String? = null,
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium,
+    pulsing: Boolean = false,
 ) {
     val animatedColor by animateColorAsState(color, DcMotion.colorEffects, label = "status-dot")
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(animatedColor))
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DcSpacing.xs),
+    ) {
+        Box(
+            modifier = Modifier.size(if (pulsing) 16.dp else 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (pulsing) {
+                val pulse = rememberInfiniteTransition(label = "dc-status-pulse")
+                val haloScale by pulse.animateFloat(
+                    initialValue = 0.65f,
+                    targetValue = 1.9f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1400, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "dc-status-pulse-scale",
+                )
+                val haloAlpha by pulse.animateFloat(
+                    initialValue = 0.5f,
+                    targetValue = 0f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1400, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "dc-status-pulse-alpha",
+                )
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .graphicsLayer {
+                            scaleX = haloScale
+                            scaleY = haloScale
+                            alpha = haloAlpha
+                        }
+                        .clip(CircleShape)
+                        .background(animatedColor),
+                )
+            }
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(animatedColor),
+            )
+        }
         if (label != null) Text(label, style = labelStyle, color = animatedColor)
     }
 }
@@ -255,7 +414,7 @@ fun DcListGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     }
 }
 
-/** Scrollable filter chips; [options] are shown in order and [selected] may be absent (全部). */
+/** Scrollable filter chips; [options] are shown in order with subtle spring scale on selection. */
 @Composable
 fun DcFilterChips(
     options: List<String>,
@@ -271,17 +430,27 @@ fun DcFilterChips(
         horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
     ) {
         options.forEach { option ->
+            val isSelected = option == selected
+            val chipScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.03f else 1f,
+                animationSpec = DcMotion.fastSpatial,
+                label = "dc-chip-scale",
+            )
             FilterChip(
-                selected = option == selected,
+                selected = isSelected,
                 onClick = { onSelect(option) },
                 label = { Text(option) },
                 shape = DcShapes.pill,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = chipScale
+                    scaleY = chipScale
+                },
             )
         }
     }
 }
 
-/** Empty state: illustration + one sentence + exactly one primary action (§8). */
+/** Empty state: gently breathing organic clover emblem + copy + optional primary action. */
 @Composable
 fun DcEmptyState(
     title: String,
@@ -291,6 +460,17 @@ fun DcEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val cloverShape = rememberExpressiveMorphShape(ExpressiveShapeKind.CLOVER)
+    val breath = rememberInfiniteTransition(label = "dc-empty-breath")
+    val scale by breath.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "dc-empty-scale",
+    )
     Column(
         modifier = modifier.fillMaxWidth().padding(DcSpacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -298,8 +478,12 @@ fun DcEmptyState(
     ) {
         Box(
             Modifier
-                .size(88.dp)
-                .clip(MaterialTheme.shapes.extraLarge)
+                .size(96.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(cloverShape)
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -451,11 +635,33 @@ fun DcTopBar(
     }
 }
 
-/** Refresh icon button reused by the page top bars. */
+/** Refresh icon button with a crisp 360-degree spring spin on every tap. */
 @Composable
-fun DcRefreshButton(onClick: () -> Unit, enabled: Boolean = true) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+fun DcRefreshButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val rotation = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    IconButton(
+        onClick = {
+            scope.launch {
+                rotation.animateTo(
+                    targetValue = rotation.value + 360f,
+                    animationSpec = DcMotion.defaultSpatial,
+                )
+            }
+            onClick()
+        },
+        enabled = enabled,
+        modifier = modifier,
+    ) {
+        Icon(
+            Icons.Rounded.Refresh,
+            contentDescription = "刷新",
+            modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+        )
     }
 }
 

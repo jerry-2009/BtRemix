@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.ui.definitions
 
+import androidx.compose.animation.animateContentSize
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -191,8 +193,31 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: () -> Unit) {
                 Text(entry.capabilities.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
             if (entry is RepoDeviceEntry && entry.deviceCount > 1) {
+                var devicesExpanded by rememberSaveable(row.key) { mutableStateOf(false) }
+                var devicesOverflow by remember(row.key) { mutableStateOf(false) }
                 DcStatusChip("含 ${entry.deviceCount} 个配置", colors.secondary)
-                Text(entry.devices.joinToString(" · ") { it.displayName }, style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.animateContentSize(com.Fusion.Btremix.ui.theme.DcMotion.spatialIntSize)) {
+                    Text(
+                        entry.devices.joinToString(" · ") { it.displayName },
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = if (devicesExpanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { result ->
+                            if (!devicesExpanded && result.hasVisualOverflow) devicesOverflow = true
+                        },
+                    )
+                    if (devicesOverflow || devicesExpanded) {
+                        TextButton(
+                            onClick = { devicesExpanded = !devicesExpanded },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                if (devicesExpanded) "收起" else "展开全部 ${entry.deviceCount} 个",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
             }
             if (row.missing) {
                 Text("启用的源中缺少驱动 " + row.unavailable.joinToString("、"), color = colors.error)

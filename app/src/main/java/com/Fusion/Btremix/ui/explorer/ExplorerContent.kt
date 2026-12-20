@@ -587,6 +587,7 @@ fun ConnectionDetails(
     onSavePreset: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onDeletePreset: (String) -> Unit = {},
     onClearLogs: () -> Unit = {},
+    onOpenLogSettings: (() -> Unit)? = null,
     onGenerateToStudio: (() -> Unit)? = null,
     onClearStatusMessage: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -715,6 +716,7 @@ fun ConnectionDetails(
             state.view == ExplorerView.LOGS -> ExplorerLogsPane(
                 logs = state.logs,
                 onClear = onClearLogs,
+                onOpenLogSettings = onOpenLogSettings,
                 modifier = Modifier.weight(1f),
             )
             definition != null && (state.view == ExplorerView.DEVICE || !state.supportsRawGatt) -> {

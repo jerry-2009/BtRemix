@@ -13,6 +13,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -46,14 +48,10 @@ object DcShapes {
     val large: Shape = RoundedCornerShape(28.dp)
     val extraLarge: Shape = RoundedCornerShape(36.dp)
 
-    /** Stadium shape for buttons, chips, badges and the bottom bar. */
+    /** Stadium shape for buttons, chips, badges and floating surfaces. */
     val pill: Shape = RoundedCornerShape(percent = 50)
 
-    /**
-     * Capsule used by the Liquid Glass bottom bar and its selected pill. Same geometry as [pill];
-     * kept as its own token because `backdrop`'s `lens()` only supports `CornerBasedShape` /
-     * `RoundedRectangularShape`, and the bar reads better referencing the glass-specific name.
-     */
+    /** Capsule shape token used for floating glass surfaces and selected indicators. */
     val capsule: Shape = RoundedCornerShape(percent = 50)
 
     val material: Shapes = Shapes(
@@ -81,6 +79,9 @@ object DcMotion {
     /** Expressive default spatial spring: `damping 0.8 / stiffness 380`. */
     val defaultSpatial: SpringSpec<Float> = spring(dampingRatio = 0.8f, stiffness = 380f)
 
+    /** Expressive bouncy spatial spring for hero emblems and morphs. */
+    val bouncySpatial: SpringSpec<Float> = spring(dampingRatio = 0.65f, stiffness = 420f)
+
     /** Expressive fast spatial spring: `damping 0.6 / stiffness 800`. */
     val fastSpatial: SpringSpec<Float> = spring(dampingRatio = 0.6f, stiffness = 800f)
 
@@ -92,6 +93,14 @@ object DcMotion {
 
     /** Expressive fast effects spring: `damping 1.0 / stiffness 3800`. */
     val fastEffects: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 3800f)
+
+    /** Typed Dp springs for corner morphs and spacing transitions. */
+    val spatialDp: SpringSpec<Dp> = spring(dampingRatio = 0.72f, stiffness = 460f)
+    val fastSpatialDp: SpringSpec<Dp> = spring(dampingRatio = 0.65f, stiffness = 750f)
+
+    /** Typed layout springs for list item placement, counters and expandable containers. */
+    val spatialIntOffset: SpringSpec<IntOffset> = spring(dampingRatio = 0.78f, stiffness = 380f)
+    val spatialIntSize: SpringSpec<IntSize> = spring(dampingRatio = 0.78f, stiffness = 400f)
 
     /** Colour counterpart of [defaultEffects] for `animateColorAsState`. */
     val colorEffects: FiniteAnimationSpec<Color> = spring(dampingRatio = 1f, stiffness = 1600f)
