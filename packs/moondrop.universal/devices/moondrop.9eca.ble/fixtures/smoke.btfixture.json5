@@ -1,0 +1,65 @@
+// Offline DUAL-GATT replay for the 9ECA+GAIA child.
+// GAIA raw frames use channel "gaia"; 9ECA frames use channel "eca".
+// The 9ECA audio-source frames are synthetic but follow BleSourceProtocol:
+// A5 01 <1=cmd/2=response> <id> <seq> <len> <payload>.
+{
+  name: "moondrop_9eca_gaia_generic_smoke",
+  transport: "dual",
+  deviceName: "SPACE TRAVEL 2",
+  cases: [
+    {
+      name: "nineeca_and_gaia_share_gatt",
+      steps: [
+        { op: "connect" },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 00 01" },
+        {
+          op: "rx",
+          channel: "gaia",
+          hex: "00 1D 01 01 00 03 01 05 01 01 01 06 02 00 02 08 01 0F 01 10 01 14 01 15 01 0D 01 0E 01",
+        },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 00 05" },
+        { op: "rx", channel: "gaia", hex: "00 1D 01 05 31 2E 36 2E 30" },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 10 03" },
+        { op: "rx", channel: "gaia", hex: "00 1D 11 03 01" },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 1A 01 01 02" },
+        { op: "rx", channel: "gaia", hex: "00 1D 1B 01 01 32 02 5A" },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 1E 01" },
+        { op: "rx", channel: "gaia", hex: "00 1D 1F 01 01" },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 20 02" },
+        { op: "rx", channel: "gaia", hex: "00 1D 21 02 00" },
+        { op: "assertTx", channel: "gaia", hex: "00 1D 0A 02" },
+        { op: "rx", channel: "gaia", hex: "00 1D 0B 02 00" },
+
+        { op: "assertTx", channel: "eca", hex: "A5 01 01 01 00 00" },
+        { op: "rx", channel: "eca", hex: "A5 01 02 01 00 05 00 00 00 00 00" },
+        { op: "awaitReady" },
+
+        { op: "assertState", key: "device.name", equals: "SPACE TRAVEL 2" },
+        { op: "assertState", key: "device.profile", equals: "SPACE TRAVEL 2" },
+        { op: "assertState", key: "device.firmwareVersion", equals: "1.6.0" },
+        { op: "assertState", key: "ancMode", equals: "anc" },
+        { op: "assertState", key: "battery.left", equals: 50 },
+        { op: "assertState", key: "battery.right", equals: 90 },
+        { op: "assertState", key: "available.battery", equals: true },
+        { op: "assertState", key: "available.anc", equals: true },
+        { op: "assertState", key: "available.gain", equals: true },
+        { op: "assertState", key: "available.ldac", equals: true },
+        { op: "assertState", key: "available.eq", equals: true },
+        { op: "assertState", key: "available.nineeca", equals: true },
+        { op: "assertState", key: "nineeca.audioSource", equals: "bluetooth" },
+
+        { op: "action", id: "nineeca.setAudioSource", params: { source: "auto" } },
+        { op: "assertTx", channel: "eca", hex: "A5 01 01 02 01 03 7F 00 05" },
+        { op: "rx", channel: "eca", hex: "A5 01 02 02 01 05 00 7F 7F 00 00" },
+        { op: "awaitAction", expect: "success" },
+        { op: "assertState", key: "nineeca.audioSource", equals: "auto" },
+
+        { op: "action", id: "nineeca.refresh", params: {} },
+        { op: "assertTx", channel: "eca", hex: "A5 01 01 01 02 00" },
+        { op: "rx", channel: "eca", hex: "A5 01 02 01 02 05 00 7F 7F 00 00" },
+        { op: "awaitAction", expect: "success" },
+        { op: "assertState", key: "nineeca.audioSource", equals: "auto" },
+      ],
+    },
+  ],
+}

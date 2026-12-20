@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T07:57:19Z",
+  "updatedAt": "2026-12-20T15:05:30Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -15,6 +15,18 @@
       "url": "drivers/cleer.v5.driver/cleer.v5.driver-1.2.0.drpkg",
       "sha256": "e3ac9199f92d1e4172dea1d19ddd2960683d992ea0205e31cffd2caa867ddcb6",
       "sizeBytes": 10835,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "moondrop.gaia.driver",
+      "displayName": "Moondrop GAIA v3 Protocol Driver",
+      "version": "1.5.0",
+      "author": "yjysy2004",
+      "description": "MOONDROP GAIA v3 通用驱动：SPP/RFCOMM 与 BLE GATT raw 帧解析、特性探测、固件版本、电量、ANC、DAC 增益、LDAC、MusicProcessing 场景预设、本地自定义 PEQ 与可选 9ECA 音源通道。1.5.0 按 deviceName 应用已实测 ANC/增益档案（GA2、Space Travel 2、Pudding）；1.4.0 的 9ECA 音源通道、1.3.0 的 available.* 能力位与 device.name 保留。",
+      "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.5.0.drpkg",
+      "sha256": "915d1ded24c84d5e5bb22c77bfd1d09620f9ad34172e55d4f6fede9ddc873d77",
+      "sizeBytes": 15057,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -68,6 +80,47 @@
       "sha256": "2fea288d4f3fbac5367606d6039293b47ed861d58b012c07da4a03d35f96f77d",
       "sizeBytes": 227755,
       "packageFormat": 1,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "moondrop.universal",
+      "displayName": "Moondrop 通用合集",
+      "version": "0.3.1",
+      "author": "yjysy2004",
+      "description": "Moondrop GAIA/9ECA 跨型号合集（建设中）。含 GAIA over SPP（当前 Space Travel 2 Ultra 配置）、GAIA over BLE GATT 与 9ECA+GAIA over BLE 子设备。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "anc", "audio", "eq", "spatial"],
+      "driverRef": "moondrop.gaia.driver",
+      "driverRefs": ["moondrop.gaia.driver"],
+      "deviceCount": 3,
+      "devices": [
+        {
+          "id": "moondrop.gaia.spp",
+          "displayName": "水月雨 GAIA（SPP，Ultra）",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "anc", "audio", "eq", "spatial"]
+        },
+        {
+          "id": "moondrop.gaia.ble",
+          "displayName": "水月雨 GAIA（通用 BLE）",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "anc", "audio", "eq", "spatial"]
+        },
+        {
+          "id": "moondrop.9eca.ble",
+          "displayName": "水月雨 9ECA+GAIA（通用 BLE）",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "anc", "audio", "eq", "spatial"]
+        }
+      ],
+      "url": "devices/moondrop.universal/moondrop.universal-0.3.1.dcpkg",
+      "sha256": "8c9a0a910ab2736df7baf425ff5b94bfc8febaa5c7424b8f6b97ec5cbc9c8c95",
+      "sizeBytes": 9613,
+      "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
     },

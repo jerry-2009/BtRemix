@@ -1,0 +1,464 @@
+// MOONDROP GAIA over RFCOMM/SPP (generic child; currently Space Travel 2 ULTRA).
+//
+// Protocol evidence:
+// - MOONDROP Link 2.28.1c-261211ai, 2026-12-20, firmware 1.6.0:
+//   RFCOMM SPP (00001101-...) -> FF 01 00 00 00 0A 03 00 handshake,
+//   then GAIA v3 packets (vendor 0x001D) in FF 04 00 <len> frames.
+// - Feature list includes AudioCuration 0x08 and Battery 0x0D; firmware
+//   command 0x05 returns "1.6.0"; battery command 0x0D/0x01 returns
+//   <id><percent> pairs (left id 1, right id 2).
+// - The Space Travel 2 hardware family uses AudioCuration SET codes
+//   off=1 / anc=2 / ambient=4 and 0-based GET codes 0/1/2; this is the
+//   "SPACE TRAVEL 2" profile proven on the Ultra by FxxkMoondrop issue #6.
+//
+// v1.0.1: no map change. The previous build could report mode_not_confirmed;
+// widen the readback window, subscribe AudioCuration notifications, and show
+// the latest raw ANC payload in ancDebug.* states so the actual 1.6.0 GET
+// codes can be confirmed before any map correction.
+//
+// v1.1.0: add DAC gain (0x0F), LDAC (0x10), and MusicProcessing scene presets
+// (0x05). The preset ids follow FxxkMoondrop's tested SPP mapping
+// (Pop=0, Standard/Reference=1, Monitor=2); this id-to-name mapping has not
+// yet been captured from the 1.6.0 official app. The official app reports
+// EQ_STATE=NOT_PRESENT while LDAC is on, but that state does not block the
+// scene presets: master confirmed scene presets work while LDAC is on.
+//
+// v1.1.1: remove the scene-preset LDAC gate/note from the UI. Keep the LDAC
+// switch itself; any future custom EQ/online-DSP path can add its own gate.
+//
+// v1.2.0: local 5-band PEQ gain editor. The official "online interactive DSP"
+// page's local part uses custom set 3F and feature 0x05: cmd 0x05 reads the
+// 39-byte custom profile (00 04 + five 7-byte bands), cmd 0x06 writes it.
+// Only gains are editable here; frequencies, Q and preamp are preserved.
+// The cloud target-curve/auto-EQ/upload features are not implemented, and
+// the UI recommends the official App. LDAC on blocks this local DSP section.
+//
+// Declares a Melody bridge using the SPP UUID and MAC-derived productId.
+{
+  manifest: {
+    id: "moondrop.gaia.spp",
+    displayName: "水月雨 GAIA（SPP，Ultra）",
+    version: "0.1.1",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    author: "yjysy2004",
+    deviceType: "earbuds",
+    description: "水月雨 GAIA over RFCOMM/SPP 通用子设备（当前按 Space Travel 2 ULTRA 已实测配置）。支持电量、降噪、增益、LDAC、场景预设、本地 5 段 PEQ 与固件；其他 SPP 型号需补档案和匹配规则。需安装 moondrop.gaia.driver 1.5.0；尚未实机验证该合集中的这一子设备。",
+    capabilities: ["battery", "anc", "audio", "eq", "spatial"],
+    requires: ["driver.sandbox.v1"],
+    matchers: [
+      {
+        type: "nameExact",
+        value: "SPACE TRAVEL 2 ULTRA",
+        priority: 110,
+      },
+      {
+        type: "nameRegex",
+        value: "(?i)^space[\\s_-]*travel[\\s_-]*2[\\s_-]*ultra$",
+        priority: 100,
+      },
+    ],
+  },
+  melody: {
+    support: {
+      mode: "bridge",
+      name: "太空漫游 2 Ultra",
+      brand: "MOONDROP",
+      productType: 1,
+      uuid: "00001101-0000-1000-8000-00805f9b34fb",
+      supportSpp: false,
+      suppressMelodyTransport: true,
+    },
+    panel: {
+      sectionTitle: "高级功能",
+      hideSections: ["devices", "control", "other", "earphone", "about", "my", "guide"],
+    },
+    anc: {
+      uiVersion: 1,
+      modes: [
+        { modeType: 5, protocolIndex: 0, state: "anc", label: "降噪" },
+        { modeType: 1, protocolIndex: 1, state: "off", label: "关闭" },
+        { modeType: 2, protocolIndex: 2, state: "ambient", label: "透传" },
+      ],
+    },
+    bindings: {
+      battery: {
+        left: "battery.left",
+        right: "battery.right",
+      },
+      anc: {
+        modeState: "ancMode",
+        modeAction: "anc.setMode",
+        modeParam: "mode",
+      },
+    },
+  },
+  driverRef: {
+    id: "moondrop.gaia.driver",
+    config: {
+      framing: "rfcomm",
+      handshake: true,
+      vendorId: 0x001d,
+      handshakeVendor: 0x000a,
+      ancPath: "ac",
+      // Space Travel 2 / Ultra family profile:
+      // SET: off=1, anc=2, ambient=4 (wind=3 is not exposed here).
+      // GET: 0=off, 1=anc, 2=ambient.
+      ancSetMap: { off: 1, anc: 2, ambient: 4 },
+      ancGetMap: { "0": "off", "1": "anc", "2": "ambient" },
+      batteryIds: [1, 2],
+      // Space Travel 2 family: device 0=high / 1=mid / 2=low.
+      gainLevels: { low: 2, mid: 1, high: 0 },
+      // Reference implementation mapping: Pop=0, Standard/Reference=1,
+      // Monitor=2. This mapping still needs an Ultra 1.6.0 capture.
+      eqPresets: { reference: 1, pop: 0, monitor: 2, custom: 63 },
+      requiredFeatures: [0x05, 0x08, 0x0d, 0x0f, 0x10],
+      strictInit: true,
+      queryFirmware: true,
+      commandTimeoutMs: 2500,
+      confirmDelayMs: 300,
+      confirmAttempts: 10,
+      ldacConfirmDelayMs: 500,
+      ldacConfirmAttempts: 10,
+      subscribeAncNotifications: true,
+    },
+  },
+  protocol: {
+    transport: {
+      type: "rfcomm",
+      // Standard SPP UUID from the target's SDP record and the official
+      // app's RFCOMM session. The GAIA-specific 00001107 UUID was not
+      // advertised by this model.
+      service: "00001101-0000-1000-8000-00805f9b34fb",
+      bonded: true,
+    },
+  },
+  enums: {
+    ancMode: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+      { key: "ambient", code: 2, label: "透传" },
+    ],
+    ancControlMode: [
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+      { key: "ambient", code: 2, label: "透传" },
+    ],
+    gainLevel: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "low", code: 2, label: "低增益" },
+      { key: "mid", code: 1, label: "中增益" },
+      { key: "high", code: 0, label: "高增益" },
+    ],
+    gainControlLevel: [
+      { key: "low", code: 2, label: "低增益" },
+      { key: "mid", code: 1, label: "中增益" },
+      { key: "high", code: 0, label: "高增益" },
+    ],
+    eqPreset: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "reference", code: 1, label: "Reference" },
+      { key: "pop", code: 0, label: "Pop" },
+      { key: "monitor", code: 2, label: "Monitor" },
+      { key: "custom", code: 63, label: "自定义" },
+    ],
+    eqControlPreset: [
+      { key: "reference", code: 1, label: "Reference" },
+      { key: "pop", code: 0, label: "Pop" },
+      { key: "monitor", code: 2, label: "Monitor" },
+      { key: "custom", code: 63, label: "自定义" },
+    ],
+  },
+  states: {
+    "battery.left": {
+      type: "integer",
+      displayName: "左耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.right": {
+      type: "integer",
+      displayName: "右耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    ancMode: {
+      type: "enum",
+      displayName: "降噪模式",
+      default: "unknown",
+      enumRef: "ancMode",
+    },
+    "audio.gain": {
+      type: "enum",
+      displayName: "增益",
+      default: "unknown",
+      enumRef: "gainLevel",
+    },
+    "audio.upscaling": {
+      type: "boolean",
+      displayName: "LDAC 高清音频",
+      default: false,
+    },
+    "eq.preset": {
+      type: "enum",
+      displayName: "场景预设",
+      default: "unknown",
+      enumRef: "eqPreset",
+    },
+    "dsp.loaded": {
+      type: "boolean",
+      displayName: "本地 DSP 已读取",
+      default: false,
+    },
+    "dsp.info": {
+      type: "string",
+      displayName: "当前 PEQ 参数",
+      default: "",
+    },
+    "dsp.band1": {
+      type: "number",
+      displayName: "频段 1 增益",
+      unit: "dB",
+      default: 0,
+      min: -12,
+      max: 3,
+      step: 0.1,
+    },
+    "dsp.band2": {
+      type: "number",
+      displayName: "频段 2 增益",
+      unit: "dB",
+      default: 0,
+      min: -12,
+      max: 3,
+      step: 0.1,
+    },
+    "dsp.band3": {
+      type: "number",
+      displayName: "频段 3 增益",
+      unit: "dB",
+      default: 0,
+      min: -12,
+      max: 3,
+      step: 0.1,
+    },
+    "dsp.band4": {
+      type: "number",
+      displayName: "频段 4 增益",
+      unit: "dB",
+      default: 0,
+      min: -12,
+      max: 3,
+      step: 0.1,
+    },
+    "dsp.band5": {
+      type: "number",
+      displayName: "频段 5 增益",
+      unit: "dB",
+      default: 0,
+      min: -12,
+      max: 3,
+      step: 0.1,
+    },
+    "device.firmwareVersion": {
+      type: "string",
+      displayName: "固件版本",
+      default: "",
+    },
+    "ancDebug.lastPayloadHex": {
+      type: "string",
+      displayName: "最近 ANC 原始回包（十六进制）",
+      default: "",
+    },
+    "ancDebug.lastDecodedMode": {
+      type: "string",
+      displayName: "最近 ANC 解码档位",
+      default: "",
+    },
+  },
+  actions: {
+    "battery.refresh": {
+      displayName: "刷新电量",
+    },
+    "anc.refresh": {
+      displayName: "刷新降噪状态",
+    },
+    "anc.setMode": {
+      displayName: "设置降噪模式",
+      parameters: [
+        { name: "mode", type: "enum", enumRef: "ancControlMode" },
+      ],
+    },
+    "audio.setGain": {
+      displayName: "设置增益",
+      parameters: [
+        { name: "level", type: "enum", enumRef: "gainControlLevel" },
+      ],
+    },
+    "audio.setUpscaling": {
+      displayName: "设置 LDAC",
+      parameters: [
+        { name: "enabled", type: "boolean" },
+      ],
+    },
+    "eq.setPreset": {
+      displayName: "设置场景预设",
+      parameters: [
+        { name: "preset", type: "enum", enumRef: "eqControlPreset" },
+      ],
+    },
+    "dsp.load": {
+      displayName: "读取自定义 DSP",
+    },
+    "dsp.zero": {
+      displayName: "本地 DSP 增益归零",
+    },
+    "dsp.apply": {
+      displayName: "应用本地 DSP",
+    },
+    "dsp.setBand1": {
+      displayName: "设置频段 1 增益",
+      parameters: [
+        { name: "value", type: "number", min: -12, max: 3, step: 0.1 },
+      ],
+    },
+    "dsp.setBand2": {
+      displayName: "设置频段 2 增益",
+      parameters: [
+        { name: "value", type: "number", min: -12, max: 3, step: 0.1 },
+      ],
+    },
+    "dsp.setBand3": {
+      displayName: "设置频段 3 增益",
+      parameters: [
+        { name: "value", type: "number", min: -12, max: 3, step: 0.1 },
+      ],
+    },
+    "dsp.setBand4": {
+      displayName: "设置频段 4 增益",
+      parameters: [
+        { name: "value", type: "number", min: -12, max: 3, step: 0.1 },
+      ],
+    },
+    "dsp.setBand5": {
+      displayName: "设置频段 5 增益",
+      parameters: [
+        { name: "value", type: "number", min: -12, max: 3, step: 0.1 },
+      ],
+    },
+  },
+  ui: {
+    title: "太空漫游 2 Ultra",
+    children: [
+      {
+        type: "section",
+        title: "电量",
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "button", label: "刷新电量", action: "battery.refresh" },
+        ],
+      },
+      {
+        type: "section",
+        title: "降噪",
+        children: [
+          {
+            type: "segmented",
+            state: "ancMode",
+            action: "anc.setMode",
+            options: ["anc", "off", "ambient"],
+          },
+          { type: "button", label: "刷新降噪状态", action: "anc.refresh" },
+        ],
+      },
+      {
+        type: "section",
+        title: "功能设置",
+        children: [
+          {
+            type: "segmented",
+            state: "audio.gain",
+            action: "audio.setGain",
+            options: ["low", "mid", "high"],
+          },
+          { type: "switch", state: "audio.upscaling", action: "audio.setUpscaling" },
+        ],
+      },
+      {
+        type: "section",
+        title: "场景预设",
+        children: [
+          {
+            type: "segmented",
+            state: "eq.preset",
+            action: "eq.setPreset",
+            options: ["reference", "pop", "monitor"],
+          },
+          {
+            type: "text",
+            text: "当前为自定义 DSP；切回 Reference/Pop/Monitor 会退出本地 DSP。",
+            visibleWhen: { eq: [{ state: "eq.preset" }, "custom"] },
+          },
+        ],
+      },
+      {
+        type: "section",
+        title: "本地 DSP（仅本地 PEQ）",
+        enabledWhen: { eq: [{ state: "audio.upscaling" }, false] },
+        children: [
+          {
+            type: "text",
+            text: "仅支持本地 5 段 PEQ 增益；目标频响、自动 EQ、上传等云端功能不可用，DSP 更推荐使用官方 App。",
+          },
+          {
+            type: "text",
+            text: "LDAC 开启时本地 DSP 不可用。",
+            visibleWhen: { state: "audio.upscaling" },
+          },
+          {
+            type: "text",
+            text: "先读取自定义 DSP；读取会把耳机切到自定义档，切回场景预设或开启 LDAC 会退出本地 DSP，未应用的增益不保留。",
+            visibleWhen: { eq: [{ state: "dsp.loaded" }, false] },
+          },
+          { type: "button", label: "读取自定义 DSP", action: "dsp.load" },
+          {
+            type: "text",
+            text: "频点、Q、预增益保持不变；这里只改 5 段增益，完整曲线编辑请用官方 App。",
+            visibleWhen: { state: "dsp.loaded" },
+          },
+          { type: "value", state: "dsp.info", visibleWhen: { state: "dsp.loaded" } },
+          { type: "slider", state: "dsp.band1", action: "dsp.setBand1", visibleWhen: { state: "dsp.loaded" } },
+          { type: "slider", state: "dsp.band2", action: "dsp.setBand2", visibleWhen: { state: "dsp.loaded" } },
+          { type: "slider", state: "dsp.band3", action: "dsp.setBand3", visibleWhen: { state: "dsp.loaded" } },
+          { type: "slider", state: "dsp.band4", action: "dsp.setBand4", visibleWhen: { state: "dsp.loaded" } },
+          { type: "slider", state: "dsp.band5", action: "dsp.setBand5", visibleWhen: { state: "dsp.loaded" } },
+          { type: "button", label: "增益归零", action: "dsp.zero", visibleWhen: { state: "dsp.loaded" } },
+          { type: "button", label: "应用本地 DSP", action: "dsp.apply", visibleWhen: { state: "dsp.loaded" } },
+        ],
+      },
+      {
+        type: "section",
+        title: "设备信息",
+        children: [
+          { type: "value", state: "device.firmwareVersion" },
+        ],
+      },
+      {
+        type: "section",
+        title: "诊断（临时）",
+        children: [
+          { type: "value", state: "ancDebug.lastPayloadHex" },
+          { type: "value", state: "ancDebug.lastDecodedMode" },
+        ],
+      },
+    ],
+  },
+}

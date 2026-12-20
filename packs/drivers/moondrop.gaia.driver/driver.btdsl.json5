@@ -1,0 +1,15 @@
+// Reusable MOONDROP GAIA v3 protocol driver (quickjs-v1).
+// Device definitions keep model matching, transport details, ANC maps and UI;
+// this package only owns the protocol behavior shared by GAIA-capable models.
+{
+  driverFormat: 1,
+  id: "moondrop.gaia.driver",
+  version: "1.5.0",
+  displayName: "Moondrop GAIA v3 Protocol Driver",
+  author: "yjysy2004",
+  description: "MOONDROP GAIA v3 通用驱动：SPP/RFCOMM 与 BLE GATT raw 帧解析、特性探测、固件版本、电量、ANC、DAC 增益、LDAC、MusicProcessing 场景预设、本地自定义 PEQ 与可选 9ECA 音源通道。1.5.0 按 deviceName 应用已实测 ANC/增益档案（GA2、Space Travel 2、Pudding）；1.4.0 的 9ECA 音源通道、1.3.0 的 available.* 能力位与 device.name 保留。",
+  driver: {
+    runtime: "quickjs-v1",
+    entry: "driver/driver.js",
+  },
+}

@@ -1,0 +1,14 @@
+// Moondrop universal collection (format 3).
+// Work in progress: GAIA SPP, GAIA BLE and 9ECA+GAIA BLE children.
+{
+  id: "moondrop.universal",
+  version: "0.3.1",
+  displayName: "Moondrop 通用合集",
+  author: "yjysy2004",
+  description: "Moondrop GAIA/9ECA 跨型号合集（建设中）。含 GAIA over SPP（当前 Space Travel 2 Ultra 配置）、GAIA over BLE GATT 与 9ECA+GAIA over BLE 子设备。",
+  devices: [
+    { source: "devices/moondrop.gaia.spp/device.btdsl.json5" },
+    { source: "devices/moondrop.gaia.ble/device.btdsl.json5" },
+    { source: "devices/moondrop.9eca.ble/device.btdsl.json5" },
+  ],
+}

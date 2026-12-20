@@ -1,0 +1,414 @@
+// Moondrop 9ECA + GAIA over BLE GATT (generic child, work in progress).
+//
+// Evidence (FxxkMoondrop / MoonEar ADAPTATION.md, 2026-12-20):
+// - GAIA BLE service 00001100-d102-11e1-9b23-00025b00a5a5, write
+//   ...1101..., notify ...1102...; raw PDU [vendor 2B][commandValue 2B][payload].
+// - 9ECA service 9eca0000-7f3a-4f32-9a38-a91b2c6e0100, command
+//   ...0001..., response ...0002...; frame A5 01 <type> <id> <seq> <len> ...
+//   The two services share one GATT connection.
+//
+// GAIA provides the common core (battery/ANC/gain/LDAC/EQ); 9ECA is an extra
+// channel used here for audio-source get/set. Only GET/SET_AUDIO_SOURCE is
+// implemented from 9ECA so far; volume/preset EQ/PEQ/mic remain unimplemented.
+// Model-specific GAIA/9ECA mappings are not verified for every model.
+{
+  manifest: {
+    id: "moondrop.9eca.ble",
+    displayName: "水月雨 9ECA+GAIA（通用 BLE）",
+    version: "0.1.1",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    author: "yjysy2004",
+    deviceType: "earbuds",
+    description: "水月雨 9ECA+GAIA over BLE GATT 通用子设备（建设中）。同一 GATT 连接上使用 GAIA 核心 + 9ECA 音源通道；仅显示读成功的电量/降噪/增益/LDAC/场景预设，9ECA 目前只接入音源读取/切换。尚未实机验证。",
+    capabilities: ["battery", "anc", "audio", "eq", "spatial"],
+    requires: ["driver.sandbox.v1"],
+    matchers: [
+      {
+        type: "serviceUuid",
+        value: "9eca0000-7f3a-4f32-9a38-a91b2c6e0100",
+        priority: 220,
+      },
+      {
+        type: "nameRegex",
+        value: "(?i)(space[\\s_-]*travel[\\s_-]*2|nekocake|pill|ultrasonic|robin|moca)",
+        priority: 60,
+      },
+    ],
+  },
+  melody: {
+    support: {
+      mode: "bridge",
+      name: "MOONDROP",
+      brand: "MOONDROP",
+      productType: 1,
+      uuid: "9eca0000-7f3a-4f32-9a38-a91b2c6e0100",
+      supportSpp: false,
+      suppressMelodyTransport: true,
+    },
+    panel: {
+      sectionTitle: "高级功能",
+      hideSections: ["devices", "control", "other", "earphone", "about", "my", "guide"],
+    },
+    anc: {
+      uiVersion: 1,
+      modes: [
+        { modeType: 5, protocolIndex: 0, state: "anc", label: "降噪" },
+        { modeType: 1, protocolIndex: 1, state: "off", label: "关闭" },
+        { modeType: 2, protocolIndex: 2, state: "ambient", label: "透传" },
+      ],
+    },
+    bindings: {
+      battery: {
+        left: "battery.left",
+        right: "battery.right",
+      },
+      anc: {
+        modeState: "ancMode",
+        modeAction: "anc.setMode",
+        modeParam: "mode",
+      },
+    },
+  },
+  driverRef: {
+    id: "moondrop.gaia.driver",
+    config: {
+      channel: "gaia",
+      nineecaChannel: "eca",
+      framing: "raw",
+      handshake: false,
+      vendorId: 0x001d,
+      ancPath: "auto",
+      batteryIds: [1, 2],
+      gainLevels: { low: 2, mid: 1, high: 0 },
+      eqPresets: { reference: 1, pop: 0, monitor: 2, custom: 63 },
+      requiredFeatures: [],
+      strictInit: false,
+      queryFirmware: true,
+      subscribeAncNotifications: false,
+      exposeDsp: false,
+      commandTimeoutMs: 2500,
+      confirmDelayMs: 300,
+      confirmAttempts: 10,
+      ldacConfirmDelayMs: 500,
+      ldacConfirmAttempts: 10,
+    },
+  },
+  protocol: {
+    transport: {
+      type: "dual",
+      mode: "concurrent",
+      requiredChannels: ["gaia", "eca"],
+      channels: {
+        gaia: {
+          type: "gatt",
+          service: "00001100-d102-11e1-9b23-00025b00a5a5",
+          writeCharacteristic: "00001101-d102-11e1-9b23-00025b00a5a5",
+          notifyCharacteristic: "00001102-d102-11e1-9b23-00025b00a5a5",
+          withResponse: true,
+          mtu: 247,
+        },
+        eca: {
+          type: "gatt",
+          service: "9eca0000-7f3a-4f32-9a38-a91b2c6e0100",
+          writeCharacteristic: "9eca0001-7f3a-4f32-9a38-a91b2c6e0100",
+          notifyCharacteristic: "9eca0002-7f3a-4f32-9a38-a91b2c6e0100",
+          withResponse: false,
+          mtu: 247,
+        },
+      },
+    },
+  },
+  enums: {
+    ancMode: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+      { key: "ambient", code: 2, label: "透传" },
+    ],
+    ancControlMode: [
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+      { key: "ambient", code: 2, label: "透传" },
+    ],
+    gainLevel: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "low", code: 2, label: "低增益" },
+      { key: "mid", code: 1, label: "中增益" },
+      { key: "high", code: 0, label: "高增益" },
+    ],
+    gainControlLevel: [
+      { key: "low", code: 2, label: "低增益" },
+      { key: "mid", code: 1, label: "中增益" },
+      { key: "high", code: 0, label: "高增益" },
+    ],
+    eqPreset: [
+      { key: "unknown", code: 0xfe, label: "未知" },
+      { key: "reference", code: 1, label: "Reference" },
+      { key: "pop", code: 0, label: "Pop" },
+      { key: "monitor", code: 2, label: "Monitor" },
+      { key: "custom", code: 63, label: "自定义" },
+    ],
+    eqControlPreset: [
+      { key: "reference", code: 1, label: "Reference" },
+      { key: "pop", code: 0, label: "Pop" },
+      { key: "monitor", code: 2, label: "Monitor" },
+      { key: "custom", code: 63, label: "自定义" },
+    ],
+    nineEcaSource: [
+      { key: "unknown", code: 255, label: "未知" },
+      { key: "bluetooth", code: 0, label: "蓝牙" },
+      { key: "usb", code: 1, label: "USB" },
+      { key: "wireless24", code: 2, label: "2.4G" },
+      { key: "aux", code: 3, label: "AUX" },
+      { key: "optical", code: 4, label: "光纤" },
+      { key: "coaxial", code: 5, label: "同轴" },
+      { key: "hdmi", code: 6, label: "HDMI" },
+      { key: "local", code: 7, label: "本地" },
+      { key: "auto", code: 127, label: "自动" },
+      { key: "no_signal", code: 254, label: "无信号" },
+    ],
+  },
+  states: {
+    "device.name": {
+      type: "string",
+      displayName: "设备名",
+      default: "",
+    },
+    "device.profile": {
+      type: "string",
+      displayName: "型号档案",
+      default: "default",
+    },
+    "device.firmwareVersion": {
+      type: "string",
+      displayName: "固件版本",
+      default: "",
+    },
+    "battery.left": {
+      type: "integer",
+      displayName: "左耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.right": {
+      type: "integer",
+      displayName: "右耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    ancMode: {
+      type: "enum",
+      displayName: "降噪模式",
+      default: "unknown",
+      enumRef: "ancMode",
+    },
+    "audio.gain": {
+      type: "enum",
+      displayName: "增益",
+      default: "unknown",
+      enumRef: "gainLevel",
+    },
+    "audio.upscaling": {
+      type: "boolean",
+      displayName: "LDAC 高清音频",
+      default: false,
+    },
+    "eq.preset": {
+      type: "enum",
+      displayName: "场景预设",
+      default: "unknown",
+      enumRef: "eqPreset",
+    },
+    "available.battery": {
+      type: "boolean",
+      displayName: "电量已读取",
+      default: false,
+    },
+    "available.anc": {
+      type: "boolean",
+      displayName: "降噪已读取",
+      default: false,
+    },
+    "available.gain": {
+      type: "boolean",
+      displayName: "增益已读取",
+      default: false,
+    },
+    "available.ldac": {
+      type: "boolean",
+      displayName: "LDAC 已读取",
+      default: false,
+    },
+    "available.eq": {
+      type: "boolean",
+      displayName: "场景预设可用",
+      default: false,
+    },
+    "available.dsp": {
+      type: "boolean",
+      displayName: "本地 DSP 可用",
+      default: false,
+    },
+    "available.audio": {
+      type: "boolean",
+      displayName: "音频设置可用",
+      default: false,
+    },
+    "available.nineeca": {
+      type: "boolean",
+      displayName: "9ECA 已读取",
+      default: false,
+    },
+    "nineeca.audioSource": {
+      type: "enum",
+      displayName: "9ECA 音源",
+      default: "unknown",
+      enumRef: "nineEcaSource",
+    },
+  },
+  actions: {
+    "battery.refresh": {
+      displayName: "刷新电量",
+    },
+    "anc.refresh": {
+      displayName: "刷新降噪状态",
+    },
+    "anc.setMode": {
+      displayName: "设置降噪模式",
+      parameters: [
+        { name: "mode", type: "enum", enumRef: "ancControlMode" },
+      ],
+    },
+    "audio.setGain": {
+      displayName: "设置增益",
+      parameters: [
+        { name: "level", type: "enum", enumRef: "gainControlLevel" },
+      ],
+    },
+    "audio.setUpscaling": {
+      displayName: "设置 LDAC",
+      parameters: [
+        { name: "enabled", type: "boolean" },
+      ],
+    },
+    "eq.setPreset": {
+      displayName: "设置场景预设",
+      parameters: [
+        { name: "preset", type: "enum", enumRef: "eqControlPreset" },
+      ],
+    },
+    "nineeca.refresh": {
+      displayName: "刷新 9ECA 音源",
+    },
+    "nineeca.setAudioSource": {
+      displayName: "设置 9ECA 音源",
+      parameters: [
+        { name: "source", type: "enum", enumRef: "nineEcaSource" },
+      ],
+    },
+  },
+  ui: {
+    title: "Moondrop 9ECA+GAIA（BLE 通用）",
+    children: [
+      {
+        type: "text",
+        text: "通用 9ECA+GAIA over BLE；只显示真实回读成功的能力，9ECA 目前只接了音源读取/切换；尚未实机验证。",
+      },
+      {
+        type: "section",
+        title: "电量",
+        visibleWhen: { state: "available.battery" },
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "button", label: "刷新电量", action: "battery.refresh" },
+        ],
+      },
+      {
+        type: "section",
+        title: "降噪",
+        visibleWhen: { state: "available.anc" },
+        children: [
+          {
+            type: "segmented",
+            state: "ancMode",
+            action: "anc.setMode",
+            options: ["anc", "off", "ambient"],
+          },
+          { type: "button", label: "刷新降噪状态", action: "anc.refresh" },
+        ],
+      },
+      {
+        type: "section",
+        title: "功能设置",
+        visibleWhen: { state: "available.audio" },
+        children: [
+          {
+            type: "segmented",
+            state: "audio.gain",
+            action: "audio.setGain",
+            options: ["low", "mid", "high"],
+            visibleWhen: { state: "available.gain" },
+          },
+          {
+            type: "switch",
+            state: "audio.upscaling",
+            action: "audio.setUpscaling",
+            visibleWhen: { state: "available.ldac" },
+          },
+        ],
+      },
+      {
+        type: "section",
+        title: "场景预设",
+        visibleWhen: { state: "available.eq" },
+        children: [
+          {
+            type: "segmented",
+            state: "eq.preset",
+            action: "eq.setPreset",
+            options: ["reference", "pop", "monitor"],
+          },
+          {
+            type: "text",
+            text: "通用 GAIA：仅因 feature 0x05 存在而显示；各型号的预设索引仍需分别验证。",
+          },
+        ],
+      },
+      {
+        type: "section",
+        title: "9ECA 音源（实验性）",
+        visibleWhen: { state: "available.nineeca" },
+        children: [
+          {
+            type: "segmented",
+            state: "nineeca.audioSource",
+            action: "nineeca.setAudioSource",
+            options: ["bluetooth", "usb", "wireless24", "auto"],
+          },
+          { type: "button", label: "刷新 9ECA 音源", action: "nineeca.refresh" },
+          {
+            type: "text",
+            text: "9ECA 目前只接入了音源读取/切换；音量、预设 EQ、PEQ、麦克风等尚未接入。",
+          },
+        ],
+      },
+      {
+        type: "section",
+        title: "设备信息",
+        children: [
+          { type: "value", state: "device.name" },
+          { type: "value", state: "device.profile" },
+          { type: "value", state: "device.firmwareVersion" },
+        ],
+      },
+    ],
+  },
+}
