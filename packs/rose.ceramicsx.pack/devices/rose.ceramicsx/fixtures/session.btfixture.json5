@@ -1,0 +1,99 @@
+{
+    "name": "rose.ceramicsx",
+    "transport": "gatt",
+    "deviceName": "ROSE Ceramics X",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 27 01 00 01 0c"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "00 27",
+                        "02 00 03 0c 01 03"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 2c 01 00 01 01"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 27 01 00 01 0c"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 27 02 00 03 0c 01 01"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "off"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 2c 01 00 01 03"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 27 01 00 01 0c"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 28 02 00 03 0c 01 01 00 27 02 00 03 0c 01 ff"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        }
+    ]
+}

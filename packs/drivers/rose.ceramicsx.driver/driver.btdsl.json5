@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "rose.ceramicsx.driver",
+    "version": "1.0.0",
+    "displayName": "ROSE Ceramics X 协议",
+    "author": "FusionBT",
+    "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

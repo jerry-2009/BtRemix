@@ -1,0 +1,32 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "rose.ceramicsx",
+        "model": "ROSE Ceramics X",
+        "brand": "ROSE",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^ROSE[ _-]*(?:Ceramics|Luli)[ _-]*X$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "gatt",
+            "service": "0000fdb3-0000-1000-8000-00805f9b34fb",
+            "writeCharacteristic": "0000ff16-0000-1000-8000-00805f9b34fb",
+            "notifyCharacteristic": "0000ff17-0000-1000-8000-00805f9b34fb",
+            "withResponse": false
+        },
+        "config": {},
+        "caps": [
+            "spatial",
+            "anc"
+        ],
+        "uuid": "0000fdb3-0000-1000-8000-00805f9b34fb"
+    }
+}

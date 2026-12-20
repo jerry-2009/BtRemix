@@ -1,0 +1,27 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。 需 rose.ceramicsx.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "rose.ceramicsx.driver",
+        "config": "$config"
+    },
+    "actions": {},
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

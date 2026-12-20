@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:49:50Z",
+  "updatedAt": "2026-12-20T16:50:37Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -87,6 +87,18 @@
       "url": "drivers/rose.budsfeel.driver/rose.budsfeel.driver-1.0.0.drpkg",
       "sha256": "b42de335d51871c6b8947460f2d323c886f346945e057ad87b77a9dbda92c34d",
       "sizeBytes": 2238,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "rose.ceramicsx.driver",
+      "displayName": "ROSE Ceramics X 协议",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。",
+      "url": "drivers/rose.ceramicsx.driver/rose.ceramicsx.driver-1.0.0.drpkg",
+      "sha256": "554d01bb0e68e5b93973d1a0f99f783834c078f1122c16d2305bfbd0f6c46af3",
+      "sizeBytes": 1775,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -395,6 +407,33 @@
       "url": "devices/rose.budsfeel.pack/rose.budsfeel.pack-1.0.0.dcpkg",
       "sha256": "821bf05f20b21ee464298b7aa35d9161c754c0eee64d4abe8a4cf4e6c6cc1d60",
       "sizeBytes": 5214,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "rose.ceramicsx.pack",
+      "displayName": "ROSE Ceramics X",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。 需 rose.ceramicsx.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["spatial", "anc"],
+      "driverRef": "rose.ceramicsx.driver",
+      "driverRefs": ["rose.ceramicsx.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "rose.ceramicsx",
+          "displayName": "ROSE Ceramics X",
+          "deviceType": "earbuds",
+          "driverRef": "rose.ceramicsx.driver",
+          "capabilities": ["spatial", "anc"]
+        }
+      ],
+      "url": "devices/rose.ceramicsx.pack/rose.ceramicsx.pack-1.0.0.dcpkg",
+      "sha256": "30c435a543b5840257d477fa88c002370b2c4bf547754f04add64d1a7b480d38",
+      "sizeBytes": 1709,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
