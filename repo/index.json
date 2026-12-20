@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:45:22Z",
+  "updatedAt": "2026-12-20T16:47:02Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -39,6 +39,18 @@
       "url": "drivers/nicehck.orig.driver/nicehck.orig.driver-1.0.0.drpkg",
       "sha256": "5f6c1856d604ec65086007ff5633e6ac00f1d173e62bbcf769e153058abbe8e7",
       "sizeBytes": 1926,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "opo.079a.driver",
+      "displayName": "OPO 079A",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "Enco 与 OnePlus Buds 经典协议，电量、充电与三态降噪。",
+      "url": "drivers/opo.079a.driver/opo.079a.driver-1.0.0.drpkg",
+      "sha256": "6532ef5598b73fd0cd0f9c5dadfeb2e8803698412e7cfa585aa05c6f00a22732",
+      "sizeBytes": 2296,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -195,6 +207,68 @@
       "url": "devices/nicehck.orig.pack/nicehck.orig.pack-1.0.0.dcpkg",
       "sha256": "ac9c5d14e1bcd37e542fb67ac362661c36a8284e4aa9e57271983853e44200c3",
       "sizeBytes": 1964,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "opo.079a.pack",
+      "displayName": "OPPO Enco / OnePlus Buds",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "Enco 与 OnePlus Buds 经典协议，电量、充电与三态降噪。 需 opo.079a.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "opo.079a.driver",
+      "driverRefs": ["opo.079a.driver"],
+      "deviceCount": 6,
+      "devices": [
+        {
+          "id": "oppo.enco.air2.pro",
+          "displayName": "OPPO Enco Air2 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "opo.079a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "oppo.enco.free4",
+          "displayName": "OPPO Enco Free4",
+          "deviceType": "earbuds",
+          "driverRef": "opo.079a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "oppo.enco.x3",
+          "displayName": "OPPO Enco X3",
+          "deviceType": "earbuds",
+          "driverRef": "opo.079a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "oppo.enco.air5",
+          "displayName": "OPPO Enco Air5",
+          "deviceType": "earbuds",
+          "driverRef": "opo.079a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "oneplus.buds.4",
+          "displayName": "OnePlus Buds 4",
+          "deviceType": "earbuds",
+          "driverRef": "opo.079a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "oneplus.buds.pro.3",
+          "displayName": "OnePlus Buds Pro 3",
+          "deviceType": "earbuds",
+          "driverRef": "opo.079a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/opo.079a.pack/opo.079a.pack-1.0.0.dcpkg",
+      "sha256": "743d06ea47898601144fc680e49558e03878dfdcfddc7be98c0ad54fef2d5849",
+      "sizeBytes": 9864,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
