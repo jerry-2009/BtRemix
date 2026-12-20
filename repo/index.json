@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:56:33Z",
+  "updatedAt": "2026-12-20T16:57:40Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
@@ -39,6 +39,18 @@
       "url": "drivers/earfree.stream.driver/earfree.stream.driver-1.0.0.drpkg",
       "sha256": "fee1c1a45258954876aebf0f66b781a37c550e6ba478588437f81b0ff84016fa",
       "sizeBytes": 2055,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "edifier.bes.driver",
+      "displayName": "Edifier BES",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "BES 电量与型号专属控制，FitClip Ultra 仅游戏模式，FitBuds Turbo 使用明文。抗风噪归入降噪。",
+      "url": "drivers/edifier.bes.driver/edifier.bes.driver-1.0.0.drpkg",
+      "sha256": "c7975d3bb61a9244f8e97700566ffcdbe5d11125114f5ee66d4e7203043d108c",
+      "sizeBytes": 2357,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -366,6 +378,54 @@
       "url": "devices/earfree.stream.pack/earfree.stream.pack-1.0.0.dcpkg",
       "sha256": "59a4b186909041a117965bf93ecef02ee99e048841a70b7eaf61ea9a5820f807",
       "sizeBytes": 3752,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "edifier.bes.pack",
+      "displayName": "EDIFIER / 花再 BES",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "BES 电量与型号专属控制，FitClip Ultra 仅游戏模式，FitBuds Turbo 使用明文。抗风噪归入降噪。 需 edifier.bes.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc", "audio"],
+      "driverRef": "edifier.bes.driver",
+      "driverRefs": ["edifier.bes.driver"],
+      "deviceCount": 4,
+      "devices": [
+        {
+          "id": "edifier.w860",
+          "displayName": "EDIFIER W860NB Pro",
+          "deviceType": "earbuds",
+          "driverRef": "edifier.bes.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "edifier.evo",
+          "displayName": "漫步者・花再 Evo Pro",
+          "deviceType": "earbuds",
+          "driverRef": "edifier.bes.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "edifier.turbo",
+          "displayName": "EDIFIER FitBuds Turbo",
+          "deviceType": "earbuds",
+          "driverRef": "edifier.bes.driver",
+          "capabilities": ["battery", "spatial", "anc", "audio"]
+        },
+        {
+          "id": "edifier.fitclip",
+          "displayName": "EDIFIER FitClip Ultra",
+          "deviceType": "earbuds",
+          "driverRef": "edifier.bes.driver",
+          "capabilities": ["battery", "spatial", "audio"]
+        }
+      ],
+      "url": "devices/edifier.bes.pack/edifier.bes.pack-1.0.0.dcpkg",
+      "sha256": "ad718f6886308abc3c206425962827686a85bc99fe09d43623acb5f1ce98f2be",
+      "sizeBytes": 6775,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

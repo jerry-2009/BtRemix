@@ -1,0 +1,82 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "edifier.turbo",
+        "model": "EDIFIER FitBuds Turbo",
+        "brand": "EDIFIER",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:EDIFIER[ _-]*)?FitBuds[ _-]*Turbo$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "edf00000-edfe-dfed-fedf-edfedfedfedf",
+            "fallbackChannels": [
+                1
+            ],
+            "bonded": true
+        },
+        "config": {
+            "slot": 27,
+            "plain": true,
+            "game": true
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc",
+            "audio"
+        ],
+        "uuid": "edf00000-edfe-dfed-fedf-edfedfedfedf"
+    },
+    "states": {
+        "available.game": {
+            "type": "boolean",
+            "displayName": "已读取游戏状态",
+            "default": false
+        },
+        "audio.game": {
+            "type": "boolean",
+            "displayName": "游戏模式"
+        }
+    },
+    "actions": {
+        "audio.setGame": {
+            "displayName": "游戏模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "延迟",
+                    "visibleWhen": {
+                        "state": "available.game"
+                    },
+                    "children": [
+                        {
+                            "type": "switch",
+                            "state": "audio.game",
+                            "action": "audio.setGame"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

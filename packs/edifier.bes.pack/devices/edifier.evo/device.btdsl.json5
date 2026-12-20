@@ -1,0 +1,39 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "edifier.evo",
+        "model": "漫步者・花再 Evo Pro",
+        "brand": "EDIFIER",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:漫步者[・·]?)?花再[ _-]*Evo[ _-]*Pro$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "edf00000-edfe-dfed-fedf-edfedfedfedf",
+            "fallbackChannels": [
+                1
+            ],
+            "bonded": true
+        },
+        "config": {
+            "slot": 27,
+            "plain": false,
+            "game": false
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "edf00000-edfe-dfed-fedf-edfedfedfedf"
+    }
+}

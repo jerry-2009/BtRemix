@@ -1,0 +1,142 @@
+{
+    "name": "edifier.turbo",
+    "transport": "rfcomm",
+    "deviceName": "EDIFIER FitBuds Turbo",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec f2 00 00 88"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec cc 00 00 62"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec d8 00 00 6e"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec 08 00 00 9e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "bb ec",
+                        "f2 00 06 03 64 62 00 03 11 7c bb ec d8 00 01 01 81"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 100
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "bb ec cc 00 02 1b 06 96"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec c1 00 02 1b 01 75"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec cc 00 00 62"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "bb ec cc 00 02 1b 01 91"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "bb ec 08 00 01 00 b0"
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setGame",
+                    "params": {
+                        "enabled": true
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec 09 00 01 01 a1"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec 08 00 00 9e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "bb ec 08 00 01 01 b1"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.game",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec f2 00 00 88"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,101 @@
+{
+    "name": "edifier.w860",
+    "transport": "rfcomm",
+    "deviceName": "EDIFIER W860NB Pro",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec d0 00 00 66"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec cc 00 00 62"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec d8 00 00 6e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "bb ec",
+                        "d0 00 01 99 11 bb ec d8 00 01 a4 24"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 60
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "bb ec cc 00 02 b5 a0 ca"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec c1 00 02 b5 a4 b2"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec cc 00 00 62"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "bb ec cc 00 02 b5 a4 ce"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "aa ec d0 00 00 66"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                }
+            ]
+        }
+    ]
+}
