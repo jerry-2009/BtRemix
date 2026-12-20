@@ -1,0 +1,24 @@
+{
+    "id": "technics.race.pack",
+    "version": "1.0.0",
+    "displayName": "Technics EAH-AZ",
+    "author": "FusionBT",
+    "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。 需 technics.race.driver。",
+    "devices": [
+        {
+            "source": "devices/technics.az80/device.btdsl.json5"
+        },
+        {
+            "source": "devices/technics.az60/device.btdsl.json5"
+        },
+        {
+            "source": "devices/technics.az60m2/device.btdsl.json5"
+        },
+        {
+            "source": "devices/technics.az70/device.btdsl.json5"
+        },
+        {
+            "source": "devices/technics.az100/device.btdsl.json5"
+        }
+    ]
+}

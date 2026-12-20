@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:50:37Z",
+  "updatedAt": "2026-12-20T16:51:37Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -123,6 +123,18 @@
       "url": "drivers/spp.tlv5a.driver/spp.tlv5a.driver-1.0.0.drpkg",
       "sha256": "beff1b068534b688d88fe56885c97ba11fa235b02913d89787c6eb6ecc53ec84",
       "sizeBytes": 2241,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "technics.race.driver",
+      "displayName": "Technics RACE",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。",
+      "url": "drivers/technics.race.driver/technics.race.driver-1.0.0.drpkg",
+      "sha256": "67579e74a92d9461c4c00a759db1bdceda55cbe160039ce75a9ac611134a1850",
+      "sizeBytes": 2166,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -957,6 +969,61 @@
       "url": "devices/spp.tlv5a/spp.tlv5a-1.0.0.dcpkg",
       "sha256": "240fe5ab3ce120c2d762c0cb9f376c27df4aa22a96ea77bc81e05d685d13e9e2",
       "sizeBytes": 9219,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "technics.race.pack",
+      "displayName": "Technics EAH-AZ",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。 需 technics.race.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "technics.race.driver",
+      "driverRefs": ["technics.race.driver"],
+      "deviceCount": 5,
+      "devices": [
+        {
+          "id": "technics.az80",
+          "displayName": "Technics EAH-AZ80",
+          "deviceType": "earbuds",
+          "driverRef": "technics.race.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "technics.az60",
+          "displayName": "Technics EAH-AZ60",
+          "deviceType": "earbuds",
+          "driverRef": "technics.race.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "technics.az60m2",
+          "displayName": "Technics EAH-AZ60M2",
+          "deviceType": "earbuds",
+          "driverRef": "technics.race.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "technics.az70",
+          "displayName": "Technics EAH-AZ70",
+          "deviceType": "earbuds",
+          "driverRef": "technics.race.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "technics.az100",
+          "displayName": "Technics EAH-AZ100",
+          "deviceType": "earbuds",
+          "driverRef": "technics.race.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/technics.race.pack/technics.race.pack-1.0.0.dcpkg",
+      "sha256": "5f563aa2ad5f876c1fe18ad4cf0b28fad3f35eef71e2e981f15747871503fdc4",
+      "sizeBytes": 8688,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

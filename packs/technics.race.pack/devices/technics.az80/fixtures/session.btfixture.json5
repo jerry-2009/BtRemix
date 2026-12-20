@@ -1,0 +1,148 @@
+{
+    "name": "technics.az80",
+    "transport": "rfcomm",
+    "deviceName": "Technics EAH-AZ80",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 03 00 D6 0C 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 03 00 D6 0C 01"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 40 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 0A 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "05 5d",
+                        "05 00 d6 0c 00 00 41 05 5d 05 00 d6 0c 00 01 50 05 5b 04 00 40 00 00 5f"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 65
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 95
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "05 5b 06 00 0a 00 00 00 64 32"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 03 00 68 00 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 125
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 05 00 0B 00 01 64 32"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 125
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 04 00 39 00 20 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 125
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 0A 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "05 5b 06 00 0a 00 00 01 64 32"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 0A 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "05 5b 06 00 0a 00 00 00 ff 32"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        }
+    ]
+}
