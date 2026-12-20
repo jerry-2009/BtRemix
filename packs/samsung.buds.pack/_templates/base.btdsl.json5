@@ -1,0 +1,27 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。 需 samsung.buds.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "samsung.buds.driver",
+        "config": "$config"
+    },
+    "actions": {},
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

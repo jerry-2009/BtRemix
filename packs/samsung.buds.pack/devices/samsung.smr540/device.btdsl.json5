@@ -1,0 +1,37 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc2.btdsl.json5"
+    ],
+    "$params": {
+        "id": "samsung.smr540",
+        "model": "Galaxy Buds4",
+        "brand": "Samsung",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:(?:Samsung *)?Galaxy *Buds *4(?: *\\([A-F0-9]{4}\\))?|SM-?R540)$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "2e73a4ad-332d-41fc-90e2-16bef06523f2",
+            "bonded": true
+        },
+        "config": {
+            "live": false,
+            "legacy": false,
+            "modes": 2,
+            "extCharging": -1
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "2e73a4ad-332d-41fc-90e2-16bef06523f2"
+    }
+}

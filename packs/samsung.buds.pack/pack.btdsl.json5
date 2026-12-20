@@ -1,0 +1,42 @@
+{
+    "id": "samsung.buds.pack",
+    "version": "1.0.0",
+    "displayName": "Samsung Galaxy Buds 合集",
+    "author": "FusionBT",
+    "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。 需 samsung.buds.driver。",
+    "devices": [
+        {
+            "source": "devices/samsung.smr510/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr177/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr400/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr180/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr190/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr530/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr630/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr410/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr420/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr540/device.btdsl.json5"
+        },
+        {
+            "source": "devices/samsung.smr640/device.btdsl.json5"
+        }
+    ]
+}

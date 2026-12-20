@@ -1,0 +1,37 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "samsung.smr640",
+        "model": "Galaxy Buds4 Pro",
+        "brand": "Samsung",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:(?:Samsung *)?Galaxy *Buds *4 *Pro(?: *\\([A-F0-9]{4}\\))?|SM-?R640)$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "2e73a4ad-332d-41fc-90e2-16bef06523f2",
+            "bonded": true
+        },
+        "config": {
+            "live": false,
+            "legacy": false,
+            "modes": 3,
+            "extCharging": -1
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "2e73a4ad-332d-41fc-90e2-16bef06523f2"
+    }
+}

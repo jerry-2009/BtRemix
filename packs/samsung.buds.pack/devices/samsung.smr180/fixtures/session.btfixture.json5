@@ -1,0 +1,99 @@
+{
+    "name": "samsung.smr180",
+    "transport": "rfcomm",
+    "deviceName": "Galaxy Buds Live",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "fd 0b",
+                        "00 60 00 50 41 00 00 00 5f 04 07 63 dd fd 04 00 9b 00 11 c4 dd"
+                    ]
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "fd 06 00 88 01 02 23 a8 1d dd"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 95
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "fd 04 00 98 01 63 81 dd"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "fd 04 00 9b 01 30 d4 dd"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "off"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "fd 04 00 98 00 42 91 dd"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "fd 04 00 9b 00 11 ff dd"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        }
+    ]
+}

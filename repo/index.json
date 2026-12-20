@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:51:37Z",
+  "updatedAt": "2026-12-20T16:52:38Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -99,6 +99,18 @@
       "url": "drivers/rose.ceramicsx.driver/rose.ceramicsx.driver-1.0.0.drpkg",
       "sha256": "554d01bb0e68e5b93973d1a0f99f783834c078f1122c16d2305bfbd0f6c46af3",
       "sizeBytes": 1775,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "samsung.buds.driver",
+      "displayName": "Galaxy Buds",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。",
+      "url": "drivers/samsung.buds.driver/samsung.buds.driver-1.0.0.drpkg",
+      "sha256": "1d9af6291b337b28d060c7a856a35b05f080f9c9c8492be183b89df5c2cb60c5",
+      "sizeBytes": 2193,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -446,6 +458,103 @@
       "url": "devices/rose.ceramicsx.pack/rose.ceramicsx.pack-1.0.0.dcpkg",
       "sha256": "30c435a543b5840257d477fa88c002370b2c4bf547754f04add64d1a7b480d38",
       "sizeBytes": 1709,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "samsung.buds.pack",
+      "displayName": "Samsung Galaxy Buds 合集",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。 需 samsung.buds.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "samsung.buds.driver",
+      "driverRefs": ["samsung.buds.driver"],
+      "deviceCount": 11,
+      "devices": [
+        {
+          "id": "samsung.smr510",
+          "displayName": "Galaxy Buds2 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr177",
+          "displayName": "Galaxy Buds2",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr400",
+          "displayName": "Galaxy Buds FE",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr180",
+          "displayName": "Galaxy Buds Live",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr190",
+          "displayName": "Galaxy Buds Pro",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr530",
+          "displayName": "Galaxy Buds3",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr630",
+          "displayName": "Galaxy Buds3 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr410",
+          "displayName": "Galaxy Buds Core",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr420",
+          "displayName": "Galaxy Buds3 FE",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr540",
+          "displayName": "Galaxy Buds4",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "samsung.smr640",
+          "displayName": "Galaxy Buds4 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "samsung.buds.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/samsung.buds.pack/samsung.buds.pack-1.0.0.dcpkg",
+      "sha256": "fa074af95718a101cf83bae50673a6ed5a2af861f8fb1c8055cb8a8b4ee5992d",
+      "sizeBytes": 18028,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
