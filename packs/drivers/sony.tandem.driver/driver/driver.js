@@ -67,6 +67,12 @@
         const p = raw.slice(6);
         if (pending && !pending.write && p[0] === pending.data[0] + 1 && p[1] === pending.data[1]) {
             pending.done(p);
+        } else if (config.retryInitOnCommand === true && !s.initRetried &&
+            pending?.data[0] === 0 && pending.data[1] === 0 && p[0] !== 1) {
+            // HyperEars 4b5ab1a SonyEarbudAdapter: ACK unsolicited traffic first.
+            // Repeat the pending GET once without extending its deadline.
+            s.initRetried = true;
+            send(T1, pending.seq, pending.data);
         } else if (s.version) {
             // Only unsolicited notifications may change state outside a transaction.
             const item = s.reads.find(r => r.get[0] + 3 === p[0] &&

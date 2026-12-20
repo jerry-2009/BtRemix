@@ -7,6 +7,12 @@
             steps: [
                 {"op": "connect"},
                 {"op": "assertTx", "hex": "3E 0C 00 00 00 00 02 00 00 0E 3C"},
+                // HyperEars SonyEarbudAdapterTest: A5 may precede the init reply.
+                {"op": "rx", "hex": "3E 0C 00 00 00 00 04 A5 01 00 02 B8 3C"},
+                {"op": "assertTx", "hex": "3E 01 01 00 00 00 00 02 3C"},
+                {"op": "assertTx", "hex": "3E 0C 00 00 00 00 02 00 00 0E 3C"},
+                {"op": "rx", "hex": "3E 0C 01 00 00 00 04 A5 01 00 02 B9 3C"},
+                {"op": "assertTx", "hex": "3E 01 00 00 00 00 00 01 3C"},
                 {"op": "rx", "hex": "3E 0C 00 00 00 00 04 01 00 70 10 91 3C"},
                 {"op": "assertTx", "hex": "3E 01 01 00 00 00 00 02 3C"},
                 {"op": "assertTx", "hex": "3E 0C 01 00 00 00 02 06 00 15 3C"},

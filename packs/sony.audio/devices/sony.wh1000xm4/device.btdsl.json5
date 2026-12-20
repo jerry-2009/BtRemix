@@ -27,7 +27,8 @@
         ],
         "capabilities": ["battery", "anc", "eq", "audio", "wear"],
         "inquiry": "v1",
-        "description": "需安装 sony.tandem.driver。根据设备实际应答显示可用功能。",
+        "description": "需安装 sony.tandem.driver 1.0.2，支持握手前收到设备命令时重试一次。根据设备实际应答显示可用功能。",
     },
+    "driverRef": {"config": {"retryInitOnCommand": true}},
     "melody": {"support": {"productId": "0x0D58"}},
 }

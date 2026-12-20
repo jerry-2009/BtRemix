@@ -1,7 +1,7 @@
 // Catalog: SonyPods ColorOS a37e004. Control profiles: BudsLink / MelodyLink Sony configs.
 {
     "id": "sony.audio",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "displayName": "Sony 耳机与音响合集",
     "author": "FusionBT",
     "description": "收录 63 款设备，需安装 Sony Tandem 通用驱动。22 款按型号配置控制项，其他型号仅在支持 Tandem 时读取电量与固件。",
