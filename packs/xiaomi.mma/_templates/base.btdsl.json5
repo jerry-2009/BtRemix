@@ -1,0 +1,201 @@
+// Base template for Xiaomi / Redmi / ZMI MMA/RCSP v7 definitions.
+// Aligned with MiEarphonePC v2.1.0 and reusing standalone xiaomi.mma.driver (3.0.0).
+{
+  $params: {
+    deviceType: "earbuds",
+    brand: "Xiaomi",
+    melodyName: "$displayName",
+    capabilities: ["authentication", "battery", "eq", "audio"],
+  },
+  manifest: {
+    id: "$id",
+    displayName: "$displayName",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    deviceType: "$deviceType",
+    description: "$description",
+    // Melody supplies the phone-side spatial audio toggle independently of device firmware.
+    capabilities: { $prepend: "$capabilities", $append: ["spatial"] },
+    requires: ["driver.sandbox.v1"],
+    matchers: "$matchers",
+  },
+  melody: {
+    support: {
+      mode: "bridge",
+      name: "$melodyName",
+      brand: "$brand",
+      productType: 1,
+      uuid: "0000fd2d-0000-1000-8000-00805f9b34fb",
+      supportSpp: false,
+      suppressMelodyTransport: true,
+    },
+    panel: {
+      sectionTitle: "高级功能",
+      hideSections: ["devices", "control", "other", "earphone", "about", "my", "guide"],
+      hideKeys: [],
+      greyKeys: [],
+    },
+    bindings: {
+      battery: {
+        left: "battery.left",
+        right: "battery.right",
+        case: "battery.case",
+        leftCharging: "battery.leftCharging",
+        rightCharging: "battery.rightCharging",
+        caseCharging: "battery.caseCharging",
+      },
+    },
+  },
+  driverRef: {
+    id: "xiaomi.mma.driver",
+    config: {
+      linkKeyHex: "112233332211",
+      fallbackLinkKeysHex: ["06775f87918dd423005df1d8cf0c142b"],
+      authMode: "auto",
+    },
+  },
+  protocol: {
+    transport: {
+      type: "rfcomm",
+      service: "0000FD2D-0000-1000-8000-00805F9B34FB",
+      fallbackServices: [
+        "00001101-0000-1000-8000-008584D01810",
+        "00001101-0000-1000-8000-00805F9B34FB",
+      ],
+      bonded: true,
+    },
+  },
+  enums: {
+    authMode: [
+      { key: "none", code: 0, label: "无" },
+      { key: "framed", code: 1, label: "RCSP 帧模式" },
+      { key: "raw", code: 2, label: "原始数据流" },
+    ],
+    eqPreset: [
+      { key: "default", code: 0, label: "默认" },
+      { key: "vocal", code: 1, label: "人声" },
+      { key: "rock", code: 2, label: "摇滚" },
+      { key: "classic", code: 3, label: "古典" },
+      { key: "pop", code: 4, label: "流行" },
+      { key: "bass", code: 5, label: "低音增强" },
+      { key: "treble", code: 6, label: "高音增强" },
+      { key: "volumeBoost", code: 7, label: "音量增强" },
+      { key: "custom", code: 10, label: "自定义" },
+    ],
+  },
+  states: {
+    authenticated: {
+      type: "boolean",
+      displayName: "已认证",
+      default: false,
+    },
+    authMode: {
+      type: "enum",
+      displayName: "认证方式",
+      default: "none",
+      enumRef: "authMode",
+    },
+    "device.name": {
+      type: "string",
+      displayName: "设备名称",
+      default: "",
+    },
+    "device.brand": {
+      type: "string",
+      displayName: "品牌",
+      default: "",
+    },
+    "device.model": {
+      type: "string",
+      displayName: "型号",
+      default: "",
+    },
+    "device.firmwareVersion": {
+      type: "string",
+      displayName: "固件版本",
+      default: "",
+    },
+    "device.serialNumber": {
+      type: "string",
+      displayName: "序列号",
+      default: "",
+    },
+    "battery.left": {
+      type: "integer",
+      displayName: "左耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.right": {
+      type: "integer",
+      displayName: "右耳",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.case": {
+      type: "integer",
+      displayName: "充电盒",
+      unit: "%",
+      default: 0,
+      min: 0,
+      max: 100,
+      step: 1,
+    },
+    "battery.leftCharging": {
+      type: "boolean",
+      displayName: "左耳充电状态",
+      default: false,
+    },
+    "battery.rightCharging": {
+      type: "boolean",
+      displayName: "右耳充电状态",
+      default: false,
+    },
+    "battery.caseCharging": {
+      type: "boolean",
+      displayName: "充电盒充电状态",
+      default: false,
+    },
+    "eq.preset": {
+      type: "enum",
+      displayName: "均衡器",
+      default: "default",
+      enumRef: "eqPreset",
+    },
+    "audio.lowLatency": {
+      type: "boolean",
+      displayName: "低延迟模式",
+      default: false,
+    },
+  },
+  actions: {
+    "battery.refresh": {
+      displayName: "刷新电量",
+    },
+    "device.refreshAll": {
+      displayName: "刷新全部状态",
+    },
+    "eq.setPreset": {
+      displayName: "设置均衡器",
+      parameters: [
+        { name: "preset", type: "enum", enumRef: "eqPreset" },
+      ],
+    },
+    "audio.setLowLatency": {
+      displayName: "设置低延迟模式",
+      parameters: [
+        { name: "enabled", type: "boolean" },
+      ],
+    },
+  },
+  ui: {
+    title: "$displayName",
+    children: [],
+  },
+}

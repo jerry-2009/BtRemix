@@ -7,7 +7,7 @@
   manifest: {
     id: "cleer.arc3",
     displayName: "Cleer ARC 3",
-    version: "2.2.1",
+    version: "2.2.2",
     schemaVersion: 7,
     runtimeApi: 3,
     author: "FusionBT",

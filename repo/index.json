@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T07:13:57Z",
+  "updatedAt": "2026-12-20T07:57:19Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -47,7 +47,7 @@
     {
       "id": "cleer.arc3",
       "displayName": "Cleer ARC 3",
-      "version": "2.2.1",
+      "version": "2.2.2",
       "author": "FusionBT",
       "description": "支持电量、降噪、均衡器、杜比空间音频和 LDAC。需安装 cleer.v5.driver 1.2.0，部分功能因型号和固件而异。",
       "deviceType": "earbuds",
@@ -64,9 +64,9 @@
           "capabilities": ["battery", "anc", "eq", "spatial", "audio"]
         }
       ],
-      "url": "devices/cleer.arc3/cleer.arc3-2.2.1.dcpkg",
-      "sha256": "11116e256801207e8a592958408094a7269bdaf0b0684a79a476b6e514f2917a",
-      "sizeBytes": 3978,
+      "url": "devices/cleer.arc3/cleer.arc3-2.2.2.dcpkg",
+      "sha256": "2fea288d4f3fbac5367606d6039293b47ed861d58b012c07da4a03d35f96f77d",
+      "sizeBytes": 227755,
       "packageFormat": 1,
       "schemaVersion": 7,
       "minRuntime": null
@@ -534,28 +534,280 @@
     },
     {
       "id": "xiaomi.mma",
-      "displayName": "小米 / Redmi 耳机 (MMA)",
-      "version": "3.1.1",
+      "displayName": "小米 / Redmi 耳机合集 (MMA)",
+      "version": "4.0.0",
       "author": "FusionBT",
-      "description": "适用于小米、Redmi 和紫米耳机，支持降噪、通透、均衡器、空间音频和查找耳机。需安装 xiaomi.mma.driver 3.0.0，部分功能因型号和固件而异。",
-      "deviceType": "earbuds",
-      "capabilities": ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"],
+      "description": "收录 36 款带产品图的 Xiaomi / Redmi 耳机及 1 个通用回退配置，需安装 xiaomi.mma.driver 3.0.0。各型号按协议能力位裁剪控制项，部分功能因固件而异。",
+      "deviceType": null,
+      "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"],
       "driverRef": "xiaomi.mma.driver",
       "driverRefs": ["xiaomi.mma.driver"],
-      "deviceCount": 1,
+      "deviceCount": 37,
       "devices": [
         {
           "id": "xiaomi.mma",
           "displayName": "小米 / Redmi 耳机 (MMA)",
           "deviceType": "earbuds",
           "driverRef": "xiaomi.mma.driver",
-          "capabilities": ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"]
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_4",
+          "displayName": "Redmi Buds 4",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_4_active",
+          "displayName": "Redmi Buds 4 活力版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_4_harry_potter",
+          "displayName": "Redmi Buds 4 哈利波特版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_4_pro",
+          "displayName": "Redmi Buds 4 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_5",
+          "displayName": "Redmi Buds 5",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_5_aape",
+          "displayName": "Redmi Buds 5 AAPE 潮流限定版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_5_pro",
+          "displayName": "Redmi Buds 5 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_5_pro_gaming",
+          "displayName": "Redmi Buds 5 Pro 电竞版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6",
+          "displayName": "Redmi Buds 6",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6_active",
+          "displayName": "Redmi Buds 6 活力版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6_lite",
+          "displayName": "Redmi Buds 6 青春版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6_play",
+          "displayName": "Redmi Buds 6 Play / SE",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6_pro",
+          "displayName": "Redmi Buds 6 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6_pro_gaming",
+          "displayName": "Redmi Buds 6 Pro 电竞版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_6s",
+          "displayName": "Redmi Buds 6S",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_7s",
+          "displayName": "REDMI Buds 7S",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_8",
+          "displayName": "REDMI Buds 8",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_8_active",
+          "displayName": "REDMI Buds 8 活力版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_8_lite",
+          "displayName": "REDMI Buds 8 青春版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.buds_8_pro",
+          "displayName": "REDMI Buds 8 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "redmi.headphones_neo",
+          "displayName": "REDMI 头戴降噪耳机",
+          "deviceType": "headphones",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "xiaomi.air4_se",
+          "displayName": "Xiaomi Air4 SE",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.bone_conduction_2",
+          "displayName": "Xiaomi 骨传导耳机 2",
+          "deviceType": "headphones",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_3",
+          "displayName": "Xiaomi Buds 3",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_3_mickey",
+          "displayName": "Xiaomi Buds 3 米奇定制版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_3_pro",
+          "displayName": "Xiaomi Buds 3 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_3_star_wars",
+          "displayName": "Xiaomi Buds 3 星球大战版",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_4",
+          "displayName": "Xiaomi Buds 4",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_4_pro",
+          "displayName": "Xiaomi Buds 4 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_5",
+          "displayName": "Xiaomi Buds 5",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_5_pro",
+          "displayName": "Xiaomi Buds 5 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_5_pro_wifi",
+          "displayName": "Xiaomi Buds 5 Pro Wi-Fi",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.buds_6",
+          "displayName": "Xiaomi Buds 6",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.clip",
+          "displayName": "Xiaomi 开放式耳机 Clip",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.openwear_stereo",
+          "displayName": "Xiaomi 开放式耳机",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
+        },
+        {
+          "id": "xiaomi.openwear_stereo_pro",
+          "displayName": "Xiaomi 开放式耳机 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "eq", "audio", "find-device", "spatial"]
         }
       ],
-      "url": "devices/xiaomi.mma/xiaomi.mma-3.1.1.dcpkg",
-      "sha256": "29a5344b569180d46248698df60007ba08b21345226d4dc98c9c5d116a22c11f",
-      "sizeBytes": 3893,
-      "packageFormat": 1,
+      "url": "devices/xiaomi.mma/xiaomi.mma-4.0.0.dcpkg",
+      "sha256": "e5d268ccb6ebaecb1ff928bd342fc43c0d7d4ccee13da10842eb0729268911a4",
+      "sizeBytes": 7935561,
+      "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
     }

@@ -1,0 +1,143 @@
+// Open-ear / clip-on earbuds with device spatial audio & head tracking, NO ANC.
+{
+  $extends: "base.btdsl.json5",
+  $params: {
+    capabilities: ["authentication", "battery", "eq", "audio", "find-device"],
+  },
+  states: {
+    "audio.spatial": {
+      type: "boolean",
+      displayName: "空间音频",
+      default: false,
+    },
+    "audio.headTracking": {
+      type: "boolean",
+      displayName: "头部追踪",
+      default: false,
+    },
+    "audio.multipoint": {
+      type: "boolean",
+      displayName: "双设备连接",
+      default: false,
+    },
+    "call.autoAnswer": {
+      type: "boolean",
+      displayName: "自动接听来电",
+      default: false,
+    },
+  },
+  actions: {
+    "audio.setSpatial": {
+      displayName: "设置空间音频",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setHeadTracking": {
+      displayName: "设置头部追踪",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setMultipoint": {
+      displayName: "设置双设备连接",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "call.setAutoAnswer": {
+      displayName: "设置自动接听来电",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "device.findLeft": { displayName: "查找左耳" },
+    "device.findRight": { displayName: "查找右耳" },
+    "device.findBoth": { displayName: "查找双耳" },
+    "device.findStop": { displayName: "停止响铃" },
+  },
+  ui: {
+    children: [
+      {
+        type: "section",
+        title: "电量",
+        melodyPresentation: "hidden",
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "progress", state: "battery.case" },
+        ],
+      },
+      {
+        type: "section",
+        title: "音效",
+        children: [
+          {
+            type: "segmented", state: "eq.preset", action: "eq.setPreset",
+            options: ["default", "vocal", "rock", "classic", "pop", "bass", "treble", "volumeBoost", "custom"],
+          },
+          { type: "switch", state: "audio.spatial", action: "audio.setSpatial" },
+          {
+            type: "switch", state: "audio.headTracking", action: "audio.setHeadTracking",
+            visibleWhen: { state: "audio.spatial" },
+          },
+          { type: "switch", state: "audio.lowLatency", action: "audio.setLowLatency" },
+        ],
+      },
+      {
+        type: "section",
+        title: "更多设置",
+        melodyPresentation: "link",
+        linkTarget: "multipoint",
+        children: [
+          {
+            type: "section",
+            title: "连接与通话",
+            children: [
+              { type: "switch", state: "audio.multipoint", action: "audio.setMultipoint" },
+              { type: "switch", state: "call.autoAnswer", action: "call.setAutoAnswer" },
+            ],
+          },
+          { type: "button", label: "刷新设置", action: "device.refreshAll" },
+        ],
+      },
+      {
+        type: "section",
+        title: "查找耳机",
+        melodyPresentation: "link",
+        linkTarget: "gestures",
+        children: [
+          { type: "text", text: "耳机会发出响铃声，请先确认无人佩戴。" },
+          { type: "button", label: "查找左耳", action: "device.findLeft" },
+          { type: "button", label: "查找右耳", action: "device.findRight" },
+          { type: "button", label: "查找双耳", action: "device.findBoth" },
+          { type: "button", label: "停止响铃", action: "device.findStop" },
+        ],
+      },
+      {
+        type: "section",
+        title: "设备信息与调试",
+        melodyPresentation: "link",
+        linkTarget: "device",
+        children: [
+          {
+            type: "section",
+            title: "设备信息",
+            children: [
+              { type: "value", state: "device.name" },
+              { type: "value", state: "device.brand" },
+              { type: "value", state: "device.model" },
+              { type: "value", state: "device.firmwareVersion" },
+              { type: "value", state: "device.serialNumber" },
+            ],
+          },
+          {
+            type: "section",
+            title: "连接诊断",
+            children: [
+              { type: "text", text: "认证状态：已认证", visibleWhen: { state: "authenticated" } },
+              { type: "text", text: "认证状态：未认证", visibleWhen: { eq: [{ state: "authenticated" }, false] } },
+              { type: "text", text: "认证方式：无", visibleWhen: { eq: [{ state: "authMode" }, "none"] } },
+              { type: "text", text: "认证方式：RCSP 帧模式", visibleWhen: { eq: [{ state: "authMode" }, "framed"] } },
+              { type: "text", text: "认证方式：原始数据流", visibleWhen: { eq: [{ state: "authMode" }, "raw"] } },
+            ],
+          },
+          { type: "button", label: "刷新全部状态", action: "device.refreshAll" },
+          { type: "button", label: "刷新电量", action: "battery.refresh" },
+        ],
+      },
+    ],
+  },
+}

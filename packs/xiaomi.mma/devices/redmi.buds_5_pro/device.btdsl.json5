@@ -1,0 +1,41 @@
+{
+  "$extends": "../../_templates/profile-full.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_5_pro",
+    "displayName": "Redmi Buds 5 Pro",
+    "melodyName": "Redmi Buds 5 Pro",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 5 Pro，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、空间音频和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 5 Pro",
+        "priority": 145
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*5\\s*pro$",
+        "priority": 125
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20588,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20589,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20590,
+        "priority": 250
+      }
+    ]
+  }
+}

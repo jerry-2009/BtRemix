@@ -1,0 +1,23 @@
+{
+  "$extends": "../../_templates/profile-anc-standard.btdsl.json5",
+  "$params": {
+    "id": "xiaomi.buds_3_mickey",
+    "displayName": "Xiaomi Buds 3 米奇定制版",
+    "melodyName": "Xiaomi Buds 3 米奇定制版",
+    "brand": "Xiaomi",
+    "deviceType": "earbuds",
+    "description": "Xiaomi Buds 3 米奇定制版，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、均衡器和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Xiaomi Buds 3 米奇定制版",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^xiaomi\\s*buds\\s*3.*(米奇|mickey|disney).*$",
+        "priority": 130
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "$extends": "../../_templates/profile-anc-lite.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_8_lite",
+    "displayName": "REDMI Buds 8 青春版",
+    "melodyName": "REDMI Buds 8 青春版",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "REDMI Buds 8 青春版 / Lite，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、均衡器和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "REDMI Buds 8 青春版",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "REDMI Buds 8 Lite",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*8\\s*(青春版|lite)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20719,
+        "priority": 250
+      }
+    ]
+  }
+}

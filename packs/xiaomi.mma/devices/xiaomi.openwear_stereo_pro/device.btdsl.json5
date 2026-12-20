@@ -1,0 +1,40 @@
+{
+  "$extends": "../../_templates/profile-open-spatial.btdsl.json5",
+  "$params": {
+    "id": "xiaomi.openwear_stereo_pro",
+    "displayName": "Xiaomi 开放式耳机 Pro",
+    "melodyName": "Xiaomi 开放式耳机 Pro",
+    "brand": "Xiaomi",
+    "deviceType": "earbuds",
+    "description": "Xiaomi 开放式耳机 Pro，需安装 xiaomi.mma.driver 3.0.0。支持电量、均衡器、空间音频、头部追踪和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Xiaomi 开放式耳机 Pro",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Xiaomi OpenWear Stereo Pro",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^xiaomi\\s*(开放式耳机|openwear\\s*stereo)\\s*pro$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20664,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20695,
+        "priority": 250
+      }
+    ]
+  }
+}

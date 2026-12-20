@@ -1,0 +1,23 @@
+{
+  "$extends": "../../_templates/profile-full.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_8",
+    "displayName": "REDMI Buds 8",
+    "melodyName": "REDMI Buds 8",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "REDMI Buds 8，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、空间音频和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "REDMI Buds 8",
+        "priority": 140
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*8$",
+        "priority": 120
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$extends": "../../_templates/profile-basic.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_6_active",
+    "displayName": "Redmi Buds 6 活力版",
+    "melodyName": "Redmi Buds 6 活力版",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 6 活力版 / Active，需安装 xiaomi.mma.driver 3.0.0。支持电量、均衡器、低延迟和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 活力版",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 Active",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*6\\s*(活力版|active)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20616,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20617,
+        "priority": 250
+      }
+    ]
+  }
+}

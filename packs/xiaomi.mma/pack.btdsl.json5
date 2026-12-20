@@ -1,0 +1,120 @@
+{
+  "id": "xiaomi.mma",
+  "version": "4.0.0",
+  "displayName": "小米 / Redmi 耳机合集 (MMA)",
+  "author": "FusionBT",
+  "description": "收录 36 款带产品图的 Xiaomi / Redmi 耳机及 1 个通用回退配置，需安装 xiaomi.mma.driver 3.0.0。各型号按协议能力位裁剪控制项，部分功能因固件而异。",
+  "devices": [
+    {
+      "source": "devices/xiaomi.mma/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_4/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_4_active/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_4_harry_potter/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_4_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_5/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_5_aape/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_5_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_5_pro_gaming/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6_active/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6_lite/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6_play/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6_pro_gaming/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_6s/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_7s/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_8/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_8_active/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_8_lite/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.buds_8_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/redmi.headphones_neo/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.air4_se/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.bone_conduction_2/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_3/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_3_mickey/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_3_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_3_star_wars/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_4/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_4_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_5/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_5_pro/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_5_pro_wifi/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.buds_6/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.clip/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.openwear_stereo/device.btdsl.json5"
+    },
+    {
+      "source": "devices/xiaomi.openwear_stereo_pro/device.btdsl.json5"
+    }
+  ]
+}

@@ -1,41 +1,11 @@
-// Xiaomi / Redmi / ZMI MMA/RCSP v7 Definition source compiled via `:tools:btxc`.
-// Aligned with MiEarphonePC v2.1.0 (official APK 1.39.0 channel order, kConst6 seed, CommonConfig IDs).
+// Full flagship Xiaomi / Redmi ANC + spatial audio + wear + find-device profile.
+// Exact feature parity with legacy standalone xiaomi.mma 3.1.1.
 {
-  manifest: {
-    id: "xiaomi.mma",
-    displayName: "小米 / Redmi 耳机 (MMA)",
-    version: "3.1.1",
-    schemaVersion: 7,
-    runtimeApi: 3,
-    author: "FusionBT",
-    deviceType: "earbuds",
-    description: "适用于小米、Redmi 和紫米耳机，支持降噪、通透、均衡器、空间音频和查找耳机。需安装 xiaomi.mma.driver 3.0.0，部分功能因型号和固件而异。",
-    capabilities: ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"],
-    requires: ["driver.sandbox.v1"],
-    matchers: [
-      {
-        type: "nameRegex",
-        value: "(?i).*(xiaomi|redmi|mi\\s+|zmi).*(buds|earbuds|earphone|flipbuds|air|purpods).*",
-        priority: 60,
-      },
-    ],
+  $extends: "base.btdsl.json5",
+  $params: {
+    capabilities: ["authentication", "battery", "anc", "eq", "audio", "wear", "find-device"],
   },
   melody: {
-    support: {
-      mode: "bridge",
-      name: "Xiaomi / Redmi Buds",
-      brand: "Xiaomi",
-      productType: 1,
-      uuid: "0000fd2d-0000-1000-8000-00805f9b34fb",
-      supportSpp: false,
-      suppressMelodyTransport: true,
-    },
-    panel: {
-      sectionTitle: "高级功能",
-      hideSections: ["devices", "control", "other", "earphone", "about", "my", "guide"],
-      hideKeys: [],
-      greyKeys: [],
-    },
     anc: {
       uiVersion: 1,
       modes: [
@@ -45,14 +15,6 @@
       ],
     },
     bindings: {
-      battery: {
-        left: "battery.left",
-        right: "battery.right",
-        case: "battery.case",
-        leftCharging: "battery.leftCharging",
-        rightCharging: "battery.rightCharging",
-        caseCharging: "battery.caseCharging",
-      },
       anc: {
         modeState: "ancMode",
         modeAction: "anc.setMode",
@@ -60,31 +22,7 @@
       },
     },
   },
-  driverRef: {
-    id: "xiaomi.mma.driver",
-    config: {
-      linkKeyHex: "112233332211",
-      fallbackLinkKeysHex: ["06775f87918dd423005df1d8cf0c142b"],
-      authMode: "auto",
-    },
-  },
-  protocol: {
-    transport: {
-      type: "rfcomm",
-      service: "0000FD2D-0000-1000-8000-00805F9B34FB",
-      fallbackServices: [
-        "00001101-0000-1000-8000-008584D01810",
-        "00001101-0000-1000-8000-00805F9B34FB",
-      ],
-      bonded: true,
-    },
-  },
   enums: {
-    authMode: [
-      { key: "none", code: 0, label: "无" },
-      { key: "framed", code: 1, label: "RCSP 帧模式" },
-      { key: "raw", code: 2, label: "原始数据流" },
-    ],
     ancMode: [
       { key: "off", code: 0, label: "关闭" },
       { key: "anc", code: 1, label: "降噪" },
@@ -107,17 +45,6 @@
       { key: "vocal", code: 1, label: "人声增强" },
       { key: "env", code: 2, label: "环境音增强" },
     ],
-    eqPreset: [
-      { key: "default", code: 0, label: "默认" },
-      { key: "vocal", code: 1, label: "人声" },
-      { key: "rock", code: 2, label: "摇滚" },
-      { key: "classic", code: 3, label: "古典" },
-      { key: "pop", code: 4, label: "流行" },
-      { key: "bass", code: 5, label: "低音增强" },
-      { key: "treble", code: 6, label: "高音增强" },
-      { key: "volumeBoost", code: 7, label: "音量增强" },
-      { key: "custom", code: 10, label: "自定义" },
-    ],
     sceneMode: [
       { key: "off", code: 0, label: "关闭" },
       { key: "standard", code: 1, label: "标准" },
@@ -128,84 +55,6 @@
     ],
   },
   states: {
-    authenticated: {
-      type: "boolean",
-      displayName: "已认证",
-      default: false,
-    },
-    authMode: {
-      type: "enum",
-      displayName: "认证方式",
-      default: "none",
-      enumRef: "authMode",
-    },
-    "device.name": {
-      type: "string",
-      displayName: "设备名称",
-      default: "",
-    },
-    "device.brand": {
-      type: "string",
-      displayName: "品牌",
-      default: "",
-    },
-    "device.model": {
-      type: "string",
-      displayName: "型号",
-      default: "",
-    },
-    "device.firmwareVersion": {
-      type: "string",
-      displayName: "固件版本",
-      default: "",
-    },
-    "device.serialNumber": {
-      type: "string",
-      displayName: "序列号",
-      default: "",
-    },
-    "battery.left": {
-      type: "integer",
-      displayName: "左耳",
-      unit: "%",
-      default: 0,
-      min: 0,
-      max: 100,
-      step: 1,
-    },
-    "battery.right": {
-      type: "integer",
-      displayName: "右耳",
-      unit: "%",
-      default: 0,
-      min: 0,
-      max: 100,
-      step: 1,
-    },
-    "battery.case": {
-      type: "integer",
-      displayName: "充电盒",
-      unit: "%",
-      default: 0,
-      min: 0,
-      max: 100,
-      step: 1,
-    },
-    "battery.leftCharging": {
-      type: "boolean",
-      displayName: "左耳充电状态",
-      default: false,
-    },
-    "battery.rightCharging": {
-      type: "boolean",
-      displayName: "右耳充电状态",
-      default: false,
-    },
-    "battery.caseCharging": {
-      type: "boolean",
-      displayName: "充电盒充电状态",
-      default: false,
-    },
     ancMode: {
       type: "enum",
       displayName: "降噪模式",
@@ -234,12 +83,6 @@
       displayName: "个性化降噪",
       default: false,
     },
-    "eq.preset": {
-      type: "enum",
-      displayName: "均衡器",
-      default: "default",
-      enumRef: "eqPreset",
-    },
     "audio.spatial": {
       type: "boolean",
       displayName: "空间音频",
@@ -255,11 +98,6 @@
       displayName: "场景音效",
       default: "off",
       enumRef: "sceneMode",
-    },
-    "audio.lowLatency": {
-      type: "boolean",
-      displayName: "低延迟模式",
-      default: false,
     },
     "audio.multipoint": {
       type: "boolean",
@@ -283,115 +121,61 @@
     },
   },
   actions: {
-    "battery.refresh": {
-      displayName: "刷新电量",
-    },
-    "device.refreshAll": {
-      displayName: "刷新全部状态",
-    },
-    "anc.refresh": {
-      displayName: "刷新降噪状态",
-    },
+    "anc.refresh": { displayName: "刷新降噪状态" },
     "anc.setMode": {
       displayName: "设置降噪模式",
-      parameters: [
-        { name: "value", type: "enum", enumRef: "ancControlMode" },
-      ],
+      parameters: [{ name: "value", type: "enum", enumRef: "ancControlMode" }],
     },
     "anc.setLevel": {
       displayName: "设置降噪强度",
-      parameters: [
-        { name: "value", type: "enum", enumRef: "ancLevel" },
-      ],
+      parameters: [{ name: "value", type: "enum", enumRef: "ancLevel" }],
     },
     "anc.setTransparencyLevel": {
       displayName: "设置通透模式",
-      parameters: [
-        { name: "value", type: "enum", enumRef: "transparencyLevel" },
-      ],
+      parameters: [{ name: "value", type: "enum", enumRef: "transparencyLevel" }],
     },
     "anc.setAdaptive": {
       displayName: "设置自适应降噪",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "anc.setPersonalized": {
       displayName: "设置个性化降噪",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
-    },
-    "eq.setPreset": {
-      displayName: "设置均衡器",
-      parameters: [
-        { name: "preset", type: "enum", enumRef: "eqPreset" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "audio.setSpatial": {
       displayName: "设置空间音频",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "audio.setHeadTracking": {
       displayName: "设置头部追踪",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "audio.setSceneMode": {
       displayName: "设置场景音效",
-      parameters: [
-        { name: "value", type: "enum", enumRef: "sceneMode" },
-      ],
-    },
-    "audio.setLowLatency": {
-      displayName: "设置低延迟模式",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "value", type: "enum", enumRef: "sceneMode" }],
     },
     "audio.setMultipoint": {
       displayName: "设置双设备连接",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "audio.setAdaptiveVolume": {
       displayName: "设置自适应音量",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "wear.setAutoPause": {
       displayName: "设置摘下耳机自动暂停",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
     "call.setAutoAnswer": {
       displayName: "设置自动接听来电",
-      parameters: [
-        { name: "enabled", type: "boolean" },
-      ],
+      parameters: [{ name: "enabled", type: "boolean" }],
     },
-    "device.findLeft": {
-      displayName: "查找左耳",
-    },
-    "device.findRight": {
-      displayName: "查找右耳",
-    },
-    "device.findBoth": {
-      displayName: "查找双耳",
-    },
-    "device.findStop": {
-      displayName: "停止响铃",
-    },
+    "device.findLeft": { displayName: "查找左耳" },
+    "device.findRight": { displayName: "查找右耳" },
+    "device.findBoth": { displayName: "查找双耳" },
+    "device.findStop": { displayName: "停止响铃" },
   },
-
   ui: {
-    title: "小米 / Redmi 耳机",
     children: [
       {
         type: "section",
@@ -407,7 +191,6 @@
         type: "section",
         title: "降噪与通透",
         children: [
-          // Melody routes the mode to its native control. Manual ANC levels use an enum.
           {
             type: "segmented", state: "ancMode", action: "anc.setMode",
             options: ["off", "anc", "transparency"],
@@ -456,7 +239,6 @@
             children: [
               { type: "switch", state: "anc.adaptive", action: "anc.setAdaptive" },
               { type: "switch", state: "anc.personalized", action: "anc.setPersonalized" },
-              // An inline anc.* row would be consumed by Melody's native mode selector.
               {
                 type: "segmented", state: "anc.transparencyLevel", action: "anc.setTransparencyLevel",
                 options: ["standard", "vocal", "env"],

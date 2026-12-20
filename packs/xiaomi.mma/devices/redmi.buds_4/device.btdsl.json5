@@ -1,0 +1,41 @@
+{
+  "$extends": "../../_templates/profile-anc-standard.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_4",
+    "displayName": "Redmi Buds 4",
+    "melodyName": "Redmi Buds 4",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 4，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、均衡器和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 4",
+        "priority": 140
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*4$",
+        "priority": 120
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20532,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20535,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20536,
+        "priority": 250
+      }
+    ]
+  }
+}

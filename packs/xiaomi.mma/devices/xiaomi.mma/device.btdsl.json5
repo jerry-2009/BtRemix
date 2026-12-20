@@ -1,0 +1,18 @@
+{
+  "$extends": "../../_templates/profile-full.btdsl.json5",
+  "$params": {
+    "id": "xiaomi.mma",
+    "displayName": "小米 / Redmi 耳机 (MMA)",
+    "melodyName": "Xiaomi / Redmi Buds",
+    "brand": "Xiaomi",
+    "deviceType": "earbuds",
+    "description": "适用于小米、Redmi 和紫米耳机（通用回退），支持降噪、通透、均衡器、空间音频和查找耳机。需安装 xiaomi.mma.driver 3.0.0，部分功能因型号和固件而异。",
+    "matchers": [
+      {
+        "type": "nameRegex",
+        "value": "(?i).*(?:(xiaomi|redmi|mi\\s+|zmi|poco).*(buds|earbuds|earphone|flipbuds|air|purpods|开放式耳机|骨传导|headphones|clip)|flipbuds|purpods).*",
+        "priority": 60
+      }
+    ]
+  }
+}

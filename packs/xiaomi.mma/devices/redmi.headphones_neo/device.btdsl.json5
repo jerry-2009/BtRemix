@@ -1,0 +1,40 @@
+{
+  "$extends": "../../_templates/profile-anc-headphones.btdsl.json5",
+  "$params": {
+    "id": "redmi.headphones_neo",
+    "displayName": "REDMI 头戴降噪耳机",
+    "melodyName": "REDMI 头戴降噪耳机",
+    "brand": "Redmi",
+    "deviceType": "headphones",
+    "description": "REDMI 头戴降噪耳机 / Headphones Neo，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、均衡器和双设备连接。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "REDMI 头戴降噪耳机",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "REDMI Headphones Neo",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*(头戴降噪耳机|headphones\\s*neo|耳罩式耳机\\s*neo)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20720,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20731,
+        "priority": 250
+      }
+    ]
+  }
+}

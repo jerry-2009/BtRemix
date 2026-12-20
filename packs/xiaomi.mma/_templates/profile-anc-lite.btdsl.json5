@@ -1,0 +1,159 @@
+// Entry-level ANC earbuds (e.g., Redmi Buds 6 Lite / REDMI Buds 8 Lite).
+// 3-mode ANC + levels + EQ + low latency + find-device; no device spatial, multipoint, or wear auto-pause.
+{
+  $extends: "base.btdsl.json5",
+  $params: {
+    capabilities: ["authentication", "battery", "anc", "eq", "audio", "find-device"],
+  },
+  melody: {
+    anc: {
+      uiVersion: 1,
+      modes: [
+        { modeType: 5, protocolIndex: 0, state: "anc", label: "降噪" },
+        { modeType: 1, protocolIndex: 1, state: "off", label: "关闭" },
+        { modeType: 2, protocolIndex: 2, state: "transparency", label: "通透" },
+      ],
+    },
+    bindings: {
+      anc: {
+        modeState: "ancMode",
+        modeAction: "anc.setMode",
+        modeParam: "value",
+      },
+    },
+  },
+  enums: {
+    ancMode: [
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+      { key: "transparency", code: 2, label: "通透" },
+      { key: "unsupported", code: 0xff, label: "不支持" },
+      { key: "unknown", code: 0xfe, label: "未知" },
+    ],
+    ancControlMode: [
+      { key: "off", code: 0, label: "关闭" },
+      { key: "anc", code: 1, label: "降噪" },
+      { key: "transparency", code: 2, label: "通透" },
+    ],
+    ancLevel: [
+      { key: "mild", code: 1, label: "轻度" },
+      { key: "balanced", code: 0, label: "均衡" },
+      { key: "deep", code: 2, label: "深度" },
+    ],
+  },
+  states: {
+    ancMode: {
+      type: "enum",
+      displayName: "降噪模式",
+      default: "unknown",
+      enumRef: "ancMode",
+    },
+    ancLevel: {
+      type: "enum",
+      displayName: "降噪强度",
+      default: "deep",
+      enumRef: "ancLevel",
+    },
+  },
+  actions: {
+    "anc.refresh": { displayName: "刷新降噪状态" },
+    "anc.setMode": {
+      displayName: "设置降噪模式",
+      parameters: [{ name: "value", type: "enum", enumRef: "ancControlMode" }],
+    },
+    "anc.setLevel": {
+      displayName: "设置降噪强度",
+      parameters: [{ name: "value", type: "enum", enumRef: "ancLevel" }],
+    },
+    "device.findLeft": { displayName: "查找左耳" },
+    "device.findRight": { displayName: "查找右耳" },
+    "device.findBoth": { displayName: "查找双耳" },
+    "device.findStop": { displayName: "停止响铃" },
+  },
+  ui: {
+    children: [
+      {
+        type: "section",
+        title: "电量",
+        melodyPresentation: "hidden",
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "progress", state: "battery.case" },
+        ],
+      },
+      {
+        type: "section",
+        title: "降噪与通透",
+        children: [
+          {
+            type: "segmented", state: "ancMode", action: "anc.setMode",
+            options: ["off", "anc", "transparency"],
+          },
+          {
+            type: "segmented", state: "ancLevel", action: "anc.setLevel",
+            options: ["mild", "balanced", "deep"],
+            visibleWhen: { eq: [{ state: "ancMode" }, "anc"] },
+          },
+        ],
+      },
+      {
+        type: "section",
+        title: "音效",
+        children: [
+          {
+            type: "segmented", state: "eq.preset", action: "eq.setPreset",
+            options: ["default", "vocal", "rock", "classic", "pop", "bass", "treble", "volumeBoost", "custom"],
+          },
+          { type: "switch", state: "audio.lowLatency", action: "audio.setLowLatency" },
+        ],
+      },
+      {
+        type: "section",
+        title: "查找耳机",
+        melodyPresentation: "link",
+        linkTarget: "gestures",
+        children: [
+          { type: "text", text: "耳机会发出响铃声，请先确认无人佩戴。" },
+          { type: "button", label: "查找左耳", action: "device.findLeft" },
+          { type: "button", label: "查找右耳", action: "device.findRight" },
+          { type: "button", label: "查找双耳", action: "device.findBoth" },
+          { type: "button", label: "停止响铃", action: "device.findStop" },
+        ],
+      },
+      {
+        type: "section",
+        title: "设备信息与调试",
+        melodyPresentation: "link",
+        linkTarget: "device",
+        children: [
+          {
+            type: "section",
+            title: "设备信息",
+            children: [
+              { type: "value", state: "device.name" },
+              { type: "value", state: "device.brand" },
+              { type: "value", state: "device.model" },
+              { type: "value", state: "device.firmwareVersion" },
+              { type: "value", state: "device.serialNumber" },
+            ],
+          },
+          {
+            type: "section",
+            title: "连接诊断",
+            children: [
+              { type: "text", text: "认证状态：已认证", visibleWhen: { state: "authenticated" } },
+              { type: "text", text: "认证状态：未认证", visibleWhen: { eq: [{ state: "authenticated" }, false] } },
+              { type: "text", text: "认证方式：无", visibleWhen: { eq: [{ state: "authMode" }, "none"] } },
+              { type: "text", text: "认证方式：RCSP 帧模式", visibleWhen: { eq: [{ state: "authMode" }, "framed"] } },
+              { type: "text", text: "认证方式：原始数据流", visibleWhen: { eq: [{ state: "authMode" }, "raw"] } },
+            ],
+          },
+          { type: "button", label: "刷新全部状态", action: "device.refreshAll" },
+          { type: "button", label: "刷新电量", action: "battery.refresh" },
+          { type: "button", label: "刷新降噪状态", action: "anc.refresh" },
+        ],
+      },
+    ],
+  },
+}

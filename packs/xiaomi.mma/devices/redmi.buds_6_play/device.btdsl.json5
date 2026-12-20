@@ -1,0 +1,40 @@
+{
+  "$extends": "../../_templates/profile-basic.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_6_play",
+    "displayName": "Redmi Buds 6 Play / SE",
+    "melodyName": "Redmi Buds 6 Play / SE",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 6 Play / SE，需安装 xiaomi.mma.driver 3.0.0。支持电量、均衡器、低延迟和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 Play",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds SE",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*(6\\s*play|se)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20634,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20635,
+        "priority": 250
+      }
+    ]
+  }
+}

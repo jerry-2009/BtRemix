@@ -1,0 +1,109 @@
+{
+  "name": "redmi.buds_6_play",
+  "transport": "rfcomm",
+  "deviceName": "Redmi Buds 6 Play",
+  "cases": [
+    {
+      "name": "raw_pass_token_smoke",
+      "steps": [
+        {
+          "op": "connect"
+        },
+        {
+          "op": "assertTx",
+          "channel": "default",
+          "hex": "FE DC BA C1 50 00 12 ?? 01 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? EF"
+        },
+        {
+          "op": "rx",
+          "channel": "default",
+          "hex": "02 70 61 73 73"
+        },
+        {
+          "op": "assertTx",
+          "channel": "default",
+          "hex": "FE DC BA C1 02 00 05 00 FF FF FF FF EF"
+        },
+        {
+          "op": "rx",
+          "channel": "default",
+          "hex": "FE DC BA 01 02 00 24 00 00 12 00 52 65 64 6D 69 20 42 75 64 73 20 36 20 50 6C 61 79 03 01 23 45 05 03 27 17 50 9B 04 07 D5 53 FF EF"
+        },
+        {
+          "op": "assertTx",
+          "channel": "default",
+          "hex": "FE DC BA C0 F3 00 0B ?? 00 0B 00 07 00 2F 00 04 00 25 EF"
+        },
+        {
+          "op": "rx",
+          "channel": "default",
+          "hex": "FE DC BA 01 F3 00 17 00 01 04 00 0B 01 02 03 00 07 02 03 00 2F 01 03 00 04 01 03 00 25 00 EF"
+        },
+        {
+          "op": "assertTx",
+          "channel": "default",
+          "hex": "FE DC BA C0 F3 00 0F ?? 00 1E 00 36 00 3B 00 48 00 03 00 06 00 27 EF"
+        },
+        {
+          "op": "rx",
+          "channel": "default",
+          "hex": "FE DC BA 01 F3 00 21 00 02 03 00 1E 0B 04 00 36 01 02 03 00 3B 01 03 00 48 00 03 00 03 01 03 00 06 01 05 00 27 53 4E 31 EF"
+        },
+        {
+          "op": "awaitReady"
+        },
+        {
+          "op": "assertState",
+          "key": "authenticated",
+          "equals": true
+        },
+        {
+          "op": "assertState",
+          "key": "battery.left",
+          "equals": 85
+        },
+        {
+          "op": "assertState",
+          "key": "battery.leftCharging",
+          "equals": true
+        },
+        {
+          "op": "assertState",
+          "key": "battery.right",
+          "equals": 83
+        },
+        {
+          "op": "assertState",
+          "key": "eq.preset",
+          "equals": "rock"
+        },
+        {
+          "op": "action",
+          "id": "eq.setPreset",
+          "params": {
+            "preset": "bass"
+          }
+        },
+        {
+          "op": "assertTx",
+          "channel": "default",
+          "hex": "FE DC BA C0 F2 00 05 ?? 03 00 07 05 EF"
+        },
+        {
+          "op": "rx",
+          "channel": "default",
+          "hex": "FE DC BA 01 F2 00 02 00 03 EF"
+        },
+        {
+          "op": "awaitAction",
+          "expect": "success"
+        },
+        {
+          "op": "assertState",
+          "key": "eq.preset",
+          "equals": "bass"
+        }
+      ]
+    }
+  ]
+}

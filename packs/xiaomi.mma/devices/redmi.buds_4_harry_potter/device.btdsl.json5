@@ -1,0 +1,29 @@
+{
+  "$extends": "../../_templates/profile-anc-standard.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_4_harry_potter",
+    "displayName": "Redmi Buds 4 哈利波特版",
+    "melodyName": "Redmi Buds 4 哈利波特版",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 4 哈利波特版，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、均衡器和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 4 哈利波特版",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*4.*(哈利波特|harry\\s*potter).*$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20573,
+        "priority": 250
+      }
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "$extends": "../../_templates/profile-basic.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_4_active",
+    "displayName": "Redmi Buds 4 活力版",
+    "melodyName": "Redmi Buds 4 活力版",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 4 活力版 / Active / 青春版，需安装 xiaomi.mma.driver 3.0.0。支持电量、均衡器、低延迟和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 4 活力版",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 4 Active",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 4 青春版",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "POCO Pods",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^(redmi\\s*buds\\s*4\\s*(活力版|青春版|active|lite)|poco\\s*pods)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20575,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20576,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20577,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20578,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20585,
+        "priority": 250
+      }
+    ]
+  }
+}

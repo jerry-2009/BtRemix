@@ -1,8 +1,11 @@
 package com.Fusion.Btremix.definition.packages
 
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
+import com.Fusion.Btremix.core.classic.api.ClassicDeviceId
 import com.Fusion.Btremix.definition.api.DefinitionRuntimeApi
 import com.Fusion.Btremix.definition.api.DefinitionSchema
+import com.Fusion.Btremix.definition.api.DeviceMatchInput
+import com.Fusion.Btremix.definition.api.DeviceMatchRule
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
@@ -34,15 +37,19 @@ import com.Fusion.Btremix.protocol.codec.framed.SegmentedFrameCodec
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.tools.btxc.BtxcException
+import com.Fusion.Btremix.tools.btxc.BundlePackCompiler
 import com.Fusion.Btremix.tools.btxc.DriverPackCompiler
 import com.Fusion.Btremix.ui.devices.visibleSection
 import com.Fusion.Btremix.ui.renderer.hasVisibleContent
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -60,24 +67,24 @@ class XiaomiPackageTest {
     private val emptyExtensions = ProtocolExtensionRegistry()
 
     @Test
-    fun mmaPackage_isDecoupledFormat1ReferencingStandaloneDriverWithStrictDependencyGate() {
+    fun mmaPackage_isDecoupledFormat3BundleReferencingStandaloneDriverWithStrictDependencyGate() {
         val compiledDriver = compileMmaDriver()
         val driverPkg = DriverPackageValidator().validate(DriverPackageReader().read(compiledDriver.drpkgBytes))
         assertEquals("xiaomi.mma.driver", driverPkg.driverId)
 
         val compiled = compileMmaPackage()
-        assertEquals(emptyList<String>(), compiled.warnings)
         assertThrows(BtxcException::class.java) {
-            BtxcCompiler(emptyExtensions).compile(mmaSourcePath(), targetSchema = DefinitionSchema.VERSION_V6)
+            BundlePackCompiler(BtxcCompiler(emptyExtensions)).compile(mmaPackDir(), targetSchema = DefinitionSchema.VERSION_V6)
         }
 
         val pkg = DevicePackageValidator(emptyExtensions)
             .validate(DevicePackageReader().read(compiled.dcpkgBytes))
         val definition = pkg.primaryDevice.definition
 
-        assertEquals(1, pkg.packageFormat)
-        assertEquals(null, pkg.primaryDevice.driver)
-        assertEquals("xiaomi.mma.driver", definition.driverRef?.id)
+        assertEquals(3, pkg.packageFormat)
+        assertEquals(37, pkg.devices.size)
+        assertTrue(pkg.devices.all { it.driver == null })
+        assertTrue(pkg.devices.all { it.definition.driverRef?.id == "xiaomi.mma.driver" })
         assertEquals("xiaomi.mma", definition.id)
         assertEquals(DefinitionSchema.VERSION_V7, definition.manifest.schemaVersion)
         assertEquals(DefinitionRuntimeApi.V3, definition.manifest.runtimeApi)
@@ -120,6 +127,182 @@ class XiaomiPackageTest {
             assertEquals(listOf("xiaomi.mma"), (inUse.error as PackageError.DriverInUse).referencingPackageIds)
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun xiaomiBundle_containsAll37DevicesWithIconsAndPhoneSpatialAudio() {
+        val compiled = compileMmaPackage()
+        val pkg = DevicePackageValidator(emptyExtensions)
+            .validate(DevicePackageReader().read(compiled.dcpkgBytes))
+        assertEquals(37, pkg.devices.size)
+        assertTrue("assets/icon.png" in pkg.assets)
+
+        val builder = MelodyProjectionBuilder(MelodyTemplateSource { path ->
+            val candidates = listOf(
+                Path.of("src/main").resolve(path),
+                Path.of("app/src/main").resolve(path),
+            )
+            candidates.firstOrNull { Files.isRegularFile(it) }?.let { Files.readString(it) }
+        })
+
+        val iconEntries = mutableMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(compiled.dcpkgBytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name.startsWith("assets/") && entry.name.endsWith(".png")) {
+                    iconEntries[entry.name] = zip.readBytes()
+                }
+                zip.closeEntry()
+            }
+        }
+        val pngMagic = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        for ((name, bytes) in iconEntries) {
+            assertArrayEquals("Invalid PNG magic for $name", pngMagic, bytes.copyOfRange(0, 8))
+            val width = ByteBuffer.wrap(bytes, 16, 4).int
+            val height = ByteBuffer.wrap(bytes, 20, 4).int
+            assertTrue("Expected icon $name >= 48x48, got ${width}x${height}", width >= 48 && height >= 48)
+        }
+
+        for (device in pkg.devices) {
+            val def = device.definition
+            assertTrue("${def.id} missing spatial capability", "spatial" in def.manifest.capabilities)
+            val melody = requireNotNull(def.effectiveMelody) { def.id }
+            assertFalse("${def.id} hides sound section", "sound" in melody.panel.hideSections)
+            val projected = builder.build(MelodyManagedDevice("00:11:22:33:44:55", melody.support.name, def, melody))
+            val envelope = JsonParser.parse(projected) as JsonValue.Object
+            val whitelist = envelope.values.getValue("whitelist") as JsonValue.Object
+            val function = whitelist.values.getValue("function") as JsonValue.Object
+            assertEquals(def.id, JsonParser.parse("[0,1]"), function.values["spatialTypes"])
+
+            if (def.id == "xiaomi.mma") {
+                assertEquals("assets/icon.png", device.iconPath)
+            } else {
+                val expectedIcon = "assets/devices/${def.id}/icon.png"
+                assertEquals(def.id, expectedIcon, device.iconPath)
+                assertTrue("Missing archive icon $expectedIcon", expectedIcon in iconEntries)
+            }
+        }
+    }
+
+    @Test
+    fun xiaomiBundle_ancControlsAgreeWithModelCapabilities() {
+        val pkg = validatedMmaPackage()
+        val nonAncIds = setOf(
+            "redmi.buds_4_active",
+            "redmi.buds_6_active",
+            "redmi.buds_6_play",
+            "xiaomi.air4_se",
+            "redmi.buds_8_active",
+            "xiaomi.openwear_stereo",
+            "xiaomi.openwear_stereo_pro",
+            "xiaomi.clip",
+            "xiaomi.bone_conduction_2",
+        )
+        val builder = MelodyProjectionBuilder(MelodyTemplateSource { path ->
+            val candidates = listOf(
+                Path.of("src/main").resolve(path),
+                Path.of("app/src/main").resolve(path),
+            )
+            candidates.firstOrNull { Files.isRegularFile(it) }?.let { Files.readString(it) }
+        })
+
+        for (device in pkg.devices) {
+            val def = device.definition
+            val melody = requireNotNull(def.effectiveMelody) { def.id }
+            val projected = builder.build(MelodyManagedDevice("00:11:22:33:44:55", melody.support.name, def, melody))
+            val anc = MelodyProviderMerge.ancOf(projected)
+            if (def.id in nonAncIds) {
+                assertFalse("${def.id} should not declare anc capability", "anc" in def.manifest.capabilities)
+                assertFalse("${def.id} should not declare ancMode state", "ancMode" in def.states)
+                assertFalse("${def.id} should not declare anc.setMode action", "anc.setMode" in def.actions)
+                assertEquals("${def.id} should not project Melody ANC", null, anc)
+            } else {
+                assertTrue("${def.id} should declare anc capability", "anc" in def.manifest.capabilities)
+                assertTrue("${def.id} should declare ancMode state", "ancMode" in def.states)
+                assertTrue("${def.id} should declare anc.setMode action", "anc.setMode" in def.actions)
+                val modes = requireNotNull(anc) { def.id }.modes
+                assertEquals(def.id, listOf("anc", "off", "transparency"), modes.map { it.state })
+                assertEquals(def.id, listOf(5, 1, 2), modes.map { it.modeType })
+            }
+        }
+    }
+
+    @Test
+    fun xiaomiBundle_matchersDisambiguateAllModelsByNameAndDeviceId() {
+        val pkg = validatedMmaPackage()
+        val seenVidPids = mutableSetOf<Pair<Int, Int>>()
+        for (device in pkg.devices) {
+            for (rule in device.definition.manifest.matchers) {
+                if (rule is DeviceMatchRule.DeviceId) {
+                    val key = rule.vendorId to rule.productId!!
+                    assertTrue("Duplicate VID:PID ${key.first}:${key.second} on ${device.definitionId}", seenVidPids.add(key))
+                }
+            }
+        }
+        val registry = DevicePackageRegistry()
+        registry.register(pkg)
+
+        val cases = listOf(
+            // Exact/regex CN & EN disambiguation
+            Triple("Xiaomi Buds 3 Pro", null, "xiaomi.buds_3_pro"),
+            Triple("Xiaomi Buds 3T Pro", null, "xiaomi.buds_3_pro"),
+            Triple("Xiaomi Buds 3", null, "xiaomi.buds_3"),
+            Triple("Xiaomi Buds 3 米奇定制版", null, "xiaomi.buds_3_mickey"),
+            Triple("Xiaomi Buds 3 星球大战版", null, "xiaomi.buds_3_star_wars"),
+            Triple("Xiaomi Buds 4 Pro", null, "xiaomi.buds_4_pro"),
+            Triple("Redmi Buds 4 Pro", null, "redmi.buds_4_pro"),
+            Triple("Redmi Buds 4", null, "redmi.buds_4"),
+            Triple("Redmi Buds 4 哈利波特版", null, "redmi.buds_4_harry_potter"),
+            Triple("Xiaomi Buds 4", null, "xiaomi.buds_4"),
+            Triple("Redmi Buds 4 活力版", null, "redmi.buds_4_active"),
+            Triple("Redmi Buds 4 Active", null, "redmi.buds_4_active"),
+            Triple("POCO Pods", null, "redmi.buds_4_active"),
+            Triple("Xiaomi 开放式耳机", null, "xiaomi.openwear_stereo"),
+            Triple("Xiaomi OpenWear Stereo", null, "xiaomi.openwear_stereo"),
+            Triple("Xiaomi 开放式耳机 Pro", null, "xiaomi.openwear_stereo_pro"),
+            Triple("Xiaomi OpenWear Stereo Pro", null, "xiaomi.openwear_stereo_pro"),
+            Triple("Xiaomi 开放式耳机 Clip", null, "xiaomi.clip"),
+            Triple("Xiaomi Clip", null, "xiaomi.clip"),
+            Triple("Xiaomi Buds 5", null, "xiaomi.buds_5"),
+            Triple("Xiaomi Buds 5 Pro", null, "xiaomi.buds_5_pro"),
+            Triple("Xiaomi Buds 5 Pro Wi-Fi", null, "xiaomi.buds_5_pro_wifi"),
+            Triple("Redmi Buds 5 Pro", null, "redmi.buds_5_pro"),
+            Triple("Redmi Buds 5 Pro 电竞版", null, "redmi.buds_5_pro_gaming"),
+            Triple("Redmi Buds 5", null, "redmi.buds_5"),
+            Triple("Redmi Buds 5 AAPE", null, "redmi.buds_5_aape"),
+            Triple("Redmi Buds 6S", null, "redmi.buds_6s"),
+            Triple("Redmi Buds 6 青春版", null, "redmi.buds_6_lite"),
+            Triple("Redmi Buds 6 Lite", null, "redmi.buds_6_lite"),
+            Triple("Redmi Buds 6 Play", null, "redmi.buds_6_play"),
+            Triple("Redmi Buds SE", null, "redmi.buds_6_play"),
+            Triple("Redmi Buds 6 活力版", null, "redmi.buds_6_active"),
+            Triple("Redmi Buds 6 Active", null, "redmi.buds_6_active"),
+            Triple("Redmi Buds 6 Pro", null, "redmi.buds_6_pro"),
+            Triple("Redmi Buds 6 Pro 电竞版", null, "redmi.buds_6_pro_gaming"),
+            Triple("Redmi Buds 6", null, "redmi.buds_6"),
+            Triple("REDMI Buds 7S", null, "redmi.buds_7s"),
+            Triple("Xiaomi Air4 SE", null, "xiaomi.air4_se"),
+            Triple("REDMI 头戴降噪耳机", null, "redmi.headphones_neo"),
+            Triple("REDMI Headphones Neo", null, "redmi.headphones_neo"),
+            Triple("Xiaomi 骨传导耳机 2", null, "xiaomi.bone_conduction_2"),
+            Triple("Xiaomi Buds 6", null, "xiaomi.buds_6"),
+            Triple("REDMI Buds 8 Pro", null, "redmi.buds_8_pro"),
+            Triple("REDMI Buds 8", null, "redmi.buds_8"),
+            Triple("REDMI Buds 8 青春版", null, "redmi.buds_8_lite"),
+            Triple("REDMI Buds 8 活力版", null, "redmi.buds_8_active"),
+            // VID:PID wins even with generic name
+            Triple("Unknown Headset", ClassicDeviceId(1, 0x2717, 0x506C), "redmi.buds_5_pro"),
+            Triple("Unknown Headset", ClassicDeviceId(1, 0x2717, 0x50DB), "xiaomi.clip"),
+            Triple("Unknown Headset", ClassicDeviceId(1, 0x2717, 0x50F0), "redmi.headphones_neo"),
+            Triple("Unknown Headset", ClassicDeviceId(1, 0x2717, 0x50B5), "xiaomi.bone_conduction_2"),
+            // Generic fallbacks
+            Triple("FlipBuds Pro", null, "xiaomi.mma"),
+            Triple("ZMI PurPods Pro", null, "xiaomi.mma"),
+        )
+        for ((name, deviceId, expectedId) in cases) {
+            val match = registry.match(DeviceMatchInput.Melody("00:11:22:33:44:55", name, deviceId = deviceId))
+            assertEquals("Mismatch for name='$name' deviceId=$deviceId", expectedId, match?.device?.definitionId)
         }
     }
 
@@ -789,17 +972,17 @@ class XiaomiPackageTest {
         session.close()
     }
 
-    private fun mmaSourcePath(): Path = listOf(
-        Path.of("packs/xiaomi.mma/device.btdsl.json5"),
-        Path.of("../packs/xiaomi.mma/device.btdsl.json5"),
-    ).first { Files.isRegularFile(it) }
+    private fun mmaPackDir(): Path = listOf(
+        Path.of("packs/xiaomi.mma"),
+        Path.of("../packs/xiaomi.mma"),
+    ).first { Files.isRegularFile(it.resolve("pack.btdsl.json5")) }
 
     private fun mmaDriverSourcePath(): Path = listOf(
         Path.of("packs/drivers/xiaomi.mma.driver/driver.btdsl.json5"),
         Path.of("../packs/drivers/xiaomi.mma.driver/driver.btdsl.json5"),
     ).first { Files.isRegularFile(it) }
 
-    private fun compileMmaPackage() = BtxcCompiler(emptyExtensions).compile(mmaSourcePath())
+    private fun compileMmaPackage() = BundlePackCompiler(BtxcCompiler(emptyExtensions)).compile(mmaPackDir())
 
     private fun compileMmaDriver() = DriverPackCompiler().compile(mmaDriverSourcePath())
 

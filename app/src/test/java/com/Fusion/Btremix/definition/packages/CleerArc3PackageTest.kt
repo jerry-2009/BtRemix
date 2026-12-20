@@ -11,16 +11,21 @@ import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.ui.devices.visibleSection
 import com.Fusion.Btremix.ui.renderer.hasVisibleContent
+import java.io.ByteArrayInputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.zip.ZipInputStream
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CleerArc3PackageTest {
     private val compiled = BtxcCompiler().compile(Path.of("../packs/cleer.arc3/device.btdsl.json5"))
-    private val definition = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes)).primaryDevice.definition
+    private val pkg = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes))
+    private val definition = pkg.primaryDevice.definition
     private val device = MelodyManagedDevice(
         "00:11:22:33:44:55", definition.manifest.displayName, definition, requireNotNull(definition.melody),
     )
@@ -72,5 +77,30 @@ class CleerArc3PackageTest {
         val diagnosticKeys = definition.states.keys.filter { it.startsWith("protocol.") || it.startsWith("raw.") }
         val details = pages.getValue("设备信息与调试").filterIsInstance<UiNode.Section>().flatMap { it.children }
         assertTrue(details.filterIsInstance<UiNode.Value>().map { it.state }.containsAll(diagnosticKeys))
+    }
+
+    @Test
+    fun package_embedsMatchingProductIconPng() {
+        assertEquals(listOf("assets/icon.png"), pkg.assets)
+        assertEquals("assets/icon.png", pkg.primaryDevice.iconPath)
+        val expectedBytes = Files.readAllBytes(Path.of("../packs/cleer.arc3/assets/icon.png"))
+        var entryBytes: ByteArray? = null
+        ZipInputStream(ByteArrayInputStream(compiled.dcpkgBytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == "assets/icon.png") {
+                    entryBytes = zip.readBytes()
+                    break
+                }
+                zip.closeEntry()
+            }
+        }
+        val actualBytes = requireNotNull(entryBytes) { "Missing assets/icon.png in cleer.arc3 .dcpkg" }
+        assertArrayEquals(expectedBytes, actualBytes)
+        val pngMagic = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        assertArrayEquals(pngMagic, actualBytes.copyOfRange(0, 8))
+        val width = ByteBuffer.wrap(actualBytes, 16, 4).int
+        val height = ByteBuffer.wrap(actualBytes, 20, 4).int
+        assertTrue("Expected icon >= 48x48, got ${width}x${height}", width >= 48 && height >= 48)
     }
 }

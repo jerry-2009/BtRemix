@@ -1,0 +1,52 @@
+{
+  "$extends": "../../_templates/profile-anc-lite.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_6_lite",
+    "displayName": "Redmi Buds 6 青春版",
+    "melodyName": "Redmi Buds 6 青春版",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 6 青春版 / Lite，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、均衡器和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 青春版",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 Lite",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*6\\s*(青春版|lite)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20618,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20619,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20620,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20621,
+        "priority": 250
+      }
+    ]
+  }
+}

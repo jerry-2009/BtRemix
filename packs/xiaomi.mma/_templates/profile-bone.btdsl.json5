@@ -1,0 +1,95 @@
+// Bone conduction headphones profile (e.g., Xiaomi Bone Conduction Headphones 2 / O73CN).
+// NO ANC and no earbuds-only findLeft/findRight.
+{
+  $extends: "base.btdsl.json5",
+  $params: {
+    deviceType: "headphones",
+    capabilities: ["authentication", "battery", "eq", "audio"],
+  },
+  states: {
+    "audio.multipoint": {
+      type: "boolean",
+      displayName: "双设备连接",
+      default: false,
+    },
+  },
+  actions: {
+    "audio.setMultipoint": {
+      displayName: "设置双设备连接",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+  },
+  ui: {
+    children: [
+      {
+        type: "section",
+        title: "电量",
+        melodyPresentation: "hidden",
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "progress", state: "battery.case" },
+        ],
+      },
+      {
+        type: "section",
+        title: "音效",
+        children: [
+          {
+            type: "segmented", state: "eq.preset", action: "eq.setPreset",
+            options: ["default", "vocal", "rock", "classic", "pop", "bass", "treble", "volumeBoost", "custom"],
+          },
+          { type: "switch", state: "audio.lowLatency", action: "audio.setLowLatency" },
+        ],
+      },
+      {
+        type: "section",
+        title: "更多设置",
+        melodyPresentation: "link",
+        linkTarget: "multipoint",
+        children: [
+          {
+            type: "section",
+            title: "连接",
+            children: [
+              { type: "switch", state: "audio.multipoint", action: "audio.setMultipoint" },
+            ],
+          },
+          { type: "button", label: "刷新设置", action: "device.refreshAll" },
+        ],
+      },
+      {
+        type: "section",
+        title: "设备信息与调试",
+        melodyPresentation: "link",
+        linkTarget: "device",
+        children: [
+          {
+            type: "section",
+            title: "设备信息",
+            children: [
+              { type: "value", state: "device.name" },
+              { type: "value", state: "device.brand" },
+              { type: "value", state: "device.model" },
+              { type: "value", state: "device.firmwareVersion" },
+              { type: "value", state: "device.serialNumber" },
+            ],
+          },
+          {
+            type: "section",
+            title: "连接诊断",
+            children: [
+              { type: "text", text: "认证状态：已认证", visibleWhen: { state: "authenticated" } },
+              { type: "text", text: "认证状态：未认证", visibleWhen: { eq: [{ state: "authenticated" }, false] } },
+              { type: "text", text: "认证方式：无", visibleWhen: { eq: [{ state: "authMode" }, "none"] } },
+              { type: "text", text: "认证方式：RCSP 帧模式", visibleWhen: { eq: [{ state: "authMode" }, "framed"] } },
+              { type: "text", text: "认证方式：原始数据流", visibleWhen: { eq: [{ state: "authMode" }, "raw"] } },
+            ],
+          },
+          { type: "button", label: "刷新全部状态", action: "device.refreshAll" },
+          { type: "button", label: "刷新电量", action: "battery.refresh" },
+        ],
+      },
+    ],
+  },
+}

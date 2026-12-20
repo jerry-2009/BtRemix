@@ -1,0 +1,40 @@
+{
+  "$extends": "../../_templates/profile-full.btdsl.json5",
+  "$params": {
+    "id": "xiaomi.buds_3_pro",
+    "displayName": "Xiaomi Buds 3 Pro",
+    "melodyName": "Xiaomi Buds 3 Pro",
+    "brand": "Xiaomi",
+    "deviceType": "earbuds",
+    "description": "Xiaomi Buds 3 Pro，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、空间音频和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Xiaomi Buds 3 Pro",
+        "priority": 145
+      },
+      {
+        "type": "nameExact",
+        "value": "Xiaomi Buds 3T Pro",
+        "priority": 145
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^(?:xiaomi|mi\\s+)buds\\s*3t?\\s*pro$",
+        "priority": 125
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20517,
+        "priority": 250
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20525,
+        "priority": 250
+      }
+    ]
+  }
+}

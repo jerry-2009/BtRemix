@@ -1,0 +1,34 @@
+{
+  "$extends": "../../_templates/profile-full.btdsl.json5",
+  "$params": {
+    "id": "redmi.buds_6_pro_gaming",
+    "displayName": "Redmi Buds 6 Pro 电竞版",
+    "melodyName": "Redmi Buds 6 Pro 电竞版",
+    "brand": "Redmi",
+    "deviceType": "earbuds",
+    "description": "Redmi Buds 6 Pro 电竞版，需安装 xiaomi.mma.driver 3.0.0。支持电量、降噪、通透、空间音频和查找耳机。",
+    "matchers": [
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 Pro 电竞版",
+        "priority": 150
+      },
+      {
+        "type": "nameExact",
+        "value": "Redmi Buds 6 Pro Gaming",
+        "priority": 150
+      },
+      {
+        "type": "nameRegex",
+        "value": "(?i)^redmi\\s*buds\\s*6\\s*pro\\s*(电竞版|gaming)$",
+        "priority": 130
+      },
+      {
+        "type": "deviceId",
+        "vendorId": 10007,
+        "productId": 20655,
+        "priority": 250
+      }
+    ]
+  }
+}
