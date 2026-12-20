@@ -1,0 +1,35 @@
+// Synthetic RFCOMM replay. No hardware result is implied.
+{
+    name: "sony.wfsp700n", transport: "rfcomm", deviceName: "WF-SP700N",
+    cases: [
+        {
+            name: "tandem_v1_dualCase",
+            steps: [
+                {"op": "connect"},
+                {"op": "assertTx", "hex": "3E 0C 00 00 00 00 02 00 00 0E 3C"},
+                {"op": "rx", "hex": "3E 0C 00 00 00 00 04 01 00 70 10 91 3C"},
+                {"op": "assertTx", "hex": "3E 01 01 00 00 00 00 02 3C"},
+                {"op": "assertTx", "hex": "3E 0C 01 00 00 00 02 06 00 15 3C"},
+                {"op": "rx", "hex": "3E 0C 01 00 00 00 04 07 00 01 11 2A 3C"},
+                {"op": "assertTx", "hex": "3E 01 00 00 00 00 00 01 3C"},
+                {"op": "assertTx", "hex": "3E 0C 00 00 00 00 02 10 01 1F 3C"},
+                {"op": "rx", "chunks": ["3E 0C 00 00 00 00 06 11 01 3D", "2C 01 3D 2E 00 9F 3C"]},
+                {"op": "assertTx", "hex": "3E 01 01 00 00 00 00 02 3C"},
+                {"op": "assertTx", "hex": "3E 0C 01 00 00 00 02 10 02 21 3C"},
+                {"op": "rx", "hex": "3E 0C 01 00 00 00 04 11 02 3D 2D 00 61 3C"},
+                {"op": "assertTx", "hex": "3E 01 00 00 00 00 00 01 3C"},
+                {"op": "assertTx", "hex": "3E 0C 00 00 00 00 02 04 02 14 3C"},
+                {"op": "rx", "hex": "3E 0C 00 00 00 00 08 05 02 05 33 2E 31 2E 32 12 3C"},
+                {"op": "assertTx", "hex": "3E 01 01 00 00 00 00 02 3C"},
+                {"op": "awaitReady"},
+                {"op": "assertState", "key": "protocol.version", "equals": "V1"},
+                {"op": "assertState", "key": "device.firmwareVersion", "equals": "3.1.2"},
+                {"op": "assertState", "key": "battery.left", "equals": 60},
+                {"op": "assertState", "key": "battery.leftCharging", "equals": true},
+                {"op": "assertState", "key": "battery.right", "equals": 62},
+                {"op": "assertState", "key": "battery.case", "equals": 61},
+                {"op": "assertNoTx"},
+            ],
+        },
+    ],
+}

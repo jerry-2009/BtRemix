@@ -1,0 +1,5 @@
+{
+    "$mixins": ["single.btdsl.json5", "melody.btdsl.json5", "bindings-single.btdsl.json5"],
+    // Keep the host form factor neutral for non-headset devices.
+    "melody": {"support": {"productType": 0}},
+}

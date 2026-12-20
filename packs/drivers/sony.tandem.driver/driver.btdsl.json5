@@ -1,0 +1,9 @@
+{
+    driverFormat: 1,
+    id: "sony.tandem.driver",
+    version: "1.0.0",
+    displayName: "Sony Tandem V1 / V2",
+    author: "FusionBT",
+    description: "索尼经典蓝牙通用协议驱动。自动识别 Tandem 版本，按设备配置和实际应答开放控制。",
+    driver: { runtime: "quickjs-v1", entry: "driver/driver.js" },
+}

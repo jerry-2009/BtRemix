@@ -1,0 +1,110 @@
+{
+    "driverRef": {"config": {"advancedV1": true}},
+    "states": {
+        "available.connection": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "available.power": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "available.touch": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "connectionMode": {"type": "enum", "displayName": "蓝牙连接质量", "enumValues": {"soundQuality": "音质优先", "stable": "稳定优先"}},
+        "autoPowerOff": {
+            "type": "enum",
+            "displayName": "自动关机",
+            "enumValues": {
+                "removed": "摘下关闭",
+                "min5": "5 分钟",
+                "min15": "15 分钟",
+                "min30": "30 分钟",
+                "min60": "60 分钟",
+                "min180": "180 分钟",
+                "never": "不关闭",
+            },
+        },
+        "touchLeft": {
+            "type": "enum",
+            "displayName": "左耳触控",
+            "enumValues": {"ambient": "环境声控制", "volume": "音量", "playback": "播放控制", "voice": "语音助手", "none": "无功能"},
+        },
+        "touchRight": {
+            "type": "enum",
+            "displayName": "右耳触控",
+            "enumValues": {"ambient": "环境声控制", "volume": "音量", "playback": "播放控制", "voice": "语音助手", "none": "无功能"},
+        },
+    },
+    "actions": {
+        "connectionMode.set": {
+            "displayName": "蓝牙连接质量",
+            "parameters": [{"name": "value", "type": "enum", "enumValues": {"soundQuality": "音质优先", "stable": "稳定优先"}}],
+        },
+        "autopower.set": {
+            "displayName": "自动关机",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "removed": "摘下关闭",
+                        "min5": "5 分钟",
+                        "min15": "15 分钟",
+                        "min30": "30 分钟",
+                        "min60": "60 分钟",
+                        "min180": "180 分钟",
+                        "never": "不关闭",
+                    },
+                },
+            ],
+        },
+        "touch.setLeft": {
+            "displayName": "左耳触控",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {"ambient": "环境声控制", "volume": "音量", "playback": "播放控制", "voice": "语音助手", "none": "无功能"},
+                },
+            ],
+        },
+        "touch.setRight": {
+            "displayName": "右耳触控",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {"ambient": "环境声控制", "volume": "音量", "playback": "播放控制", "voice": "语音助手", "none": "无功能"},
+                },
+            ],
+        },
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "segmented",
+                    "state": "connectionMode",
+                    "action": "connectionMode.set",
+                    "options": ["soundQuality", "stable"],
+                    "visibleWhen": {"state": "available.connection"},
+                },
+                {
+                    "type": "segmented",
+                    "state": "autoPowerOff",
+                    "action": "autopower.set",
+                    "options": ["removed", "min5", "min15", "min30", "min60", "min180", "never"],
+                    "visibleWhen": {"state": "available.power"},
+                },
+                {
+                    "type": "segmented",
+                    "state": "touchLeft",
+                    "action": "touch.setLeft",
+                    "options": ["ambient", "volume", "playback", "voice", "none"],
+                    "visibleWhen": {"state": "available.touch"},
+                },
+                {
+                    "type": "segmented",
+                    "state": "touchRight",
+                    "action": "touch.setRight",
+                    "options": ["ambient", "volume", "playback", "voice", "none"],
+                    "visibleWhen": {"state": "available.touch"},
+                },
+            ],
+        },
+    },
+}

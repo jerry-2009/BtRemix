@@ -1,0 +1,17 @@
+{
+    "melody": {
+        "support": {
+            "mode": "bridge",
+            "brand": "Sony",
+            "name": "$model",
+            "productType": 1,
+            "uuid": "$service",
+            "supportSpp": false,
+            "suppressMelodyTransport": true,
+        },
+        "panel": {
+            "sectionTitle": "高级功能",
+            "hideSections": ["devices", "control", "other", "earphone", "about", "my", "guide"],
+        },
+    },
+}

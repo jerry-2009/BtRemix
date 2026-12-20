@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-19T17:41:33Z",
+  "updatedAt": "2026-12-20T05:49:28Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -15,6 +15,18 @@
       "url": "drivers/cleer.v5.driver/cleer.v5.driver-1.2.0.drpkg",
       "sha256": "e3ac9199f92d1e4172dea1d19ddd2960683d992ea0205e31cffd2caa867ddcb6",
       "sizeBytes": 10835,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "sony.tandem.driver",
+      "displayName": "Sony Tandem V1 / V2",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "索尼经典蓝牙通用协议驱动。自动识别 Tandem 版本，按设备配置和实际应答开放控制。",
+      "url": "drivers/sony.tandem.driver/sony.tandem.driver-1.0.0.drpkg",
+      "sha256": "466c1013c0805c0a7189312d295cfc1fda50c5629c08f0a9d05b0d43f74abddb",
+      "sizeBytes": 6394,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -41,10 +53,482 @@
       "deviceType": "earbuds",
       "capabilities": ["battery", "anc", "eq", "spatial", "audio"],
       "driverRef": "cleer.v5.driver",
+      "driverRefs": ["cleer.v5.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "cleer.arc3",
+          "displayName": "Cleer ARC 3",
+          "deviceType": "earbuds",
+          "driverRef": "cleer.v5.driver",
+          "capabilities": ["battery", "anc", "eq", "spatial", "audio"]
+        }
+      ],
       "url": "devices/cleer.arc3/cleer.arc3-2.2.1.dcpkg",
       "sha256": "11116e256801207e8a592958408094a7269bdaf0b0684a79a476b6e514f2917a",
       "sizeBytes": 3978,
       "packageFormat": 1,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "sony.audio",
+      "displayName": "Sony 耳机与音响合集",
+      "version": "1.0.1",
+      "author": "FusionBT",
+      "description": "收录 63 款设备，需安装 Sony Tandem 通用驱动。22 款按型号配置控制项，其他型号仅在支持 Tandem 时读取电量与固件。",
+      "deviceType": null,
+      "capabilities": ["battery", "spatial", "eq", "audio", "wear", "anc"],
+      "driverRef": "sony.tandem.driver",
+      "driverRefs": ["sony.tandem.driver"],
+      "deviceCount": 63,
+      "devices": [
+        {
+          "id": "sony.1000x_the_collexion",
+          "displayName": "Sony 1000X THE COLLEXION",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.bravia_theatre_u",
+          "displayName": "Sony BRAVIA Theatre U",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.inzone_buds",
+          "displayName": "Sony INZONE Buds",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.inzone_h9_ii",
+          "displayName": "Sony INZONE H9 II",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds",
+          "displayName": "Sony LinkBuds",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds_clip",
+          "displayName": "Sony LinkBuds Clip",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds_fit",
+          "displayName": "Sony LinkBuds Fit",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds_open",
+          "displayName": "Sony LinkBuds Open",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds_s",
+          "displayName": "Sony LinkBuds S",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds_speaker",
+          "displayName": "Sony LinkBuds Speaker",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.linkbuds_uc",
+          "displayName": "Sony LinkBuds UC",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.mdrxb950b1",
+          "displayName": "Sony MDR-XB950B1",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.mdrxb950n1",
+          "displayName": "Sony MDR-XB950N1",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.srsns7",
+          "displayName": "Sony SRS-NS7",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.srsns7r",
+          "displayName": "Sony SRS-NS7R",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_field_1",
+          "displayName": "Sony ULT FIELD 1",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_field_3",
+          "displayName": "Sony ULT FIELD 3",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_field_5",
+          "displayName": "Sony ULT FIELD 5",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_field_7",
+          "displayName": "Sony ULT FIELD 7",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_tower_10",
+          "displayName": "Sony ULT TOWER 10",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_tower_5",
+          "displayName": "Sony ULT TOWER 5",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_tower_7",
+          "displayName": "Sony ULT TOWER 7",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_tower_9",
+          "displayName": "Sony ULT TOWER 9",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_tower_9ac",
+          "displayName": "Sony ULT TOWER 9AC",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_tower_max",
+          "displayName": "Sony ULT TOWER MAX",
+          "deviceType": "speaker",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.ult_wear",
+          "displayName": "Sony ULT WEAR",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wf1000x",
+          "displayName": "Sony WF-1000X",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wf1000xm3",
+          "displayName": "Sony WF-1000XM3",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wf1000xm4",
+          "displayName": "Sony WF-1000XM4",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wf1000xm5",
+          "displayName": "Sony WF-1000XM5",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wf1000xm6",
+          "displayName": "Sony WF-1000XM6",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wfc500",
+          "displayName": "Sony WF-C500",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wfc510",
+          "displayName": "Sony WF-C510",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wfc700n",
+          "displayName": "Sony WF-C700N",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wfc710n",
+          "displayName": "Sony WF-C710N",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wfh800",
+          "displayName": "Sony WF-H800",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wfsp700n",
+          "displayName": "Sony WF-SP700N",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wfsp800n",
+          "displayName": "Sony WF-SP800N",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wfsp900",
+          "displayName": "Sony WF-SP900",
+          "deviceType": "earbuds",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wh1000xm2",
+          "displayName": "Sony WH-1000XM2",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wh1000xm3",
+          "displayName": "Sony WH-1000XM3",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wh1000xm4",
+          "displayName": "Sony WH-1000XM4",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wh1000xm4c",
+          "displayName": "Sony WH-1000XM4C",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wh1000xm5",
+          "displayName": "Sony WH-1000XM5",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wh1000xm6",
+          "displayName": "Sony WH-1000XM6",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "wear", "spatial"]
+        },
+        {
+          "id": "sony.whch520",
+          "displayName": "Sony WH-CH520",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whch530",
+          "displayName": "Sony WH-CH530",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whch700n",
+          "displayName": "Sony WH-CH700N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whch720n",
+          "displayName": "Sony WH-CH720N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.whch730n",
+          "displayName": "Sony WH-CH730N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whh800",
+          "displayName": "Sony WH-H800",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whh810",
+          "displayName": "Sony WH-H810",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whh900n",
+          "displayName": "Sony WH-H900N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whh910n",
+          "displayName": "Sony WH-H910N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whxb700",
+          "displayName": "Sony WH-XB700",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.whxb900n",
+          "displayName": "Sony WH-XB900N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.whxb910n",
+          "displayName": "Sony WH-XB910N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "wear", "spatial"]
+        },
+        {
+          "id": "sony.wi1000x",
+          "displayName": "Sony WI-1000X",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wi1000xm2",
+          "displayName": "Sony WI-1000XM2",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wic100",
+          "displayName": "Sony WI-C100",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "eq", "audio", "spatial"]
+        },
+        {
+          "id": "sony.wic600n",
+          "displayName": "Sony WI-C600N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wih700",
+          "displayName": "Sony WI-H700",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "sony.wisp600n",
+          "displayName": "Sony WI-SP600N",
+          "deviceType": "headphones",
+          "driverRef": "sony.tandem.driver",
+          "capabilities": ["battery", "anc", "eq", "spatial"]
+        }
+      ],
+      "url": "devices/sony.audio/sony.audio-1.0.1.dcpkg",
+      "sha256": "d1f7b7264496a85740ce817e9446427e3285bdf70c5898362f2754f69f1505c3",
+      "sizeBytes": 1857549,
+      "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
     },
@@ -57,6 +541,17 @@
       "deviceType": "earbuds",
       "capabilities": ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"],
       "driverRef": "xiaomi.mma.driver",
+      "driverRefs": ["xiaomi.mma.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "xiaomi.mma",
+          "displayName": "小米 / Redmi 耳机 (MMA)",
+          "deviceType": "earbuds",
+          "driverRef": "xiaomi.mma.driver",
+          "capabilities": ["authentication", "battery", "anc", "eq", "spatial", "audio", "wear", "find-device"]
+        }
+      ],
       "url": "devices/xiaomi.mma/xiaomi.mma-3.1.1.dcpkg",
       "sha256": "29a5344b569180d46248698df60007ba08b21345226d4dc98c9c5d116a22c11f",
       "sizeBytes": 3893,

@@ -1,0 +1,62 @@
+{
+    "driverRef": {"config": {"anc": "$inquiry"}},
+    "states": {
+        "available.anc": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "ancMode": {"type": "enum", "displayName": "声音模式", "enumValues": "$modes"},
+        "ancLevel": {"type": "integer", "displayName": "环境声等级", "min": 1, "max": 20, "step": 1},
+        "anc.voiceFocus": {"type": "boolean", "displayName": "专注语音"},
+    },
+    "actions": {
+        "anc.setMode": {"displayName": "声音模式", "parameters": [{"name": "mode", "type": "enum", "enumValues": "$modes"}]},
+        "anc.setLevel": {
+            "displayName": "环境声等级",
+            "parameters": [{"name": "value", "type": "integer", "min": 1, "max": 20, "step": 1}],
+        },
+        "anc.setFocusOnVoice": {"displayName": "专注语音", "parameters": [{"name": "enabled", "type": "boolean"}]},
+        "anc.refresh": {"displayName": "刷新声音模式"},
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "声音控制",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancMode",
+                            "action": "anc.setMode",
+                            "options": "$modeKeys",
+                        },
+                        {"type": "slider", "state": "ancLevel", "action": "anc.setLevel"},
+                        {"type": "switch", "state": "anc.voiceFocus", "action": "anc.setFocusOnVoice"},
+                        {"type": "button", "action": "anc.refresh", "label": "刷新声音模式"},
+                    ],
+                    "visibleWhen": {"state": "available.anc"},
+                },
+            ],
+        },
+    },
+    "$params": {
+        "modes": {"anc": "降噪", "off": "关闭", "ambient": "环境声"},
+        "modeKeys": ["anc", "off", "ambient"],
+        "modeTable": [
+            {"modeType": 5, "protocolIndex": 0, "state": "anc", "label": "降噪"},
+            {"modeType": 1, "protocolIndex": 1, "state": "off", "label": "关闭"},
+            {"modeType": 2, "protocolIndex": 2, "state": "ambient", "label": "环境声"},
+        ],
+    },
+    "melody": {
+        "anc": {"uiVersion": 1, "modes": "$modeTable"},
+        "bindings": {
+            "anc": {
+                "modeState": "ancMode",
+                "modeAction": "anc.setMode",
+                "modeParam": "mode",
+                "levelState": "ancLevel",
+                "levelAction": "anc.setLevel",
+                "levelParam": "value",
+            },
+        },
+    },
+}

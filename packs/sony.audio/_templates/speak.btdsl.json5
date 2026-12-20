@@ -1,0 +1,20 @@
+{
+    "driverRef": {"config": {"speak": true}},
+    "states": {
+        "available.audio.speakToChat": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "audio.speakToChat": {"type": "boolean", "displayName": "智能免摘"},
+    },
+    "actions": {"audio.setSpeakToChat": {"displayName": "智能免摘", "parameters": [{"name": "enabled", "type": "boolean"}]}},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "switch",
+                    "state": "audio.speakToChat",
+                    "action": "audio.setSpeakToChat",
+                    "visibleWhen": {"state": "available.audio.speakToChat"},
+                },
+            ],
+        },
+    },
+}

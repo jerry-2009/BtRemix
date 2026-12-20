@@ -1,0 +1,20 @@
+{
+    "driverRef": {"config": {"wear": true}},
+    "states": {
+        "available.wear.autoPause": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "wear.autoPause": {"type": "boolean", "displayName": "摘下自动暂停"},
+    },
+    "actions": {"wear.setAutoPause": {"displayName": "摘下自动暂停", "parameters": [{"name": "enabled", "type": "boolean"}]}},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "switch",
+                    "state": "wear.autoPause",
+                    "action": "wear.setAutoPause",
+                    "visibleWhen": {"state": "available.wear.autoPause"},
+                },
+            ],
+        },
+    },
+}

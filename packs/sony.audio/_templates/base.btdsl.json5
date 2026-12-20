@@ -1,0 +1,24 @@
+// SonyPods ColorOS a37e004 • SonyDeviceDetector and sony_official_catalog.json.
+// An RFCOMM service preference never determines the wire protocol.
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "Sony $model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "$category",
+        "description": "$description",
+        // Melody supplies the phone-side sound panel independently of Tandem.
+        "capabilities": {"$prepend": "$capabilities", "$append": ["spatial"]},
+        "requires": ["driver.sandbox.v1"],
+        "matchers": "$matchers",
+    },
+    "protocol": {"transport": {"type": "rfcomm", "service": "$service", "fallbackServices": "$fallback", "bonded": true}},
+    "driverRef": {"id": "sony.tandem.driver", "config": {}},
+    "states": {
+        "protocol.version": {"type": "string", "displayName": "Tandem 版本"},
+        "device.firmwareVersion": {"type": "string", "displayName": "固件版本"},
+    },
+    "actions": {"battery.refresh": {"displayName": "刷新电量"}, "device.refreshAll": {"displayName": "刷新全部状态"}},
+    "ui": {"title": "Sony $model", "children": []},
+}

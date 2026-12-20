@@ -1,0 +1,120 @@
+{
+    "driverRef": {"config": {"bands": 6}},
+    "states": {
+        "available.eq": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "eq.preset": {
+            "type": "enum",
+            "displayName": "音效预设",
+            "enumValues": {
+                "off": "关闭",
+                "bright": "明亮",
+                "excited": "激昂",
+                "mellow": "柔和",
+                "relaxed": "轻松",
+                "vocal": "人声",
+                "treble": "高音增强",
+                "bass": "低音增强",
+                "speech": "语音",
+                "manual": "手动",
+                "custom1": "自定义 1",
+                "custom2": "自定义 2",
+            },
+        },
+        "eq.band0": {"type": "integer", "displayName": "Clear Bass", "min": -10, "max": 10, "step": 1},
+        "eq.band1": {"type": "integer", "displayName": "400 Hz", "min": -10, "max": 10, "step": 1},
+        "eq.band2": {"type": "integer", "displayName": "1 kHz", "min": -10, "max": 10, "step": 1},
+        "eq.band3": {"type": "integer", "displayName": "2.5 kHz", "min": -10, "max": 10, "step": 1},
+        "eq.band4": {"type": "integer", "displayName": "6.3 kHz", "min": -10, "max": 10, "step": 1},
+        "eq.band5": {"type": "integer", "displayName": "16 kHz", "min": -10, "max": 10, "step": 1},
+    },
+    "actions": {
+        "eq.setPreset": {
+            "displayName": "音效预设",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "off": "关闭",
+                        "bright": "明亮",
+                        "excited": "激昂",
+                        "mellow": "柔和",
+                        "relaxed": "轻松",
+                        "vocal": "人声",
+                        "treble": "高音增强",
+                        "bass": "低音增强",
+                        "speech": "语音",
+                        "manual": "手动",
+                        "custom1": "自定义 1",
+                        "custom2": "自定义 2",
+                    },
+                },
+            ],
+        },
+        "eq.setBand0": {
+            "displayName": "Clear Bass",
+            "parameters": [{"name": "value", "type": "integer", "min": -10, "max": 10, "step": 1}],
+        },
+        "eq.setBand1": {
+            "displayName": "400 Hz",
+            "parameters": [{"name": "value", "type": "integer", "min": -10, "max": 10, "step": 1}],
+        },
+        "eq.setBand2": {
+            "displayName": "1 kHz",
+            "parameters": [{"name": "value", "type": "integer", "min": -10, "max": 10, "step": 1}],
+        },
+        "eq.setBand3": {
+            "displayName": "2.5 kHz",
+            "parameters": [{"name": "value", "type": "integer", "min": -10, "max": 10, "step": 1}],
+        },
+        "eq.setBand4": {
+            "displayName": "6.3 kHz",
+            "parameters": [{"name": "value", "type": "integer", "min": -10, "max": 10, "step": 1}],
+        },
+        "eq.setBand5": {
+            "displayName": "16 kHz",
+            "parameters": [{"name": "value", "type": "integer", "min": -10, "max": 10, "step": 1}],
+        },
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "eq",
+                    "title": "均衡器",
+                    "melodyPresentation": "link",
+                    "linkTarget": "eq",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "eq.preset",
+                            "action": "eq.setPreset",
+                            "options": [
+                                "off",
+                                "bright",
+                                "excited",
+                                "mellow",
+                                "relaxed",
+                                "vocal",
+                                "treble",
+                                "bass",
+                                "speech",
+                                "manual",
+                                "custom1",
+                                "custom2",
+                            ],
+                        },
+                        {"type": "slider", "state": "eq.band0", "action": "eq.setBand0"},
+                        {"type": "slider", "state": "eq.band1", "action": "eq.setBand1"},
+                        {"type": "slider", "state": "eq.band2", "action": "eq.setBand2"},
+                        {"type": "slider", "state": "eq.band3", "action": "eq.setBand3"},
+                        {"type": "slider", "state": "eq.band4", "action": "eq.setBand4"},
+                        {"type": "slider", "state": "eq.band5", "action": "eq.setBand5"},
+                    ],
+                    "visibleWhen": {"state": "available.eq"},
+                },
+            ],
+        },
+    },
+}

@@ -1,0 +1,23 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/v2.btdsl.json5",
+        "../../_templates/speaker.btdsl.json5",
+        "../../_templates/info.btdsl.json5",
+    ],
+    "$params": {
+        "id": "sony.ult_tower_5",
+        "model": "ULT TOWER 5",
+        "category": "speaker",
+        "matchers": [
+            {"type": "nameExact", "value": "ULT TOWER 5", "priority": 140},
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:LE[-_])?(?:Sony[ _-]+)?(?:ULT[ _-]+TOWER[ _-]+5)$",
+                "priority": 120,
+            },
+        ],
+        "capabilities": ["battery"],
+        "description": "只读适配。需安装 sony.tandem.driver 并由设备提供 Tandem 服务，电量和固件信息以设备上报为准。",
+    },
+}

@@ -1,0 +1,25 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/v1.btdsl.json5",
+        "../../_templates/single.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/bindings-single.btdsl.json5",
+        "../../_templates/info.btdsl.json5",
+    ],
+    "$params": {
+        "id": "sony.whh800",
+        "model": "WH-H800",
+        "category": "headphones",
+        "matchers": [
+            {"type": "nameExact", "value": "WH-H800", "priority": 140},
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:LE[-_])?(?:Sony[ _-]+)?(?:WH[-_ ]?H800)$",
+                "priority": 120,
+            },
+        ],
+        "capabilities": ["battery"],
+        "description": "只读适配。需安装 sony.tandem.driver 并由设备提供 Tandem 服务，电量和固件信息以设备上报为准。",
+    },
+}

@@ -1,0 +1,31 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/v2.btdsl.json5",
+        "../../_templates/single.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/bindings-single.btdsl.json5",
+        "../../_templates/anc.btdsl.json5",
+        "../../_templates/eq6.btdsl.json5",
+        "../../_templates/dsee.btdsl.json5",
+        "../../_templates/info.btdsl.json5",
+    ],
+    "$params": {
+        "id": "sony.whch720n",
+        "model": "WH-CH720N",
+        "category": "headphones",
+        "matchers": [
+            {"type": "nameExact", "value": "WH-CH720N", "priority": 140},
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:LE[-_])?(?:Sony[ _-]+)?(?:WH[-_ ]?CH720N)$",
+                "priority": 120,
+            },
+            {"type": "deviceId", "vendorId": 1356, "productId": 3759, "priority": 250},
+        ],
+        "capabilities": ["battery", "anc", "eq", "audio"],
+        "inquiry": 23,
+        "description": "需安装 sony.tandem.driver。根据设备实际应答显示可用功能。",
+    },
+    "melody": {"support": {"productId": "0x0EAF"}},
+}

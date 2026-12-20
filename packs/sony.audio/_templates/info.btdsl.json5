@@ -1,0 +1,17 @@
+{
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "设备信息",
+                    "children": [
+                        {"type": "value", "state": "protocol.version"},
+                        {"type": "value", "state": "device.firmwareVersion"},
+                        {"type": "button", "action": "device.refreshAll", "label": "刷新全部状态"},
+                    ],
+                },
+            ],
+        },
+    },
+}

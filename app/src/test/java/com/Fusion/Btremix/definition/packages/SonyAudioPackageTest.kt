@@ -1,0 +1,78 @@
+package com.Fusion.Btremix.definition.packages
+
+import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.api.effectiveEnumValues
+import com.Fusion.Btremix.definition.json.JsonParser
+import com.Fusion.Btremix.definition.json.JsonValue
+import com.Fusion.Btremix.melody.api.MelodyProviderMerge
+import com.Fusion.Btremix.melody.config.MelodyManagedDevice
+import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
+import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
+import com.Fusion.Btremix.tools.btxc.BundlePackCompiler
+import java.nio.file.Files
+import java.nio.file.Path
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SonyAudioPackageTest {
+    private val builder = MelodyProjectionBuilder(
+        MelodyTemplateSource { Files.readString(Path.of("src/main").resolve(it)) },
+    )
+
+    @Test
+    fun everyModel_exposesPhoneSpatialAudioWithoutAnEarphoneCommand() {
+        assertEquals(63, models.size)
+        for (model in models) {
+            val melody = requireNotNull(model.effectiveMelody) { model.id }
+            assertFalse(model.id, "sound" in melody.panel.hideSections)
+            assertFalse(model.id, "audio.setSpatial" in model.actions)
+            val envelope = JsonParser.parse(project(model)) as JsonValue.Object
+            val whitelist = envelope.values.getValue("whitelist") as JsonValue.Object
+            val function = whitelist.values.getValue("function") as JsonValue.Object
+            assertEquals(model.id, JsonParser.parse("[0,1]"), function.values["spatialTypes"])
+        }
+    }
+
+    @Test
+    fun noiseControl_agreesAcrossDevicePageActionAndMelody() {
+        val threeModes = listOf("anc", "off", "ambient")
+        val noiseCancelling = models.filter { "anc" in it.manifest.capabilities && it.id != "sony.wfc510" }
+            .map { it.id }.toSet()
+        for (model in models) {
+            val expected = when {
+                model.id == "sony.wfc510" -> listOf("off", "ambient")
+                model.id in noiseCancelling -> threeModes
+                else -> emptyList()
+            }
+            assertEquals(model.id, model.ui.children, model.effectiveUi.children)
+            val controls = model.effectiveUi.children.filterIsInstance<UiNode.Section>()
+                .flatMap { it.children }.filterIsInstance<UiNode.Segmented>().filter { it.state == "ancMode" }
+            assertEquals(model.id, expected, controls.flatMap { it.options })
+            val state = model.states["ancMode"]
+            val parameter = model.actions["anc.setMode"]?.parameters?.single()
+            assertEquals(model.id, expected.toSet(), state?.effectiveEnumValues(model.enums).orEmpty().keys)
+            assertEquals(model.id, expected.toSet(), parameter?.effectiveEnumValues(model.enums).orEmpty().keys)
+            val modes = MelodyProviderMerge.ancOf(project(model))?.modes.orEmpty()
+            assertEquals(model.id, expected, modes.map { it.state })
+            assertEquals(model.id, expected.map { threeModes.indexOf(it) }, modes.map { it.protocolIndex })
+        }
+        assertTrue(noiseCancelling.containsAll(listOf("sony.wf1000xm3", "sony.wh1000xm3")))
+        assertEquals(18, noiseCancelling.size)
+    }
+
+    private fun project(model: LoadedDeviceDefinition): String {
+        val device = MelodyManagedDevice(
+            "00:11:22:33:44:55", model.manifest.displayName, model, requireNotNull(model.effectiveMelody),
+        )
+        return builder.build(device)
+    }
+
+    companion object {
+        private val models by lazy {
+            BundlePackCompiler().compile(Path.of("../packs/sony.audio")).devicePackage.devices.map { it.definition }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+{
+    "driverRef": {"config": {"battery": "dual"}},
+    "states": {
+        "battery.left": {"type": "integer", "displayName": "左耳", "min": 0, "max": 100, "unit": "%"},
+        "battery.leftCharging": {"type": "boolean", "displayName": "左耳充电中"},
+        "battery.right": {"type": "integer", "displayName": "右耳", "min": 0, "max": 100, "unit": "%"},
+        "battery.rightCharging": {"type": "boolean", "displayName": "右耳充电中"},
+    },
+    "actions": {},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "电量",
+                    "melodyPresentation": "hidden",
+                    "children": [
+                        {"type": "progress", "state": "battery.left"},
+                        {
+                            "type": "value",
+                            "state": "battery.leftCharging",
+                            "visibleWhen": {"state": "battery.leftCharging"},
+                        },
+                        {"type": "progress", "state": "battery.right"},
+                        {
+                            "type": "value",
+                            "state": "battery.rightCharging",
+                            "visibleWhen": {"state": "battery.rightCharging"},
+                        },
+                        {"type": "button", "action": "battery.refresh", "label": "刷新电量"},
+                    ],
+                },
+            ],
+        },
+    },
+}

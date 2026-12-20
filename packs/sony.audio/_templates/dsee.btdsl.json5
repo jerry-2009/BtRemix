@@ -1,0 +1,22 @@
+{
+    "driverRef": {"config": {"dsee": true}},
+    "states": {
+        "available.audio.upscaling": {"type": "boolean", "displayName": "已读取设备设置", "default": false},
+        "audio.upscaling": {"type": "boolean", "displayName": "DSEE 音质还原"},
+    },
+    "actions": {
+        "audio.setUpscaling": {"displayName": "DSEE 音质还原", "parameters": [{"name": "enabled", "type": "boolean"}]},
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "switch",
+                    "state": "audio.upscaling",
+                    "action": "audio.setUpscaling",
+                    "visibleWhen": {"state": "available.audio.upscaling"},
+                },
+            ],
+        },
+    },
+}
