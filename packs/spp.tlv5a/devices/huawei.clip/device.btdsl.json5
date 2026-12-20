@@ -1,0 +1,36 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5"
+    ],
+    "$params": {
+        "id": "huawei.clip",
+        "model": "HUAWEI FreeClip",
+        "brand": "HUAWEI",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:HUAWEI[ _-]*)?FreeClip$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true,
+            "fallbackChannels": [
+                1
+            ]
+        },
+        "config": {
+            "honor": false,
+            "modes": 0
+        },
+        "caps": [
+            "battery",
+            "spatial"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+    }
+}

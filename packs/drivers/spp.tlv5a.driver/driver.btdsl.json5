@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "spp.tlv5a.driver",
+    "version": "1.0.0",
+    "displayName": "SPP 5A TLV",
+    "author": "FusionBT",
+    "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

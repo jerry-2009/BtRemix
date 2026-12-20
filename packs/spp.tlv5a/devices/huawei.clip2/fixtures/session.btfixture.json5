@@ -1,0 +1,43 @@
+{
+    "name": "huawei.clip2",
+    "transport": "rfcomm",
+    "deviceName": "HUAWEI FreeClip 2",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "5a 00",
+                        "10 00 01 08 01 01 40 02 03 10 20 30 03 03 00 01 00 5d 62"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 16
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 32
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 48
+                }
+            ]
+        }
+    ]
+}

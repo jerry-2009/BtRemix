@@ -1,0 +1,27 @@
+{
+    "id": "spp.tlv5a",
+    "version": "1.0.0",
+    "displayName": "华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro",
+    "author": "FusionBT",
+    "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+    "devices": [
+        {
+            "source": "devices/huawei.5i/device.btdsl.json5"
+        },
+        {
+            "source": "devices/huawei.pro3/device.btdsl.json5"
+        },
+        {
+            "source": "devices/huawei.4/device.btdsl.json5"
+        },
+        {
+            "source": "devices/huawei.clip/device.btdsl.json5"
+        },
+        {
+            "source": "devices/huawei.clip2/device.btdsl.json5"
+        },
+        {
+            "source": "devices/honor.x5spro/device.btdsl.json5"
+        }
+    ]
+}

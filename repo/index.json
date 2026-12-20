@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:40:35Z",
+  "updatedAt": "2026-12-20T16:42:53Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -39,6 +39,18 @@
       "url": "drivers/sony.tandem.driver/sony.tandem.driver-1.0.1.drpkg",
       "sha256": "18669e73f99eb66f02b6da9351efb22adaca091f6aca1df930e5374534841732",
       "sizeBytes": 6503,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "spp.tlv5a.driver",
+      "displayName": "SPP 5A TLV",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+      "url": "drivers/spp.tlv5a.driver/spp.tlv5a.driver-1.0.0.drpkg",
+      "sha256": "beff1b068534b688d88fe56885c97ba11fa235b02913d89787c6eb6ecc53ec84",
+      "sizeBytes": 2241,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -593,6 +605,68 @@
       "url": "devices/sony.audio/sony.audio-1.0.2.dcpkg",
       "sha256": "4a7829c78809e5afa5508688db3f8f2e56bce33d9fb30848dfb2eee353462fcd",
       "sizeBytes": 1857210,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "spp.tlv5a",
+      "displayName": "华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "spp.tlv5a.driver",
+      "driverRefs": ["spp.tlv5a.driver"],
+      "deviceCount": 6,
+      "devices": [
+        {
+          "id": "huawei.5i",
+          "displayName": "HUAWEI FreeBuds 5i",
+          "deviceType": "earbuds",
+          "driverRef": "spp.tlv5a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "huawei.pro3",
+          "displayName": "HUAWEI FreeBuds Pro 3",
+          "deviceType": "earbuds",
+          "driverRef": "spp.tlv5a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "huawei.4",
+          "displayName": "HUAWEI FreeBuds 4",
+          "deviceType": "earbuds",
+          "driverRef": "spp.tlv5a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "huawei.clip",
+          "displayName": "HUAWEI FreeClip",
+          "deviceType": "earbuds",
+          "driverRef": "spp.tlv5a.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "huawei.clip2",
+          "displayName": "HUAWEI FreeClip 2",
+          "deviceType": "earbuds",
+          "driverRef": "spp.tlv5a.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "honor.x5spro",
+          "displayName": "荣耀亲选耳机 X5s Pro",
+          "deviceType": "earbuds",
+          "driverRef": "spp.tlv5a.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/spp.tlv5a/spp.tlv5a-1.0.0.dcpkg",
+      "sha256": "240fe5ab3ce120c2d762c0cb9f376c27df4aa22a96ea77bc81e05d685d13e9e2",
+      "sizeBytes": 9219,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
