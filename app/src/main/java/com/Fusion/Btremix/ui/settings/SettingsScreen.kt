@@ -24,14 +24,17 @@ import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusChip
 import com.Fusion.Btremix.ui.components.DcTopBar
 import com.Fusion.Btremix.ui.theme.DcSpacing
+import com.Fusion.Btremix.ui.theme.statusColors
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     version: String,
+    ignoringBatteryOptimizations: Boolean,
     onStartOnBoot: (Boolean) -> Unit,
     onAutoSessionOnBluetoothConnect: (Boolean) -> Unit,
     onBackgroundRun: (Boolean) -> Unit,
+    onRequestBatteryOptimization: () -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onReduceTransparency: (Boolean) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
@@ -57,6 +60,26 @@ fun SettingsScreen(
                 )
                 DcDivider()
                 SwitchRow("后台运行", settings.backgroundRun, onBackgroundRun)
+                DcDivider()
+                DcListItem(
+                    title = "忽略电池优化",
+                    subtitle = if (ignoringBatteryOptimizations) {
+                        "已允许后台持续运行（点击可查看系统应用设置）"
+                    } else {
+                        "建议开启，防止系统在后台清理进程"
+                    },
+                    trailing = {
+                        DcStatusChip(
+                            text = if (ignoringBatteryOptimizations) "已开启" else "去开启",
+                            color = if (ignoringBatteryOptimizations) {
+                                MaterialTheme.statusColors.running
+                            } else {
+                                MaterialTheme.statusColors.warning
+                            },
+                        )
+                    },
+                    onClick = onRequestBatteryOptimization,
+                )
             }
 
             DcSectionHeader(title = "外观")

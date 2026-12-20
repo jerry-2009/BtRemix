@@ -4,9 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -65,14 +63,19 @@ class MelodySessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         current = this
-        setHelloReceiverEnabled(true)
         ensureForeground()
         watchSessions()
         startDoorbell()
     }
 
-    /** Started (not bound) by the app; a system restart with no sessions must not resurrect the bridge. */
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    /**
+     * `watchSessions()` + the 5s idle stop already shut the service down when nothing is managed or
+     * bound, so `START_STICKY` safely revives the bridge after LMK/process death.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForeground()
+        return START_STICKY
+    }
 
     override fun onBind(intent: Intent?): IBinder {
         cancelIdleStop()
@@ -118,7 +121,6 @@ class MelodySessionService : Service() {
         }
         scope.cancel()
         log.event("melody.bridge.service_destroyed")
-        setHelloReceiverEnabled(false)
         current = null
         super.onDestroy()
     }
@@ -137,21 +139,6 @@ class MelodySessionService : Service() {
         lastHelloRingMs = now
         handler.post { doorbell?.ringNow("host_hello") }
         return true
-    }
-
-    /**
-     * The hello receiver is only reachable while this service runs, so it can never cold-start the
-     * BtRemix process for nothing (M5.4b). Runs on the main thread from `onCreate`/`onDestroy`.
-     */
-    private fun setHelloReceiverEnabled(enabled: Boolean) {
-        runCatching {
-            packageManager.setComponentEnabledSetting(
-                ComponentName(this, MelodyHostHelloReceiver::class.java),
-                if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP,
-            )
-        }.onFailure { log.warn("melody.bridge.hello_receiver_toggle_failed", it) }
     }
 
     // --- internals ------------------------------------------------------------------------------
@@ -292,6 +279,8 @@ class MelodySessionService : Service() {
         /** Live service instance (same process as the receiver); `null` while the bridge is stopped. */
         @Volatile
         private var current: MelodySessionService? = null
+
+        fun isRunning(): Boolean = current != null
 
         /**
          * M5.4b entry point used by [MelodyHostHelloReceiver]. Returns false when the bridge is not

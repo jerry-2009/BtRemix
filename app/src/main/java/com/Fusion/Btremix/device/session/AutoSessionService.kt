@@ -44,6 +44,7 @@ class AutoSessionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         ensureForeground()
         val app = application as BtRemixApplication
         val monitor = app.classicConnections
@@ -88,12 +89,19 @@ class AutoSessionService : Service() {
             .onFailure { Log.w(TAG, "auto.session.reconcile_failed: ${it.message}", it) }
     }
 
-    /** The switch is the only starter; a system restart with nothing to do must not resurrect it. */
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    /**
+     * `onCreate()` already stops the service immediately when `autoSessionOnBluetoothConnect` is off,
+     * so `START_STICKY` safely revives the host after LMK/process death without resurrecting it while disabled.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForeground()
+        return START_STICKY
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        running = false
         connector?.stop()
         connector = null
         monitor?.stop()
@@ -154,5 +162,10 @@ class AutoSessionService : Service() {
         private const val CHANNEL_ID = "auto_session"
         /** Matches the discovery/registry cadence; only a backstop for missed link broadcasts. */
         private const val RECONCILE_INTERVAL_MS = 30_000L
+
+        @Volatile
+        private var running: Boolean = false
+
+        fun isRunning(): Boolean = running
     }
 }

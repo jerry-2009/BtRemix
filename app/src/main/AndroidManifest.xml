@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- The bridge notification is informational; without this grant the service still runs silently. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Keep-alive: request exemption from battery optimization and revive enabled services on boot. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- The bridge talks to com.oplus.melody; package visibility is required on API 30+. -->
     <queries>
@@ -91,18 +94,31 @@
             android:foregroundServiceType="connectedDevice" />
 
         <!--
-          M5.4b: "the injected host process just came up" nudge. Disabled by default and only enabled
-          by MelodySessionService while the bridge is running, so it can never cold-start BtRemix for
-          nothing. The sender is com.oplus.melody, which cannot hold a BtRemix-declared permission;
-          the receiver therefore grants nothing - it only makes us ring one extra doorbell, and every
-          binder call the host makes afterwards is still UID-checked.
+          M5.4b + keep-alive: "the injected host process just came up" nudge. Always enabled so it can
+          wake BtRemix and revive managed foreground services after process death. The receiver checks
+          sender UID on API 34+ when identity sharing is present, and every binder call the host makes
+          afterwards is still UID-checked.
         -->
         <receiver
             android:name=".melody.bridge.MelodyHostHelloReceiver"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.Fusion.Btremix.melody.HOST_ALIVE" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Keep-alive: wired to the "开机启动" switch in Settings. Restores enabled foreground services
+          after reboot or app update without requiring the user to reopen the app.
+        -->
+        <receiver
+            android:name=".BootCompletedReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

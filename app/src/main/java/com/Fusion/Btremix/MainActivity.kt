@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         navBarController.setActivityActive(true)
+        (application as? BtRemixApplication)?.ensureBackgroundServicesRunningAsync("activity_start")
     }
 
     override fun onStop() {

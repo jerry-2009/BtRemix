@@ -66,6 +66,7 @@ import androidx.navigation.navArgument
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.core.hook.ScopeRestarter
 import com.Fusion.Btremix.core.hook.api.HookGatewayState
+import com.Fusion.Btremix.core.permissions.BatteryOptimizationHelper
 import com.Fusion.Btremix.core.settings.AppSettings
 import com.Fusion.Btremix.core.settings.ThemeMode
 import com.Fusion.Btremix.ui.definitions.DefinitionsScreen
@@ -503,8 +504,19 @@ private fun DeviceCenterShell(
                         stateHolder.SaveableStateProvider(Routes.SETTINGS) {
                             val settingsViewModel: SettingsViewModel = viewModel()
                             val current by settingsViewModel.settings.collectAsState()
+                            val ignoringBatteryOptimizations by settingsViewModel.ignoringBatteryOptimizations.collectAsState()
                             val permissionRequested by settingsViewModel.autoSessionPermissionRequest.collectAsState()
                             val permissionDenied by settingsViewModel.autoSessionPermissionDenied.collectAsState()
+                            val lifecycleOwner = LocalLifecycleOwner.current
+                            DisposableEffect(lifecycleOwner) {
+                                val observer = LifecycleEventObserver { _, event ->
+                                    if (event == Lifecycle.Event.ON_RESUME) {
+                                        settingsViewModel.refreshBatteryOptimization()
+                                    }
+                                }
+                                lifecycleOwner.lifecycle.addObserver(observer)
+                                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                            }
                             val autoSessionPermissionLauncher = rememberLauncherForActivityResult(
                                 ActivityResultContracts.RequestMultiplePermissions(),
                             ) { result ->
@@ -529,10 +541,14 @@ private fun DeviceCenterShell(
                             SettingsScreen(
                                 settings = current,
                                 version = com.Fusion.Btremix.BuildConfig.VERSION_NAME,
+                                ignoringBatteryOptimizations = ignoringBatteryOptimizations,
                                 onStartOnBoot = settingsViewModel::setStartOnBoot,
                                 onAutoSessionOnBluetoothConnect =
                                     settingsViewModel::setAutoSessionOnBluetoothConnect,
                                 onBackgroundRun = settingsViewModel::setBackgroundRun,
+                                onRequestBatteryOptimization = {
+                                    BatteryOptimizationHelper.openBatteryOptimizationSettings(context)
+                                },
                                 onDynamicColor = settingsViewModel::setDynamicColor,
                                 onReduceTransparency = settingsViewModel::setReduceTransparency,
                                 onThemeMode = settingsViewModel::setThemeMode,

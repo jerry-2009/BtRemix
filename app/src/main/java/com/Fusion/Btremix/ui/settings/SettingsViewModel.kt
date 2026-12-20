@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.core.logging.LogEntry
 import com.Fusion.Btremix.core.permissions.AndroidBluetoothPermissionManager
+import com.Fusion.Btremix.core.permissions.BatteryOptimizationHelper
 import com.Fusion.Btremix.core.permissions.PermissionStatus
 import com.Fusion.Btremix.core.settings.AppSettings
 import com.Fusion.Btremix.core.settings.LogLevel
@@ -56,6 +57,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val mutableAutoSessionPermissionDenied = MutableStateFlow(false)
     val autoSessionPermissionDenied: StateFlow<Boolean> = mutableAutoSessionPermissionDenied.asStateFlow()
 
+    private val mutableIgnoringBatteryOptimizations = MutableStateFlow(
+        BatteryOptimizationHelper.isIgnoringBatteryOptimizations(app),
+    )
+    val ignoringBatteryOptimizations: StateFlow<Boolean> = mutableIgnoringBatteryOptimizations.asStateFlow()
+
+    fun refreshBatteryOptimization() {
+        mutableIgnoringBatteryOptimizations.value = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(app)
+    }
+
     fun setDynamicColor(value: Boolean) = update { app.settings.setDynamicColor(value) }
 
     fun setThemeMode(value: ThemeMode) = update { app.settings.setThemeMode(value) }
@@ -66,7 +76,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setLogRetention(value: LogRetention) = update { app.settings.setLogRetention(value) }
 
-    fun setStartOnBoot(value: Boolean) = update { app.settings.setStartOnBoot(value) }
+    fun setStartOnBoot(value: Boolean) = update {
+        app.settings.setStartOnBoot(value)
+        app.syncBootReceiverEnabled(value)
+    }
 
     fun requiredPermissions(): Array<String> =
         permissionManager.requiredPermissions(Build.VERSION.SDK_INT).toTypedArray()

@@ -1,7 +1,9 @@
 package com.Fusion.Btremix
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import com.Fusion.Btremix.core.activity.ActivityKind
 import com.Fusion.Btremix.core.activity.ActivityRepository
 import com.Fusion.Btremix.core.bluetooth.BleRepository
@@ -60,6 +62,7 @@ import com.Fusion.Btremix.melody.config.MelodySupportRegistry
 import com.Fusion.Btremix.melody.projection.AndroidMelodyTemplateSource
 import com.Fusion.Btremix.melody.projection.MelodyCapabilityDebug
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +71,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -85,6 +89,7 @@ import java.io.File
  */
 class BtRemixApplication : Application() {
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    private val bootstrapReady = CompletableDeferred<Unit>()
 
     /**
      * Explicit composition root for compiled first-party protocol extensions.
@@ -321,20 +326,23 @@ class BtRemixApplication : Application() {
             )
         }
         scope.launch {
-            driverBootstrap.load()
-            packageBootstrap.load()
+            try {
+                driverBootstrap.load()
+                packageBootstrap.load()
+            } finally {
+                bootstrapReady.complete(Unit)
+            }
         }
         scope.launch { packageRepository.packages.collect { artwork.invalidate() } }
         melodySupport.start()
         watchSessionsForMelodyBridge()
-        // The switch is persisted, so a process that starts in the foreground has to bring the
-        // auto-session foreground service back up (HANDOFF_AUTO_SESSION.md §6 step 4). A background
-        // start is refused by the platform; that is logged and retried on the next visible start.
+        // The switches are persisted, so a process that starts has to sync the boot receiver and
+        // bring the auto-session foreground service back up (HANDOFF_AUTO_SESSION.md §6 step 4).
+        // A background start may be refused by the platform; that is logged and retried on the next visible start.
         scope.launch {
-            val autoSessionOn = runCatching {
-                settings.settings.first().autoSessionOnBluetoothConnect
-            }.getOrDefault(false)
-            if (autoSessionOn) startAutoSessionService()
+            val current = runCatching { settings.settings.first() }.getOrNull()
+            if (current != null) syncBootReceiverEnabled(current.startOnBoot)
+            if (current?.autoSessionOnBluetoothConnect == true) startAutoSessionService()
         }
         // M6: detect a Melody update (install fingerprint changed) and arm the in-app/system prompt.
         runCatching { MelodyHostUpdateTracker.refresh(this) }
@@ -359,6 +367,60 @@ class BtRemixApplication : Application() {
         scope = scope,
         onEvent = ::logAutoSessionEvent,
     )
+
+    /** Enables or disables [BootCompletedReceiver] to match the "开机启动" setting. */
+    fun syncBootReceiverEnabled(enabled: Boolean) {
+        runCatching {
+            packageManager.setComponentEnabledSetting(
+                ComponentName(this, BootCompletedReceiver::class.java),
+                if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }.onFailure { bridgeLog.warn("app.keepalive.boot_receiver_toggle_failed", it) }
+    }
+
+    /** Ensures enabled foreground services are running once package bootstrap has completed. */
+    suspend fun ensureBackgroundServicesRunning(reason: String) {
+        bootstrapReady.await()
+        runCatching { melodySupport.refresh() }
+        val managedCount = (sessions.managedMacs() + melodySupport.managedMacs()).distinct().size
+        if (managedCount > 0 && !MelodySessionService.isRunning()) {
+            startMelodyBridgeService(managedCount)
+        }
+        val autoSessionOn = runCatching {
+            settings.settings.first().autoSessionOnBluetoothConnect
+        }.getOrDefault(false)
+        if (autoSessionOn && !AutoSessionService.isRunning()) {
+            startAutoSessionService()
+        }
+        bridgeLog.event(
+            "app.keepalive.ensure",
+            "reason" to reason,
+            "managed" to managedCount,
+            "auto_session" to autoSessionOn,
+            "melody_running" to MelodySessionService.isRunning(),
+            "auto_running" to AutoSessionService.isRunning(),
+        )
+    }
+
+    fun ensureBackgroundServicesRunningAsync(reason: String) {
+        scope.launch { ensureBackgroundServicesRunning(reason) }
+    }
+
+    fun runKeepAliveInBackground(
+        timeoutMs: Long = 8_000L,
+        onFinished: () -> Unit,
+        block: suspend () -> Unit,
+    ) {
+        scope.launch {
+            try {
+                withTimeoutOrNull(timeoutMs) { block() }
+            } finally {
+                onFinished()
+            }
+        }
+    }
 
     /** Starts the auto-session foreground service; called from the Settings switch and app start. */
     fun startAutoSessionService() {
