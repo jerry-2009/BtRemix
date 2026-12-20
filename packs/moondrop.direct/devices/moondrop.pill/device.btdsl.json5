@@ -1,0 +1,37 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5"
+    ],
+    "$params": {
+        "id": "moondrop.pill",
+        "model": "MOONDROP PILL",
+        "brand": "MOONDROP",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^MOONDROP *PILL$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true
+        },
+        "config": {
+            "directSpp": "lr",
+            "queryFirmware": false,
+            "subscribeAncNotifications": false,
+            "strictInit": true,
+            "ancPath": "none",
+            "confirmDelayMs": 600
+        },
+        "caps": [
+            "battery",
+            "spatial"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+    }
+}

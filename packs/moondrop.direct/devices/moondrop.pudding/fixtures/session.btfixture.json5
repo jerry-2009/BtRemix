@@ -1,0 +1,128 @@
+{
+    "name": "moondrop.pudding",
+    "transport": "rfcomm",
+    "deviceName": "MOONDROP Pudding",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 01 00 00 00 0a 03 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "ff 04",
+                        "00 04 00 0a 83 00 00 04 03 01"
+                    ]
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 00 00 1d 40 03"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 01 00 1d 41 03 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 02 00 1d 1a 01 01 02"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 06 00 1d 1b 01 01 50 02 41 03 5f"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 65
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 95
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 01 00 1d 40 04 01"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 610
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 00 00 1d 40 03"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 01 00 1d 41 03 01"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 02 00 1d 1a 01 01 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2600
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                }
+            ]
+        }
+    ]
+}

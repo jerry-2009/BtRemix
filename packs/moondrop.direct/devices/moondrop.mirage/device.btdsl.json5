@@ -1,0 +1,51 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "moondrop.mirage",
+        "model": "MOONDROP MIRAGE",
+        "brand": "MOONDROP",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^MOONDROP *MIRAGE$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true
+        },
+        "config": {
+            "directSpp": "v2",
+            "queryFirmware": false,
+            "subscribeAncNotifications": false,
+            "strictInit": true,
+            "ancPath": "v2",
+            "confirmDelayMs": 600,
+            "ancGetMap": {
+                "0": "off",
+                "1": "anc",
+                "2": "ambient",
+                "3": "anc",
+                "4": "anc"
+            },
+            "ancSetMap": {
+                "off": 0,
+                "anc": 1,
+                "ambient": 2
+            }
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+    }
+}

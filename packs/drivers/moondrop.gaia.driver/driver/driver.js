@@ -189,7 +189,13 @@
         return out;
     })();
 
+    // HyperEars 4b5ab1a direct SPP dialects omit the feature enumeration.
+    // Restrict this path to the three observed feature sets and retain discovery by default.
+    const DIRECT_SPP = FRAMING === "rfcomm" && HANDSHAKE_ENABLED &&
+        ["lr", "ac", "v2"].includes(config.directSpp) ? config.directSpp : null;
+
     const BATTERY_IDS = (() => {
+        if (DIRECT_SPP === "ac") return [];
         const out = [];
         if (Array.isArray(config.batteryIds)) {
             for (let i = 0; i < config.batteryIds.length; ++i) {
@@ -475,15 +481,18 @@
 
     const applyBatteryPayload = (payload) => {
         if (!payload || payload.length < 2 || payload.length % 2 !== 0) return false;
+        let applied = false;
         for (let i = 0; i + 1 < payload.length; i += 2) {
             const id = payload[i];
             const level = payload[i + 1];
             if (level > 100) continue;
             const key = BATTERY_STATE_KEYS[String(id)];
-            if (!key || !hasState(key)) continue;
+            if (!key || (!DIRECT_SPP && !hasState(key))) continue;
+            if (DIRECT_SPP && id === 3 && DIRECT_SPP !== "v2") continue;
             state.set(key, level);
+            applied = true;
         }
-        return true;
+        return !DIRECT_SPP || applied;
     };
 
     const applyAncPayload = (payload) => {
@@ -501,7 +510,9 @@
             mode = "anc";
         }
         setState("ancDebug.lastDecodedMode", mode || "unknown");
-        setState("ancMode", mode || "unknown");
+        if (DIRECT_SPP) {
+            if (mode) state.set("ancMode", mode);
+        } else setState("ancMode", mode || "unknown");
         return Boolean(mode);
     };
 
@@ -1016,6 +1027,16 @@
     };
 
     const fetchFeatures = async () => {
+        if (DIRECT_SPP) {
+            const fixed = new Set([FEATURE_BATTERY]);
+            if (DIRECT_SPP === "ac") fixed.add(FEATURE_AUDIO_CURATION);
+            if (DIRECT_SPP === "v2") fixed.add(FEATURE_ANC_V2);
+            if (DIRECT_SPP === "lr") {
+                const ids = await request(FEATURE_BATTERY, 0, EMPTY);
+                if (!ids.includes(1) || !ids.includes(2)) throw new Error("missing_earbuds");
+            }
+            return fixed;
+        }
         const found = new Set();
         let command = CMD_BASIC_GET_FEATURES;
         for (let page = 0; page < 128; ++page) {
@@ -1185,7 +1206,7 @@
             const found = await fetchFeatures();
             if (session !== gen) return;
             features = found;
-            const profile = matchModelProfile(connectedDeviceName);
+            const profile = DIRECT_SPP ? null : matchModelProfile(connectedDeviceName);
             gainFeature = profile && Number.isInteger(profile.gainFeature)
                 ? profile.gainFeature
                 : FEATURE_DAC_GAIN;

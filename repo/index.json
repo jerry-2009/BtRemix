@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:57:40Z",
+  "updatedAt": "2026-12-20T16:59:38Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
@@ -69,12 +69,12 @@
     {
       "id": "moondrop.gaia.driver",
       "displayName": "Moondrop GAIA v3 Protocol Driver",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "author": "yjysy2004",
-      "description": "MOONDROP GAIA v3 通用驱动：SPP/RFCOMM 与 BLE GATT raw 帧解析、特性探测、固件版本、电量、ANC、DAC 增益、LDAC、MusicProcessing 场景预设、本地自定义 PEQ 与可选 9ECA 音源通道。1.5.0 按 deviceName 应用已实测 ANC/增益档案（GA2、Space Travel 2、Pudding）；1.4.0 的 9ECA 音源通道、1.3.0 的 available.* 能力位与 device.name 保留。",
-      "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.5.0.drpkg",
-      "sha256": "915d1ded24c84d5e5bb22c77bfd1d09620f9ad34172e55d4f6fede9ddc873d77",
-      "sizeBytes": 15057,
+      "description": "MOONDROP GAIA v3 通用驱动：SPP/RFCOMM 与 BLE GATT raw 帧解析、特性探测、固件版本、电量、ANC、DAC 增益、LDAC、MusicProcessing 场景预设、本地自定义 PEQ 与可选 9ECA 音源通道。1.6.0 增加直接查询的 SPP 配置。1.5.0 按 deviceName 应用已实测 ANC/增益档案（GA2、Space Travel 2、Pudding）；1.4.0 的 9ECA 音源通道、1.3.0 的 available.* 能力位与 device.name 保留。",
+      "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.6.0.drpkg",
+      "sha256": "ffae1ea8c36ef3fac9a85017e5a1fc9ec2b7ecad4d983ac18ccab910d3aa7334",
+      "sizeBytes": 15443,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -460,6 +460,61 @@
       "url": "devices/flo.s2.pack/flo.s2.pack-1.0.0.dcpkg",
       "sha256": "c5f9a482ea0c74fe90cefda6d23a7a55ec5022905cee0286008f47df0269cdec",
       "sizeBytes": 3108,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "moondrop.direct",
+      "displayName": "水月雨 SPP 五款",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "需 moondrop.gaia.driver 1.6.0。PILL 与 ZZZ 仅左右电量，Robin、Pudding、MIRAGE 支持三态。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "moondrop.gaia.driver",
+      "driverRefs": ["moondrop.gaia.driver"],
+      "deviceCount": 5,
+      "devices": [
+        {
+          "id": "moondrop.robin",
+          "displayName": "MOONDROP Robin",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "moondrop.pudding",
+          "displayName": "MOONDROP Pudding",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "moondrop.mirage",
+          "displayName": "MOONDROP MIRAGE",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "moondrop.pill",
+          "displayName": "MOONDROP PILL",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "spatial"]
+        },
+        {
+          "id": "moondrop.angels",
+          "displayName": "ZZZ-ANGELS-OWS",
+          "deviceType": "earbuds",
+          "driverRef": "moondrop.gaia.driver",
+          "capabilities": ["battery", "spatial"]
+        }
+      ],
+      "url": "devices/moondrop.direct/moondrop.direct-1.0.0.dcpkg",
+      "sha256": "0cc9f48f16da10c82048ea2e25bec882d145d8c8643e38f58c56e780d8a08a22",
+      "sizeBytes": 8091,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
