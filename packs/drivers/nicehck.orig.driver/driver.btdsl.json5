@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "nicehck.orig.driver",
+    "version": "1.0.0",
+    "displayName": "NiceHCK YuanDao OriG in 协议",
+    "author": "FusionBT",
+    "description": "组件电量、降噪、关闭和通透，待真机验证。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

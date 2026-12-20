@@ -1,0 +1,111 @@
+{
+    "name": "nicehck.orig",
+    "transport": "rfcomm",
+    "deviceName": "NiceHCK YuanDao OriG in",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "4e 03 00 00 05 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "4e 03 00 00 01 01"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "bb 4e 06",
+                        "00 00 05 00 50 41 5f 4e 04 00 00 01 01 00"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 65
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 95
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "4e 05 00 00 01 02 02 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "4e 03 00 00 01 01"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "4e 04 00 00 01 01 02"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "4e 03 00 00 05 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "4e 04 00 00 01 01 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,32 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "nicehck.orig",
+        "model": "NiceHCK YuanDao OriG in",
+        "brand": "NiceHCK",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:NiceHCK[ _-]*)?(?:YuanDao[ _-]*)?OriG[ _-]*in$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "0000a100-1000-8000-4e48-434b4354524c",
+            "bonded": true
+        },
+        "config": {},
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "0000a100-1000-8000-4e48-434b4354524c"
+    }
+}

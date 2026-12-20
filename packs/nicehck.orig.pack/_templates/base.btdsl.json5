@@ -1,0 +1,31 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "组件电量、降噪、关闭和通透，待真机验证。 需 nicehck.orig.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "nicehck.orig.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

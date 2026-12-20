@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:44:36Z",
+  "updatedAt": "2026-12-20T16:45:22Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -27,6 +27,18 @@
       "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.5.0.drpkg",
       "sha256": "915d1ded24c84d5e5bb22c77bfd1d09620f9ad34172e55d4f6fede9ddc873d77",
       "sizeBytes": 15057,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "nicehck.orig.driver",
+      "displayName": "NiceHCK YuanDao OriG in 协议",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "组件电量、降噪、关闭和通透，待真机验证。",
+      "url": "drivers/nicehck.orig.driver/nicehck.orig.driver-1.0.0.drpkg",
+      "sha256": "5f6c1856d604ec65086007ff5633e6ac00f1d173e62bbcf769e153058abbe8e7",
+      "sizeBytes": 1926,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -156,6 +168,33 @@
       "url": "devices/moondrop.universal/moondrop.universal-0.3.1.dcpkg",
       "sha256": "8c9a0a910ab2736df7baf425ff5b94bfc8febaa5c7424b8f6b97ec5cbc9c8c95",
       "sizeBytes": 9613,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "nicehck.orig.pack",
+      "displayName": "NiceHCK YuanDao OriG in",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "组件电量、降噪、关闭和通透，待真机验证。 需 nicehck.orig.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "nicehck.orig.driver",
+      "driverRefs": ["nicehck.orig.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "nicehck.orig",
+          "displayName": "NiceHCK YuanDao OriG in",
+          "deviceType": "earbuds",
+          "driverRef": "nicehck.orig.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/nicehck.orig.pack/nicehck.orig.pack-1.0.0.dcpkg",
+      "sha256": "ac9c5d14e1bcd37e542fb67ac362661c36a8284e4aa9e57271983853e44200c3",
+      "sizeBytes": 1964,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
