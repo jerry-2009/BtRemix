@@ -1,0 +1,92 @@
+{
+    "states": {
+        "available.anc": {
+            "type": "boolean",
+            "displayName": "已读取设备设置",
+            "default": false
+        },
+        "ancMode": {
+            "type": "enum",
+            "displayName": "声音模式",
+            "enumValues": "$modes"
+        }
+    },
+    "actions": {
+        "anc.setMode": {
+            "displayName": "声音模式",
+            "parameters": [
+                {
+                    "name": "mode",
+                    "type": "enum",
+                    "enumValues": "$modes"
+                }
+            ]
+        },
+        "anc.refresh": {
+            "displayName": "刷新声音模式"
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "声音控制",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancMode",
+                            "action": "anc.setMode",
+                            "options": "$modeKeys"
+                        },
+                        {
+                            "type": "button",
+                            "action": "anc.refresh",
+                            "label": "刷新声音模式"
+                        }
+                    ],
+                    "visibleWhen": {
+                        "state": "available.anc"
+                    }
+                }
+            ]
+        }
+    },
+    "$params": {
+        "modes": {
+            "anc": "降噪",
+            "ambient": "环境声"
+        },
+        "modeKeys": [
+            "anc",
+            "ambient"
+        ],
+        "modeTable": [
+            {
+                "modeType": 5,
+                "protocolIndex": 0,
+                "state": "anc",
+                "label": "降噪"
+            },
+            {
+                "modeType": 2,
+                "protocolIndex": 2,
+                "state": "ambient",
+                "label": "环境声"
+            }
+        ]
+    },
+    "melody": {
+        "anc": {
+            "uiVersion": 1,
+            "modes": "$modeTable"
+        },
+        "bindings": {
+            "anc": {
+                "modeState": "ancMode",
+                "modeAction": "anc.setMode",
+                "modeParam": "mode"
+            }
+        }
+    }
+}

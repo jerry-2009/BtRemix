@@ -4,8 +4,20 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:54:57Z",
+  "updatedAt": "2026-12-20T16:56:33Z",
   "drivers": [
+    {
+      "id": "bose.bmap.driver",
+      "displayName": "Bose BMAP",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。",
+      "url": "drivers/bose.bmap.driver/bose.bmap.driver-1.0.0.drpkg",
+      "sha256": "ec63a348e06e28c24a72a1154b2d946d79e44b1886183ad530ca6f26b1071951",
+      "sizeBytes": 2296,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
     {
       "id": "cleer.v5.driver",
       "displayName": "Cleer V5 / GAIA v3 Protocol Driver",
@@ -200,6 +212,103 @@
     }
   ],
   "devices": [
+    {
+      "id": "bose.bmap.pack",
+      "displayName": "Bose QuietComfort / NC 700",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。 需 bose.bmap.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "bose.bmap.driver",
+      "driverRefs": ["bose.bmap.driver"],
+      "deviceCount": 11,
+      "devices": [
+        {
+          "id": "bose.p400c",
+          "displayName": "Bose QuietComfort 35",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4020",
+          "displayName": "Bose QuietComfort 35 II",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4024",
+          "displayName": "Bose Noise Cancelling Headphones 700",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4039",
+          "displayName": "Bose QuietComfort 45",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4066",
+          "displayName": "Bose QuietComfort Ultra Headphones",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4075",
+          "displayName": "Bose QuietComfort Headphones",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4082",
+          "displayName": "Bose QuietComfort Ultra Headphones (2nd Gen)",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p402f",
+          "displayName": "Bose QuietComfort Earbuds",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4064",
+          "displayName": "Bose QuietComfort Earbuds II",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4072",
+          "displayName": "Bose QuietComfort Ultra Earbuds",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "bose.p4062",
+          "displayName": "Bose QuietComfort Ultra Earbuds (2nd Gen)",
+          "deviceType": "earbuds",
+          "driverRef": "bose.bmap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/bose.bmap.pack/bose.bmap.pack-1.0.0.dcpkg",
+      "sha256": "5634f247eb840f5ffdced1c640f871e14fc9f0ebf22f3b1db5f4a41419ad83a5",
+      "sizeBytes": 17740,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
     {
       "id": "cleer.arc3",
       "displayName": "Cleer ARC 3",

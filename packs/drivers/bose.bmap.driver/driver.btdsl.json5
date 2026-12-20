@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "bose.bmap.driver",
+    "version": "1.0.0",
+    "displayName": "Bose BMAP",
+    "author": "FusionBT",
+    "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

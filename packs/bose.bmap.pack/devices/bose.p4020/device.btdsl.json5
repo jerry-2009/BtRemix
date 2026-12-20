@@ -1,0 +1,43 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/single.btdsl.json5",
+        "../../_templates/headset.btdsl.json5",
+        "../../_templates/anc2.btdsl.json5"
+    ],
+    "$params": {
+        "id": "bose.p4020",
+        "model": "Bose QuietComfort 35 II",
+        "brand": "Bose",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:Bose *)?(?:QuietComfort|QC) *35 *II$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "fallbackServices": [
+                "00000000-deca-fade-deca-deafdecacaff"
+            ],
+            "fallbackChannels": [
+                8,
+                2
+            ],
+            "bonded": true
+        },
+        "config": {
+            "product": 16416,
+            "dialect": "anr",
+            "tws": false
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+    }
+}

@@ -1,0 +1,42 @@
+{
+    "id": "bose.bmap.pack",
+    "version": "1.0.0",
+    "displayName": "Bose QuietComfort / NC 700",
+    "author": "FusionBT",
+    "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。 需 bose.bmap.driver。",
+    "devices": [
+        {
+            "source": "devices/bose.p400c/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4020/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4024/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4039/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4066/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4075/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4082/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p402f/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4064/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4072/device.btdsl.json5"
+        },
+        {
+            "source": "devices/bose.p4062/device.btdsl.json5"
+        }
+    ]
+}

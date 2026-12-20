@@ -1,0 +1,116 @@
+{
+    "name": "bose.p402f",
+    "transport": "rfcomm",
+    "deviceName": "Bose QuietComfort Earbuds",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 01 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "00 03",
+                        "03 03 40 2f 00"
+                    ]
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "02 02 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "02 02 03 0c 50 ff ff 01 41 ff ff 02 5f ff ff 03 1f 03 03 01 01"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "ambient"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 05 02 00 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 03 03 01 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 03 04 01 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        }
+    ]
+}
