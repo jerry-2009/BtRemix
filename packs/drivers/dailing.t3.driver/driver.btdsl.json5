@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "dailing.t3.driver",
+    "version": "1.0.0",
+    "displayName": "DAILING T3 协议",
+    "author": "FusionBT",
+    "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

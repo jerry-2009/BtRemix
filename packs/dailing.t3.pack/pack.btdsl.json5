@@ -1,0 +1,12 @@
+{
+    "id": "dailing.t3.pack",
+    "version": "1.0.0",
+    "displayName": "DAILING T3",
+    "author": "FusionBT",
+    "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。 需 dailing.t3.driver。",
+    "devices": [
+        {
+            "source": "devices/dailing.t3/device.btdsl.json5"
+        }
+    ]
+}

@@ -34,6 +34,13 @@ import org.junit.Test
 
 class RfcommTargetTest {
     @Test
+    fun fixedChannel_preservesSecurityWithoutAddingServiceTargets() {
+        val transport = TransportDefinition(type = TransportType.RFCOMM, fallbackChannels = listOf(9))
+        assertEquals(listOf(RfcommTarget.Channel(9, true)), transport.rfcommTargets())
+        assertEquals(listOf(RfcommTarget.Channel(9, false)), transport.copy(secure = false).rfcommTargets())
+    }
+
+    @Test
     fun channelTarget_rejectsOutOfRangeChannels() {
         val valid1 = RfcommTarget.Channel(1)
         val valid30 = RfcommTarget.Channel(30)

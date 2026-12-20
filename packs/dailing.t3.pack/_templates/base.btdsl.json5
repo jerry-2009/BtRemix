@@ -1,0 +1,32 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。 需 dailing.t3.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1",
+            "transport.rfcommFixedChannel"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "dailing.t3.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

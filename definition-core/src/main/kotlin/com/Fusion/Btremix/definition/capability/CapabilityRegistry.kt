@@ -127,6 +127,11 @@ object CapabilityRegistry {
             minRuntimeApi = 1,
             parameterRule = "GATT transport or channel declares separate writeCharacteristic and notifyCharacteristic",
         ),
+        "transport.rfcommFixedChannel" to CapabilityDescriptor(
+            id = "transport.rfcommFixedChannel",
+            minRuntimeApi = 3,
+            parameterRule = "A bonded RFCOMM endpoint with a fixed channel, explicit security and no SDP fallback",
+        ),
         "transport.rfcommChannelFallback" to CapabilityDescriptor(
             id = "transport.rfcommChannelFallback",
             minRuntimeApi = 1,

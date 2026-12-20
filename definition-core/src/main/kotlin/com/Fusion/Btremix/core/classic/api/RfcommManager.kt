@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** Target endpoint for an RFCOMM/SPP connection attempt. */
 sealed interface RfcommTarget {
     data class ServiceUuid(val uuid: UUID) : RfcommTarget
-    data class Channel(val channel: Int) : RfcommTarget {
+    data class Channel(val channel: Int, val secure: Boolean? = null) : RfcommTarget {
         init {
             require(channel in MIN_CHANNEL..MAX_CHANNEL) {
                 "RFCOMM channel must be $MIN_CHANNEL..$MAX_CHANNEL"

@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T17:08:35Z",
+  "updatedAt": "2026-12-20T17:11:49Z",
   "drivers": [
     {
       "id": "apple.aap.driver",
@@ -39,6 +39,18 @@
       "url": "drivers/cleer.v5.driver/cleer.v5.driver-1.2.0.drpkg",
       "sha256": "e3ac9199f92d1e4172dea1d19ddd2960683d992ea0205e31cffd2caa867ddcb6",
       "sizeBytes": 10835,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "dailing.t3.driver",
+      "displayName": "DAILING T3 协议",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。",
+      "url": "drivers/dailing.t3.driver/dailing.t3.driver-1.0.0.drpkg",
+      "sha256": "26f33a0d20d9d022ceb0ef4ac9c1b8a27722c8461d177a6f670248622bd3999c",
+      "sizeBytes": 9011,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -396,6 +408,33 @@
       "sha256": "2fea288d4f3fbac5367606d6039293b47ed861d58b012c07da4a03d35f96f77d",
       "sizeBytes": 227755,
       "packageFormat": 1,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "dailing.t3.pack",
+      "displayName": "DAILING T3",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。 需 dailing.t3.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc", "audio"],
+      "driverRef": "dailing.t3.driver",
+      "driverRefs": ["dailing.t3.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "dailing.t3",
+          "displayName": "DAILING T3",
+          "deviceType": "earbuds",
+          "driverRef": "dailing.t3.driver",
+          "capabilities": ["battery", "spatial", "anc", "audio"]
+        }
+      ],
+      "url": "devices/dailing.t3.pack/dailing.t3.pack-1.0.0.dcpkg",
+      "sha256": "b4d1ef8ea915a0cee4d688bb9dd1dc7e1a6ca3ed518147d7811d82a20664a6dc",
+      "sizeBytes": 2097,
+      "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
     },

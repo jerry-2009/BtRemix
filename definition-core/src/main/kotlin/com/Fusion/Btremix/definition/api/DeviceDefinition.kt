@@ -570,7 +570,7 @@ data class TransportDefinition(
     val psm: Int? = null,
     /** L2CAP v6+: socket transport mode (`LE_COC` default). */
     val l2capMode: L2capTransportMode = L2capTransportMode.LE_COC,
-    /** L2CAP v6+: whether the L2CAP channel requires an encrypted/bonded link. */
+    /** Security for L2CAP and fixed RFCOMM channels without service discovery. */
     val secure: Boolean = true,
     /** DUAL v6+: coordination mode (`CONCURRENT` or `HANDOFF`). */
     val dualMode: DualLifecycleMode? = null,
@@ -601,7 +601,8 @@ fun TransportDefinition.rfcommServiceCandidates(): List<UUID> =
 /** Ordered, de-duplicated RFCOMM targets (service UUIDs first, then fixed channel fallbacks). */
 fun TransportDefinition.rfcommTargets(): List<RfcommTarget> = buildList {
     rfcommServiceCandidates().forEach { add(RfcommTarget.ServiceUuid(it)) }
-    fallbackChannels.distinct().forEach { add(RfcommTarget.Channel(it)) }
+    val fixedSecurity = if (service.isBlank() && fallbackServices.isEmpty()) secure else null
+    fallbackChannels.distinct().forEach { add(RfcommTarget.Channel(it, fixedSecurity)) }
 }
 
 /** Ordered, de-duplicated RFCOMM targets for a channel, honoring optional runtime overrides. */

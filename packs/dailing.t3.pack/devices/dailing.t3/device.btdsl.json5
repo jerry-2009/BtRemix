@@ -1,0 +1,78 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "dailing.t3",
+        "model": "DAILING T3",
+        "brand": "DAILING",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:DAILING|戴灵)[ _-]*T3$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "fallbackChannels": [
+                1
+            ],
+            "secure": false,
+            "bonded": true
+        },
+        "config": {},
+        "caps": [
+            "battery",
+            "spatial",
+            "anc",
+            "audio"
+        ],
+        "uuid": ""
+    },
+    "states": {
+        "available.game": {
+            "type": "boolean",
+            "displayName": "已读取游戏状态",
+            "default": false
+        },
+        "audio.game": {
+            "type": "boolean",
+            "displayName": "游戏模式"
+        }
+    },
+    "actions": {
+        "audio.setGame": {
+            "displayName": "游戏模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "延迟",
+                    "visibleWhen": {
+                        "state": "available.game"
+                    },
+                    "children": [
+                        {
+                            "type": "switch",
+                            "state": "audio.game",
+                            "action": "audio.setGame"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

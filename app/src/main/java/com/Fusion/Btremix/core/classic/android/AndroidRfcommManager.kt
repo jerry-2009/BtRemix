@@ -110,7 +110,9 @@ class AndroidRfcommManager(
                 repeat(CONNECT_ATTEMPTS) { attempt ->
                     if (attempt > 0) delay(CONNECT_RETRY_DELAY_MS)
                     runCatching { adapter.cancelDiscovery() }
-                    listOf(false, true).forEach { insecure ->
+                    val security = (target as? RfcommTarget.Channel)?.secure
+                    val attempts = security?.let { listOf(!it) } ?: listOf(false, true)
+                    attempts.forEach { insecure ->
                         val socket = try {
                             when (target) {
                                 is RfcommTarget.ServiceUuid -> {

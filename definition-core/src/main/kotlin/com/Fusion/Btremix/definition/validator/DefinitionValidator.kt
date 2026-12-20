@@ -420,7 +420,18 @@ object DefinitionValidator {
                             "requires manifest.schemaVersion ${DefinitionSchema.VERSION_STREAM}",
                         )
                     }
-                    validateUuid(transport.service, "protocol.transport.service", errors)
+                    if ("transport.rfcommFixedChannel" in manifest.requires) {
+                        if (!transport.bonded || transport.service.isNotBlank() ||
+                            transport.fallbackServices.isNotEmpty() || transport.fallbackChannels.size != 1
+                        ) {
+                            errors += DefinitionValidationError(
+                                "protocol.transport.fallbackChannels",
+                                "fixed RFCOMM requires bonding, exactly one channel and no service UUIDs",
+                            )
+                        }
+                    } else {
+                        validateUuid(transport.service, "protocol.transport.service", errors)
+                    }
                     if (transport.characteristic != null) {
                         errors += DefinitionValidationError(
                             "protocol.transport.characteristic",
