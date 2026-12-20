@@ -1,0 +1,12 @@
+{
+    "id": "qcy.c50s.pack",
+    "version": "1.0.0",
+    "displayName": "QCY Crossky C50S",
+    "author": "FusionBT",
+    "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
+    "devices": [
+        {
+            "source": "devices/qcy.c50s/device.btdsl.json5"
+        }
+    ]
+}

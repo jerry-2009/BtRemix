@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:42:53Z",
+  "updatedAt": "2026-12-20T16:44:36Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -27,6 +27,18 @@
       "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.5.0.drpkg",
       "sha256": "915d1ded24c84d5e5bb22c77bfd1d09620f9ad34172e55d4f6fede9ddc873d77",
       "sizeBytes": 15057,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "qcy.c50s.driver",
+      "displayName": "QCY Crossky C50S 协议",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。",
+      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.0.drpkg",
+      "sha256": "39ab712b058c329d33fbe814f52774aaaf27e52befa9fcae2bcd209d1cbdcdfb",
+      "sizeBytes": 2019,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -144,6 +156,33 @@
       "url": "devices/moondrop.universal/moondrop.universal-0.3.1.dcpkg",
       "sha256": "8c9a0a910ab2736df7baf425ff5b94bfc8febaa5c7424b8f6b97ec5cbc9c8c95",
       "sizeBytes": 9613,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "qcy.c50s.pack",
+      "displayName": "QCY Crossky C50S",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "qcy.c50s.driver",
+      "driverRefs": ["qcy.c50s.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "qcy.c50s",
+          "displayName": "QCY Crossky C50S",
+          "deviceType": "earbuds",
+          "driverRef": "qcy.c50s.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.0.dcpkg",
+      "sha256": "c673c9d44476ae5e9b903e26a60529a49314876d8743d46ab4748bcfe6792559",
+      "sizeBytes": 2060,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

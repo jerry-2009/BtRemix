@@ -1,0 +1,31 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "qcy.c50s.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}
