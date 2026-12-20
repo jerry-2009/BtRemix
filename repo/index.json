@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:53:44Z",
+  "updatedAt": "2026-12-20T16:54:57Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -123,6 +123,18 @@
       "url": "drivers/samsung.buds.driver/samsung.buds.driver-1.0.0.drpkg",
       "sha256": "1d9af6291b337b28d060c7a856a35b05f080f9c9c8492be183b89df5c2cb60c5",
       "sizeBytes": 2193,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "sennheiser.gaia.driver",
+      "displayName": "Sennheiser GAIA",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。",
+      "url": "drivers/sennheiser.gaia.driver/sennheiser.gaia.driver-1.0.0.drpkg",
+      "sha256": "e19b00e3941ef9927b5c209868e565cbe27835e87f1ec5d795b7e791c5f5a3ea",
+      "sizeBytes": 2299,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -601,6 +613,47 @@
       "url": "devices/samsung.buds.pack/samsung.buds.pack-1.0.0.dcpkg",
       "sha256": "fa074af95718a101cf83bae50673a6ed5a2af861f8fb1c8055cb8a8b4ee5992d",
       "sizeBytes": 18028,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "sennheiser.gaia.pack",
+      "displayName": "Sennheiser MOMENTUM 4 / ACCENTUM",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。 需 sennheiser.gaia.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "sennheiser.gaia.driver",
+      "driverRefs": ["sennheiser.gaia.driver"],
+      "deviceCount": 3,
+      "devices": [
+        {
+          "id": "sennheiser.m4",
+          "displayName": "Sennheiser MOMENTUM 4",
+          "deviceType": "earbuds",
+          "driverRef": "sennheiser.gaia.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "sennheiser.accentum",
+          "displayName": "Sennheiser ACCENTUM",
+          "deviceType": "earbuds",
+          "driverRef": "sennheiser.gaia.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "sennheiser.tws",
+          "displayName": "Sennheiser ACCENTUM True Wireless",
+          "deviceType": "earbuds",
+          "driverRef": "sennheiser.gaia.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/sennheiser.gaia.pack/sennheiser.gaia.pack-1.0.0.dcpkg",
+      "sha256": "a8888cc30589c54ca0fc9e255d012fb6c720c0f2fe6f02552dcca2ea8b25775a",
+      "sizeBytes": 4873,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

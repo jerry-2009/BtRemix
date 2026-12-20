@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "sennheiser.gaia.driver",
+    "version": "1.0.0",
+    "displayName": "Sennheiser GAIA",
+    "author": "FusionBT",
+    "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

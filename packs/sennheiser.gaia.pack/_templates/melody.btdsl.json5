@@ -1,0 +1,31 @@
+{
+    "melody": {
+        "support": {
+            "mode": "bridge",
+            "brand": "$brand",
+            "name": "$model",
+            "productType": 1,
+            "uuid": "$uuid",
+            "supportSpp": false,
+            "suppressMelodyTransport": true
+        },
+        "panel": {
+            "sectionTitle": "高级功能",
+            "hideSections": [
+                "devices",
+                "control",
+                "other",
+                "earphone",
+                "about",
+                "my",
+                "guide"
+            ]
+        },
+        "bindings": {
+            "battery": {
+                "left": "battery.left",
+                "leftCharging": "battery.leftCharging"
+            }
+        }
+    }
+}

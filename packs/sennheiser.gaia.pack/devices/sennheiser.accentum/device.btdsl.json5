@@ -1,0 +1,34 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "sennheiser.accentum",
+        "model": "Sennheiser ACCENTUM",
+        "brand": "Sennheiser",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:Sennheiser[ _-]*)?ACCENTUM(?:[ _-]*Wireless)?$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "a2129ff3-081b-4c45-8afe-469d9c4842ec",
+            "bonded": true
+        },
+        "config": {
+            "master": false
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "a2129ff3-081b-4c45-8afe-469d9c4842ec"
+    }
+}

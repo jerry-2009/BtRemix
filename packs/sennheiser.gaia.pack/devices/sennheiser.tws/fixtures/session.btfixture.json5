@@ -1,0 +1,146 @@
+{
+    "name": "sennheiser.tws",
+    "transport": "rfcomm",
+    "deviceName": "Sennheiser ACCENTUM True Wireless",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 00 1d 00 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "ff 03 00",
+                        "02 00 1d 01 00 03 01"
+                    ]
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 06 03 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 00 07 03"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 1a 05 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 18 05 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 00 07 0d"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 00 07 0c"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 07 03 2a"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 42
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 1b 05 00 ff 03 00 01 04 95 19 05 00"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 1a 04 01"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 18 04 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 1a 05 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 18 05 "
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 1b 05 01 ff 03 00 01 04 95 19 05 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 06 03 "
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 07 03 ff"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 42
+                }
+            ]
+        }
+    ]
+}
