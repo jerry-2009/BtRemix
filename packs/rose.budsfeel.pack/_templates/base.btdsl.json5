@@ -1,0 +1,31 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。 需 rose.budsfeel.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "rose.budsfeel.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

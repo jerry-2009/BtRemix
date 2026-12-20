@@ -1,0 +1,32 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "rose.budsfeel.furina",
+        "model": "Furina Endless Solo of Solitude",
+        "brand": "ROSE",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^Furina[ _-]*Endless[ _-]*Solo[ _-]*of[ _-]*Solitude$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "0cf12d31-fac3-4553-bd80-d6832e7b3931",
+            "bonded": true
+        },
+        "config": {},
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "0cf12d31-fac3-4553-bd80-d6832e7b3931"
+    }
+}

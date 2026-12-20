@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "rose.budsfeel.driver",
+    "version": "1.0.0",
+    "displayName": "ROSE BudsFeel",
+    "author": "FusionBT",
+    "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

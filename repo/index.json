@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:48:20Z",
+  "updatedAt": "2026-12-20T16:49:50Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -75,6 +75,18 @@
       "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.0.drpkg",
       "sha256": "39ab712b058c329d33fbe814f52774aaaf27e52befa9fcae2bcd209d1cbdcdfb",
       "sizeBytes": 2019,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "rose.budsfeel.driver",
+      "displayName": "ROSE BudsFeel",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。",
+      "url": "drivers/rose.budsfeel.driver/rose.budsfeel.driver-1.0.0.drpkg",
+      "sha256": "b42de335d51871c6b8947460f2d323c886f346945e057ad87b77a9dbda92c34d",
+      "sizeBytes": 2238,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -342,6 +354,47 @@
       "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.0.dcpkg",
       "sha256": "c673c9d44476ae5e9b903e26a60529a49314876d8743d46ab4748bcfe6792559",
       "sizeBytes": 2060,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "rose.budsfeel.pack",
+      "displayName": "ROSE BudsFeel / Ceramics Ultra / Furina",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。 需 rose.budsfeel.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "rose.budsfeel.driver",
+      "driverRefs": ["rose.budsfeel.driver"],
+      "deviceCount": 3,
+      "devices": [
+        {
+          "id": "rose.budsfeel.mk2",
+          "displayName": "ROSE BudsFeel MK2",
+          "deviceType": "earbuds",
+          "driverRef": "rose.budsfeel.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "rose.budsfeel.ultra",
+          "displayName": "ROSE Ceramics Ultra",
+          "deviceType": "earbuds",
+          "driverRef": "rose.budsfeel.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "rose.budsfeel.furina",
+          "displayName": "Furina Endless Solo of Solitude",
+          "deviceType": "earbuds",
+          "driverRef": "rose.budsfeel.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/rose.budsfeel.pack/rose.budsfeel.pack-1.0.0.dcpkg",
+      "sha256": "821bf05f20b21ee464298b7aa35d9161c754c0eee64d4abe8a4cf4e6c6cc1d60",
+      "sizeBytes": 5214,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
