@@ -173,14 +173,6 @@ private fun EnumRow(title: String, value: String, options: List<String>, onSelec
     )
 }
 
-/** 关于模块: deliberately empty for now; the module-specific copy lands here later. */
-@Composable
-fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        DcTopBar(title = "关于模块", onBack = onBack)
-    }
-}
-
 /** Settings → 开发者 (D-UI-1): the developer tools moved here, hidden by default. */
 @Composable
 fun DeveloperScreen(

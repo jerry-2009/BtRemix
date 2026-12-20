@@ -18,8 +18,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Package and driver counts displayed on the About screen. */
+data class AboutResourceCounts(
+    val packageCount: Int = 0,
+    val driverCount: Int = 0,
+)
 
 /** Settings + Logs state (DEVICE_CENTER_UI_PLAN §5.6). */
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -33,6 +40,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val moduleStatus = app.moduleStatus.status
+
+    val aboutResourceCounts: StateFlow<AboutResourceCounts> = combine(
+        app.packageRepository.packages,
+        app.driverRepository.drivers,
+    ) { packages, drivers ->
+        AboutResourceCounts(packageCount = packages.size, driverCount = drivers.size)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AboutResourceCounts())
 
     /** Set when the switch was flipped on without BLUETOOTH_CONNECT, so the shell can ask for it. */
     private val mutableAutoSessionPermissionRequest = MutableStateFlow(false)

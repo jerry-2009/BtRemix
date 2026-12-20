@@ -21,6 +21,7 @@ import com.Fusion.Btremix.ui.components.DcDivider
 import com.Fusion.Btremix.ui.components.DcListGroup
 import com.Fusion.Btremix.ui.components.DcListItem
 import com.Fusion.Btremix.ui.components.DcSectionHeader
+import com.Fusion.Btremix.ui.components.DcStatusChip
 import com.Fusion.Btremix.ui.components.DcTopBar
 import com.Fusion.Btremix.ui.theme.DcSpacing
 
@@ -73,11 +74,20 @@ fun SettingsScreen(
 
             DcSectionHeader(title = "关于")
             DcListGroup {
-                DcListItem(title = version)
+                DcListItem(
+                    title = "当前版本",
+                    trailing = {
+                        DcStatusChip(
+                            text = "v$version",
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = onAbout,
+                )
                 DcDivider()
-                NavRow("关于模块", onClick = onAbout)
+                NavRow("关于模块", subtitle = "MelodyLink 介绍、运行环境与开源致谢", onClick = onAbout)
                 DcDivider()
-                NavRow("开发者", onClick = onDeveloper)
+                NavRow("开发者", subtitle = "Melody 诊断、BLE Explorer 与定义 Studio", onClick = onDeveloper)
             }
             Spacer(Modifier.height(DcSpacing.contentBottomInset))
         }

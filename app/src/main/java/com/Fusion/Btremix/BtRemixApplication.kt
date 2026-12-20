@@ -124,7 +124,7 @@ class BtRemixApplication : Application() {
     val packageRepo: PackageRepoManager by lazy {
         PackageRepoManager(
             store = PackageRepoSourceStore(File(filesDir, PackageRepoSourceStore.FILE_NAME)),
-            transport = HttpUrlConnectionRepoTransport("BtRemix/1.0 (Android)"),
+            transport = HttpUrlConnectionRepoTransport("BtRemix/${BuildConfig.VERSION_NAME} (Android)"),
             driverRepository = driverRepository,
             deviceRepository = packageRepository,
         )

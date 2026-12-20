@@ -558,7 +558,19 @@ private fun DeviceCenterShell(
                     }
 
                     composable(Routes.ABOUT) {
+                        val settingsViewModel: SettingsViewModel = viewModel()
+                        val moduleStatus by settingsViewModel.moduleStatus.collectAsState()
+                        val counts by settingsViewModel.aboutResourceCounts.collectAsState()
                         AboutScreen(
+                            versionName = com.Fusion.Btremix.BuildConfig.VERSION_NAME,
+                            versionCode = com.Fusion.Btremix.BuildConfig.VERSION_CODE,
+                            applicationId = com.Fusion.Btremix.BuildConfig.APPLICATION_ID,
+                            buildType = com.Fusion.Btremix.BuildConfig.BUILD_TYPE,
+                            moduleStatus = moduleStatus,
+                            installedPackageCount = counts.packageCount,
+                            installedDriverCount = counts.driverCount,
+                            onOpenRepo = { navController.navigate(Routes.PACKAGE_REPO) },
+                            onOpenDiagnostics = { navController.navigate(Routes.MELODY_DIAGNOSTICS) },
                             onBack = { navController.popBackStack() },
                         )
                     }
