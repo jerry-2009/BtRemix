@@ -15,6 +15,7 @@ data class L2capTarget(
     val psm: Int,
     val mode: L2capTransportMode = L2capTransportMode.LE_COC,
     val secure: Boolean = true,
+    val serviceUuid: java.util.UUID? = null,
 ) {
     init {
         require(psm in MIN_PSM..MAX_PSM) {

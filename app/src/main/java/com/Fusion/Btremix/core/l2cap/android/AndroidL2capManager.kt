@@ -30,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Android L2CAP CoC backend using public `BluetoothDevice.createL2capChannel` /
+ * LE CoC uses public `BluetoothDevice.createL2capChannel` /
  * `createInsecureL2capChannel` APIs (available since API 29; project minSdk is 35).
  */
 class AndroidL2capManager(context: Context) : L2capManager {
@@ -47,13 +47,11 @@ class AndroidL2capManager(context: Context) : L2capManager {
             } catch (error: IllegalArgumentException) {
                 throw L2capException("'$address' is not a valid Bluetooth address", error)
             }
-            if (target.mode == L2capTransportMode.CLASSIC_L2CAP) {
-                throw L2capException("Classic L2CAP (PSM=${target.psm}) is not supported by public Android Bluetooth APIs")
-            }
-
             val socket = try {
                 @Suppress("MissingPermission")
-                if (target.secure) {
+                if (target.mode == L2capTransportMode.CLASSIC_L2CAP) {
+                    classicSocket(adapter, device, target)
+                } else if (target.secure) {
                     device.createL2capChannel(target.psm)
                 } else {
                     device.createInsecureL2capChannel(target.psm)
@@ -77,6 +75,43 @@ class AndroidL2capManager(context: Context) : L2capManager {
                 throw L2capException("L2CAP connection to $address (PSM=${target.psm}) failed: ${error.message}", error)
             }
         }
+
+    // BR/EDR PSMs cannot be opened with createL2capChannel (LE CoC).
+    // Use only known platform signatures. Never retry a failed secure link as insecure.
+    private fun classicSocket(
+        adapter: BluetoothAdapter,
+        device: BluetoothDevice,
+        target: L2capTarget,
+    ): BluetoothSocket {
+        val service = android.os.ParcelUuid(requireNotNull(target.serviceUuid) { "Classic L2CAP needs an SDP UUID" })
+        val type = BluetoothSocket.TYPE_L2CAP
+        val secure = target.secure
+        val port = target.psm
+        val candidates = listOf(
+            arrayOf(adapter, device, type, secure, secure, port, service),
+            arrayOf(device, type, secure, secure, port, service),
+            arrayOf(device, type, -1, secure, secure, port, service),
+            arrayOf(type, -1, secure, secure, device, port, service),
+            arrayOf(type, secure, secure, device, port, service),
+        )
+        for (args in candidates) {
+            val types = args.map {
+                when (it) {
+                    is Boolean -> Boolean::class.javaPrimitiveType!!
+                    is Int -> Int::class.javaPrimitiveType!!
+                    else -> it.javaClass
+                }
+            }.toTypedArray()
+            val constructor = try {
+                BluetoothSocket::class.java.getDeclaredConstructor(*types)
+            } catch (_: NoSuchMethodException) {
+                continue
+            }
+            constructor.isAccessible = true
+            return constructor.newInstance(*args)
+        }
+        throw L2capException("Classic L2CAP sockets are unavailable on this Android build")
+    }
 
     override suspend fun close() = Unit
 }

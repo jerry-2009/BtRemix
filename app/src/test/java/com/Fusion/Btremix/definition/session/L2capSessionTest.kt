@@ -13,6 +13,7 @@ import com.Fusion.Btremix.core.l2cap.api.L2capManager
 import com.Fusion.Btremix.core.l2cap.api.L2capTarget
 import com.Fusion.Btremix.core.l2cap.api.L2capTransportMode
 import com.Fusion.Btremix.core.l2cap.api.UnsupportedL2capManager
+import com.Fusion.Btremix.definition.api.l2capTarget
 import com.Fusion.Btremix.core.logging.InMemoryLogger
 import com.Fusion.Btremix.core.transport.api.TransportState
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
@@ -42,6 +43,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class L2capSessionTest {
+    @Test
+    fun classicTarget_preservesPsmAndServiceWithoutChangingLeCoc() {
+        val uuid = java.util.UUID.randomUUID()
+        val transport = com.Fusion.Btremix.definition.api.TransportDefinition(
+            type = com.Fusion.Btremix.definition.api.TransportType.L2CAP,
+            service = uuid.toString(),
+            psm = 0x1003,
+            l2capMode = L2capTransportMode.CLASSIC_L2CAP,
+        )
+        assertEquals(L2capTarget(0x1003, L2capTransportMode.CLASSIC_L2CAP, true, uuid), transport.l2capTarget())
+        assertEquals(null, transport.copy(l2capMode = L2capTransportMode.LE_COC).l2capTarget().serviceUuid)
+    }
+
     @Test
     fun l2capTarget_validatesPsmBoundsAndUnsupportedManagerThrows() = runBlocking {
         assertEquals(0x0081, L2capTarget(psm = 0x0081).psm)

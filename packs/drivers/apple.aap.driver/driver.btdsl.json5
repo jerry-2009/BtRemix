@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "apple.aap.driver",
+    "version": "1.0.0",
+    "displayName": "Apple AirPods 协议",
+    "author": "FusionBT",
+    "description": "实验性经典 L2CAP，需新版客户端及系统允许创建经典套接字。按 SDP 服务匹配，电量与三态控制依设备回报开放。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

@@ -4,8 +4,20 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T17:05:43Z",
+  "updatedAt": "2026-12-20T17:08:35Z",
   "drivers": [
+    {
+      "id": "apple.aap.driver",
+      "displayName": "Apple AirPods 协议",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "实验性经典 L2CAP，需新版客户端及系统允许创建经典套接字。按 SDP 服务匹配，电量与三态控制依设备回报开放。",
+      "url": "drivers/apple.aap.driver/apple.aap.driver-1.0.0.drpkg",
+      "sha256": "4fdbbbbf5419de39694141905f0a4ecbbcf28f6f1e099051ddc9386d16938916",
+      "sizeBytes": 2099,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
     {
       "id": "bose.bmap.driver",
       "displayName": "Bose BMAP",
@@ -236,6 +248,33 @@
     }
   ],
   "devices": [
+    {
+      "id": "apple.aap.pack",
+      "displayName": "Apple AirPods",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "实验性经典 L2CAP，需新版客户端及系统允许创建经典套接字。按 SDP 服务匹配，电量与三态控制依设备回报开放。 需 apple.aap.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "apple.aap.driver",
+      "driverRefs": ["apple.aap.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "apple.aap",
+          "displayName": "Apple AirPods",
+          "deviceType": "earbuds",
+          "driverRef": "apple.aap.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/apple.aap.pack/apple.aap.pack-1.0.0.dcpkg",
+      "sha256": "ceff9ad5f850f2f614958322eba5d0980d27cb34eb145bc206f3fc95a9400c59",
+      "sizeBytes": 2129,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
     {
       "id": "bose.bmap.pack",
       "displayName": "Bose QuietComfort / NC 700",

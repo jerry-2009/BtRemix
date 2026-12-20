@@ -1,0 +1,101 @@
+{
+    "name": "apple.aap",
+    "transport": "l2cap",
+    "deviceName": "Apple AirPods",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "04 00 04 00 4d 00 ff 00 00 00 00 00 00 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "04 00 04 00 0f 00 ff ff ff ff"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "04 00 04",
+                        "00 04 00 03 04 01 50 02 01 02 01 41 01 01 08 01 5f 02 01 04 00 04 00 09 00 0d 01 00 00 00"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 80
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.rightCharging",
+                    "equals": true
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 95
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "04 00 04 00 09 00 0d 02 00 00 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "04 00 04 00 09 00 0d 02 00 00 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "04 00 04 00 0f 00 ff ff ff ff"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                }
+            ]
+        }
+    ]
+}

@@ -2,6 +2,7 @@ package com.Fusion.Btremix.definition.validator
 
 import com.Fusion.Btremix.core.classic.api.RfcommTarget
 import com.Fusion.Btremix.core.l2cap.api.L2capTarget
+import com.Fusion.Btremix.core.l2cap.api.L2capTransportMode
 import com.Fusion.Btremix.definition.api.DeviceMatchRule
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.ProtocolFieldDefinition
@@ -459,7 +460,11 @@ object DefinitionValidator {
                     validateFallbackChannels(transport.fallbackChannels, "protocol.transport.fallbackChannels", errors)
                 }
                 TransportType.L2CAP -> {
-                    if (transport.service.isNotBlank()) {
+                    if (transport.l2capMode == L2capTransportMode.CLASSIC_L2CAP &&
+                        "transport.classicL2cap" in manifest.requires
+                    ) {
+                        validateUuid(transport.service, "protocol.transport.service", errors)
+                    } else if (transport.service.isNotBlank()) {
                         errors += DefinitionValidationError(
                             "protocol.transport.service",
                             "must be omitted for an l2cap transport",

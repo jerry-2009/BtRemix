@@ -621,7 +621,13 @@ fun TransportChannelDefinition.rfcommTargets(
 /** Builds the [L2capTarget] for a top-level [TransportType.L2CAP] transport. */
 fun TransportDefinition.l2capTarget(): L2capTarget {
     val resolvedPsm = requireNotNull(psm) { "L2CAP transport requires 'psm'" }
-    return L2capTarget(psm = resolvedPsm, mode = l2capMode, secure = secure)
+    return L2capTarget(
+        psm = resolvedPsm,
+        mode = l2capMode,
+        secure = secure,
+        serviceUuid = service.takeIf { l2capMode == L2capTransportMode.CLASSIC_L2CAP && it.isNotBlank() }
+            ?.let(UUID::fromString),
+    )
 }
 
 /** Builds the [L2capTarget] for a channel, honoring an optional runtime PSM override. */

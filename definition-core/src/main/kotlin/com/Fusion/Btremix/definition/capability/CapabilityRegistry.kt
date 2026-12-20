@@ -132,6 +132,11 @@ object CapabilityRegistry {
             minRuntimeApi = 1,
             parameterRule = "RFCOMM transport or channel declares fixed fallbackChannels (1..30)",
         ),
+        "transport.classicL2cap" to CapabilityDescriptor(
+            id = "transport.classicL2cap",
+            minRuntimeApi = 3,
+            parameterRule = "Classic L2CAP with a fixed PSM and SDP service UUID on supported Android stacks",
+        ),
         "transport.l2cap" to CapabilityDescriptor(
             id = "transport.l2cap",
             minRuntimeApi = 1,
