@@ -1,0 +1,31 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。 i5 使用 GATT，Ultra 使用经典蓝牙。需 earfree.stream.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "earfree.stream.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

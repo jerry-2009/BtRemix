@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T16:47:02Z",
+  "updatedAt": "2026-12-20T16:48:20Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -15,6 +15,18 @@
       "url": "drivers/cleer.v5.driver/cleer.v5.driver-1.2.0.drpkg",
       "sha256": "e3ac9199f92d1e4172dea1d19ddd2960683d992ea0205e31cffd2caa867ddcb6",
       "sizeBytes": 10835,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "earfree.stream.driver",
+      "displayName": "EARFREE / StarRing",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。",
+      "url": "drivers/earfree.stream.driver/earfree.stream.driver-1.0.0.drpkg",
+      "sha256": "fee1c1a45258954876aebf0f66b781a37c550e6ba478588437f81b0ff84016fa",
+      "sizeBytes": 2055,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -140,6 +152,40 @@
       "sha256": "2fea288d4f3fbac5367606d6039293b47ed861d58b012c07da4a03d35f96f77d",
       "sizeBytes": 227755,
       "packageFormat": 1,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "earfree.stream.pack",
+      "displayName": "EARFREE i5 / StarRing Ultra",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。 i5 使用 GATT，Ultra 使用经典蓝牙。需 earfree.stream.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "earfree.stream.driver",
+      "driverRefs": ["earfree.stream.driver"],
+      "deviceCount": 2,
+      "devices": [
+        {
+          "id": "rose.earfree.i5",
+          "displayName": "ROSESELSA EARFREE i5",
+          "deviceType": "earbuds",
+          "driverRef": "earfree.stream.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        },
+        {
+          "id": "starring.ultra",
+          "displayName": "StarRing Ultra",
+          "deviceType": "earbuds",
+          "driverRef": "earfree.stream.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/earfree.stream.pack/earfree.stream.pack-1.0.0.dcpkg",
+      "sha256": "59a4b186909041a117965bf93ecef02ee99e048841a70b7eaf61ea9a5820f807",
+      "sizeBytes": 3752,
+      "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
     },

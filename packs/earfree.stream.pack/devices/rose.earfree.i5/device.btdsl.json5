@@ -1,0 +1,36 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "rose.earfree.i5",
+        "model": "ROSESELSA EARFREE i5",
+        "brand": "ROSESELSA",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^ROSE(?:SELSA)?[ _-]*EARF(?:REE|EEL)[ _-]*i5$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "gatt",
+            "service": "011bf5da-0000-1000-8000-00805f9b34fb",
+            "writeCharacteristic": "00007777-0000-1000-8000-00805f9b34fb",
+            "notifyCharacteristic": "00008888-0000-1000-8000-00805f9b34fb",
+            "withResponse": true
+        },
+        "config": {
+            "charging": true
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "011bf5da-0000-1000-8000-00805f9b34fb"
+    }
+}
