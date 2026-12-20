@@ -1,0 +1,12 @@
+{
+    "driverFormat": 1,
+    "id": "swarmoo.mo3.driver",
+    "version": "1.0.0",
+    "displayName": "SWARMOO MO3 PRO 协议",
+    "author": "FusionBT",
+    "description": "双通道 GATT 协议，需支持 ATT 错误后等待通知的新运行时。",
+    "driver": {
+        "runtime": "quickjs-v1",
+        "entry": "driver/driver.js"
+    }
+}

@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T17:01:39Z",
+  "updatedAt": "2026-12-20T17:05:43Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
@@ -183,6 +183,18 @@
       "url": "drivers/spp.tlv5a.driver/spp.tlv5a.driver-1.0.0.drpkg",
       "sha256": "beff1b068534b688d88fe56885c97ba11fa235b02913d89787c6eb6ecc53ec84",
       "sizeBytes": 2241,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "swarmoo.mo3.driver",
+      "displayName": "SWARMOO MO3 PRO 协议",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "双通道 GATT 协议，需支持 ATT 错误后等待通知的新运行时。",
+      "url": "drivers/swarmoo.mo3.driver/swarmoo.mo3.driver-1.0.0.drpkg",
+      "sha256": "c26983cd228079393ecbe2b31cf895a7d86a75964946ecea4040907673d9c687",
+      "sizeBytes": 1963,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -1401,6 +1413,33 @@
       "url": "devices/spp.tlv5a/spp.tlv5a-1.0.0.dcpkg",
       "sha256": "240fe5ab3ce120c2d762c0cb9f376c27df4aa22a96ea77bc81e05d685d13e9e2",
       "sizeBytes": 9219,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "swarmoo.mo3.pack",
+      "displayName": "SWARMOO MO3 PRO",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "需支持 ATT 错误后等待通知的新运行时。双通道电量、三态模式，降噪采用自适应档。 需 swarmoo.mo3.driver。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "spatial", "anc"],
+      "driverRef": "swarmoo.mo3.driver",
+      "driverRefs": ["swarmoo.mo3.driver"],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "swarmoo.mo3",
+          "displayName": "SWARMOO MO3 PRO",
+          "deviceType": "earbuds",
+          "driverRef": "swarmoo.mo3.driver",
+          "capabilities": ["battery", "spatial", "anc"]
+        }
+      ],
+      "url": "devices/swarmoo.mo3.pack/swarmoo.mo3.pack-1.0.0.dcpkg",
+      "sha256": "5f9e6695a09f5d8867b4b4b5e5e8d5d3dd2008d4307663482ad5682998ea18a5",
+      "sizeBytes": 2210,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

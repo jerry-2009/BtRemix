@@ -1,0 +1,66 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5"
+    ],
+    "$params": {
+        "id": "swarmoo.mo3",
+        "model": "SWARMOO MO3 PRO",
+        "brand": "SWARMOO",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^SWARMOO[ _-]*MO3(?:[ _-]*PRO)?$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "dual",
+            "mode": "concurrent",
+            "requiredChannels": [
+                "mode",
+                "battery"
+            ],
+            "channels": {
+                "mode": {
+                    "type": "gatt",
+                    "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+                    "writeCharacteristic": "0000ffa1-0000-1000-8000-00805f9b34fb",
+                    "notifyCharacteristic": "0000ffa1-0000-1000-8000-00805f9b34fb",
+                    "withResponse": true,
+                    "mtu": 64
+                },
+                "battery": {
+                    "type": "gatt",
+                    "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+                    "writeCharacteristic": "00002a19-0000-1000-8000-00805f9b34fb",
+                    "notifyCharacteristic": "00002a19-0000-1000-8000-00805f9b34fb",
+                    "withResponse": true,
+                    "mtu": 64
+                }
+            }
+        },
+        "config": {
+            "notificationAfterInvalidHandle": {
+                "mode": [
+                    "55aa0a00ff",
+                    "55aa0a0100",
+                    "55aa0a0101",
+                    "55aa0a0102",
+                    "55aa0a0202"
+                ],
+                "battery": [
+                    "55aa0a00ff"
+                ]
+            }
+        },
+        "caps": [
+            "battery",
+            "spatial",
+            "anc"
+        ],
+        "uuid": "0000fff0-0000-1000-8000-00805f9b34fb"
+    }
+}

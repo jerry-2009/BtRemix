@@ -112,6 +112,11 @@ object CapabilityRegistry {
             minRuntimeApi = 1,
             parameterRule = "extension.execute references a registered manifest extension and declared entry",
         ),
+        "transport.gattNotificationAfterInvalidHandle" to CapabilityDescriptor(
+            id = "transport.gattNotificationAfterInvalidHandle",
+            minRuntimeApi = 3,
+            parameterRule = "Only listed GATT writes may await a protocol notification after ATT Invalid Handle",
+        ),
         "transport.gattStream" to CapabilityDescriptor(
             id = "transport.gattStream",
             minRuntimeApi = 1,

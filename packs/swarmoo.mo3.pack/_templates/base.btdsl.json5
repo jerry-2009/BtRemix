@@ -1,0 +1,32 @@
+{
+    "manifest": {
+        "id": "$id",
+        "displayName": "$model",
+        "schemaVersion": 7,
+        "runtimeApi": 3,
+        "deviceType": "earbuds",
+        "description": "需支持 ATT 错误后等待通知的新运行时。双通道电量、三态模式，降噪采用自适应档。 需 swarmoo.mo3.driver。",
+        "capabilities": "$caps",
+        "requires": [
+            "driver.sandbox.v1",
+            "transport.gattNotificationAfterInvalidHandle"
+        ],
+        "matchers": "$matchers"
+    },
+    "protocol": {
+        "transport": "$transport"
+    },
+    "driverRef": {
+        "id": "swarmoo.mo3.driver",
+        "config": "$config"
+    },
+    "actions": {
+        "battery.refresh": {
+            "displayName": "刷新电量"
+        }
+    },
+    "ui": {
+        "title": "$model",
+        "children": []
+    }
+}

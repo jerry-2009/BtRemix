@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.definition.session
 
+import com.Fusion.Btremix.core.bluetooth.api.BleException
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.StateDefinitionType
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
@@ -138,7 +139,18 @@ internal class ScriptDriverSessionBinder(
             when (op) {
                 Operation.SEND -> {
                     require(value.length <= DriverLimits.SEND_BYTES * 2)
-                    io.send(value.hexToByteArray(), key)
+                    try {
+                        io.send(value.hexToByteArray(), key)
+                    } catch (failure: BleException) {
+                        val channel = definition.protocol.transport?.channels?.get(key)
+                        val waitForReply = awaitGattNotification(
+                            failure.error, definition.manifest.requires, channel?.type, channel?.withResponse,
+                            definition.driverRef?.config, key, value,
+                        )
+                        if (!waitForReply) throw failure
+                        // This is not an acknowledgement. The driver's reply timer still applies.
+                        session.emitScriptEvent("driver.gattWriteError", StateValue.StringValue(failure.error.message.take(512)))
+                    }
                 }
                 Operation.SET -> {
                     if (command.key !in definition.states) {
