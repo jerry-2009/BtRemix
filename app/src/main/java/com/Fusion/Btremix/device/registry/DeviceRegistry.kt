@@ -6,18 +6,17 @@ import com.Fusion.Btremix.core.classic.api.ClassicDevice
 import com.Fusion.Btremix.core.classic.api.ClassicDeviceId
 import com.Fusion.Btremix.definition.api.DeviceMatchInput
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
-import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.definition.packages.PackagedDevice
 import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.runtime.StateValue
 import com.Fusion.Btremix.device.session.SessionRegistry
 import com.Fusion.Btremix.device.session.SessionSnapshot
-import java.util.UUID
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import java.util.UUID
 
 /** Where a known device instance came from. */
 enum class DeviceDiscoveryKind { BLE_SCAN, BONDED_CLASSIC, HOOK }
@@ -66,35 +65,34 @@ data class DeviceEntry(
     val rssi: Int?,
     val state: DeviceConnectionState,
     val batteryPercent: Int?,
+    val definitionId: String = packageId,
+    val packageVersion: String = version,
 ) {
     val connected: Boolean get() = state == DeviceConnectionState.CONNECTED
 }
 
 /**
- * `DevicePackage × discovered instance → DeviceEntry` (DEVICE_CENTER_UI_PLAN §3.2/§5.2).
+ * `PackagedDevice × discovered instance → DeviceEntry` (DEVICE_CENTER_UI_PLAN §3.2/§5.2).
  *
  * Only *enabled* packages participate, which is what makes disabling a package remove its devices
  * from the page. A previously seen device stays listed as "未连接" because bonded classic instances
  * are always discoverable - that is the difference between a device centre and a scanner.
  */
 class DeviceRegistry(
-    private val packages: StateFlow<List<DevicePackage>>,
-    private val enabledPackageIds: StateFlow<Set<String>>,
+    enabledDevices: StateFlow<List<PackagedDevice>>,
     private val discovery: DeviceDiscoverySource,
     private val sessions: StateFlow<List<SessionSnapshot>>,
     scope: CoroutineScope,
     private val batteryOf: (String, SessionSnapshot) -> Int? = { _, _ -> null },
 ) {
     val devices: StateFlow<List<DeviceEntry>> = combine(
-        packages,
-        enabledPackageIds,
+        enabledDevices,
         discovery.devices,
         sessions,
-    ) { packageList, enabled, discovered, snapshots ->
-        val activePackages = packageList.filter { it.packageId in enabled }
+    ) { activeDevices, discovered, snapshots ->
         val byMac = snapshots.associateBy { SessionRegistry.normalize(it.mac) }
         discovered
-            .mapNotNull { device -> match(activePackages, device)?.let { device to it } }
+            .mapNotNull { device -> match(activeDevices, device)?.let { device to it } }
             .map { (device, matched) ->
                 val snapshot = byMac[device.key]
                 matched.toEntry(device, snapshot, snapshot?.let { batteryOf(device.key, it) })
@@ -105,11 +103,13 @@ class DeviceRegistry(
 
     fun refresh() = discovery.refresh()
 
-    private fun match(packages: List<DevicePackage>, device: DiscoveredDevice): DevicePackage? =
-        packages.asSequence()
-            .mapNotNull { pkg -> DefinitionMatcher.rank(pkg.definition, device.toMatchInput())?.let { pkg to it.priority } }
+    private fun match(candidates: List<PackagedDevice>, device: DiscoveredDevice): PackagedDevice? {
+        val input = device.toMatchInput()
+        return candidates.asSequence()
+            .mapNotNull { candidate -> DefinitionMatcher.rank(candidate.definition, input)?.let { candidate to it.priority } }
             .maxByOrNull { it.second }
             ?.first
+    }
 
     private fun DiscoveredDevice.toMatchInput(): DeviceMatchInput = when (kind) {
         DeviceDiscoveryKind.BLE_SCAN -> DeviceMatchInput.Advertisement(
@@ -131,7 +131,7 @@ class DeviceRegistry(
         )
     }
 
-    private fun DevicePackage.toEntry(
+    private fun PackagedDevice.toEntry(
         device: DiscoveredDevice,
         snapshot: SessionSnapshot?,
         battery: Int?,
@@ -140,6 +140,8 @@ class DeviceRegistry(
         mac = device.mac,
         name = device.name,
         packageId = packageId,
+        definitionId = definitionId,
+        packageVersion = packageVersion,
         packageDisplayName = displayName,
         version = version,
         author = definition.manifest.author,

@@ -1,9 +1,18 @@
 package com.Fusion.Btremix.definition.packages
 
+import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+
+data class BundleDeviceSpec(
+    val definitionId: String,
+    val entry: String,
+    val definitionJson: String,
+    val driver: PackageDriver? = null,
+    val iconPath: String? = null,
+)
 
 /**
  * Writes a `.dcpkg` archive from a Definition document.
@@ -25,7 +34,7 @@ object DevicePackageWriter {
         driverEntry: String = PackageDriver.DEFAULT_ENTRY,
         driverRole: DriverRole = DriverRole.STANDALONE,
     ): ByteArray {
-        require(packageFormat in DevicePackageFormat.SUPPORTED && (driverBytes == null || packageFormat == 2))
+        require(packageFormat in 1..2 && (driverBytes == null || packageFormat == 2))
         requireSafePackagePath(entry)
         require(entry.endsWith(".json", ignoreCase = true))
         val driver = driverBytes?.let { PackageDriver.fromBytes(it, driverEntry, driverRole) }
@@ -69,6 +78,85 @@ object DevicePackageWriter {
             append("\"entry\":\"${driver.entry}\",\"sha256\":\"${driver.sha256}\"}")
         }
         append("\n}\n")
+    }
+
+    fun bundlePackageJson(
+        packageId: String,
+        version: String,
+        displayName: String,
+        devices: List<BundleDeviceSpec>,
+        author: String? = null,
+        description: String? = null,
+        homepage: String? = null,
+        minRuntime: String? = null,
+    ): String {
+        val root = JsonValue.Object(buildMap {
+            put("packageFormat", JsonValue.NumberValue(DevicePackageFormat.MULTI_DEVICE.toString()))
+            put("id", JsonValue.StringValue(packageId))
+            put("version", JsonValue.StringValue(version))
+            put("displayName", JsonValue.StringValue(displayName))
+            author?.let { put("author", JsonValue.StringValue(it)) }
+            description?.let { put("description", JsonValue.StringValue(it)) }
+            homepage?.let { put("homepage", JsonValue.StringValue(it)) }
+            minRuntime?.let { put("minRuntime", JsonValue.StringValue(it)) }
+            put("devices", JsonValue.Array(devices.map { spec ->
+                JsonValue.Object(buildMap {
+                    put("id", JsonValue.StringValue(spec.definitionId))
+                    put("entry", JsonValue.StringValue(spec.entry))
+                    spec.iconPath?.let { put("icon", JsonValue.StringValue(it)) }
+                    spec.driver?.let {
+                        put("driver", JsonValue.Object(linkedMapOf(
+                            "runtime" to JsonValue.StringValue(PackageDriver.RUNTIME),
+                            "role" to JsonValue.StringValue(it.role.wireName),
+                            "entry" to JsonValue.StringValue(it.entry),
+                            "sha256" to JsonValue.StringValue(it.sha256),
+                        )))
+                    }
+                })
+            }))
+        })
+        return JsonWriter.writePretty(root) + "\n"
+    }
+
+    fun encodeBundle(
+        packageId: String,
+        version: String,
+        displayName: String,
+        devices: List<BundleDeviceSpec>,
+        author: String? = null,
+        description: String? = null,
+        homepage: String? = null,
+        minRuntime: String? = null,
+        assets: List<Pair<String, ByteArray>> = emptyList(),
+        fixedMtimeMillis: Long? = DETERMINISTIC_MTIME_MILLIS,
+    ): ByteArray {
+        val json = bundlePackageJson(packageId, version, displayName, devices, author, description, homepage, minRuntime)
+        val drivers = mutableMapOf<String, PackageDriver>()
+        val files = sortedMapOf<String, ByteArray>()
+        devices.forEach { device ->
+            files[device.entry] = device.definitionJson.toByteArray()
+            device.driver?.let { driver ->
+                val shared = drivers.getOrPut(driver.entry) { driver }
+                require(shared.role == driver.role && shared.bytes.contentEquals(driver.bytes)) {
+                    "inconsistent shared driver ${driver.entry}"
+                }
+            }
+        }
+        drivers.forEach { (path, driver) -> files[path] = driver.bytes }
+        val paths = assets.map { (name, bytes) ->
+            val path = "assets/$name"
+            requireSafePackagePath(path)
+            require(isAllowedPackageEntry(path) && !path.endsWith(".json", true))
+            require(files.put(path, bytes) == null) { "duplicate asset $path" }
+            path
+        }
+        PackageIndex.parse(json, drivers, paths, PackageLimits())
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.writeEntry(PACKAGE_ENTRY, json.toByteArray(), fixedMtimeMillis)
+            files.forEach { (path, bytes) -> zip.writeEntry(path, bytes, fixedMtimeMillis) }
+        }
+        return output.toByteArray()
     }
 
     const val DEFAULT_ENTRY: String = "definition.json"

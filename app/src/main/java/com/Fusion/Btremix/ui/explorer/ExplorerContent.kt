@@ -105,6 +105,7 @@ fun DeviceList(
                 result.device.address.lowercase().contains(needle) ||
                 (match?.displayName?.lowercase()?.contains(needle) == true) ||
                 (match?.packageId?.lowercase()?.contains(needle) == true) ||
+                (match?.definitionId?.lowercase()?.contains(needle) == true) ||
                 result.serviceUuids.any { it.toString().lowercase().contains(needle) } ||
                 result.manufacturerData.keys.any { "%04x".format(it).contains(needle) }
             nameOk && rssiOk && matchOk && queryOk
@@ -547,7 +548,7 @@ private fun MatchBadge(match: DeviceDefinitionMatch) {
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Text(
-                "${match.packageId} · 优先级 ${match.priority} · ${match.rule}",
+                "${match.definitionId} · 优先级 ${match.priority} · ${match.rule}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )

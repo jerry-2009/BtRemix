@@ -20,7 +20,7 @@ import org.junit.Test
 
 class CleerArc3PackageTest {
     private val compiled = BtxcCompiler().compile(Path.of("../packs/cleer.arc3/device.btdsl.json5"))
-    private val definition = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes)).definition
+    private val definition = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes)).primaryDevice.definition
     private val device = MelodyManagedDevice(
         "00:11:22:33:44:55", definition.manifest.displayName, definition, requireNotNull(definition.melody),
     )

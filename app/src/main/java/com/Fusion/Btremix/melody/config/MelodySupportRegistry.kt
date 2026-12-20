@@ -6,7 +6,7 @@ import com.Fusion.Btremix.definition.api.DeviceMatchInput
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.MelodySectionDefinition
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
-import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.definition.packages.PackagedDevice
 import com.Fusion.Btremix.device.registry.DeviceIdentityCache
 import com.Fusion.Btremix.melody.api.MelodyMac
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +33,10 @@ data class MelodyManagedDevice(
     val name: String?,
     val definition: LoadedDeviceDefinition,
     val melody: MelodySectionDefinition,
+    val packageId: String = definition.id,
+    val packageVersion: String = definition.manifest.version,
 ) {
-    val packageId: String get() = definition.manifest.id
+    val definitionId: String get() = definition.id
 }
 
 /**
@@ -54,10 +56,11 @@ data class MelodyManagedDevice(
  * the BLE Explorer and SPP sessions use - there is no second matcher dialect here.
  */
 class MelodySupportRegistry(
-    private val packages: StateFlow<List<DevicePackage>>,
+    private val enabledDevices: StateFlow<List<PackagedDevice>>,
     private val rfcomm: RfcommManager,
     private val scope: CoroutineScope,
     private val identityCache: DeviceIdentityCache? = null,
+    private val packageVersionOf: (String) -> String? = { null },
     /** Called after the managed set changes; the app wires this to the structured bridge log. */
     private val onManagedChanged: (List<String>) -> Unit = {},
 ) {
@@ -92,7 +95,7 @@ class MelodySupportRegistry(
     /** One-shot start; safe to call once per process (the app scope owns the lifetime). */
     fun start(refreshIntervalMs: Long = DEFAULT_REFRESH_INTERVAL_MS) {
         if (jobs.isNotEmpty()) return
-        jobs += scope.launch { packages.collect { refresh() } }
+        jobs += scope.launch { enabledDevices.collect { refresh() } }
         if (refreshIntervalMs > 0) {
             jobs += scope.launch {
                 while (isActive) {
@@ -129,15 +132,13 @@ class MelodySupportRegistry(
      * feed a list without going through the Bluetooth stack.
      */
     suspend fun refreshFrom(bonded: List<ClassicDevice>) = lock.withLock {
-        val definitions = packages.value
-            .map { it.definition }
-            .filter { it.melody != null }
+        val definitions = enabledDevices.value.filter { it.definition.melody != null }
         val next = LinkedHashMap<String, MelodyManagedDevice>()
         bonded.filter { it.bonded }.forEach { rawDevice ->
             val device = identityCache?.enrich(rawDevice) ?: rawDevice
             val matched = definitions.asSequence()
                 .mapNotNull { definition ->
-                    DefinitionMatcher.rank(definition, DeviceMatchInput.Classic(device))
+                    DefinitionMatcher.rank(definition.definition, DeviceMatchInput.Classic(device))
                         ?.let { definition to it.priority }
                 }
                 .maxByOrNull { it.second }
@@ -147,8 +148,10 @@ class MelodySupportRegistry(
             next[mac] = MelodyManagedDevice(
                 mac = mac,
                 name = device.name,
-                definition = matched,
-                melody = requireNotNull(matched.melody),
+                definition = matched.definition,
+                packageId = matched.packageId,
+                packageVersion = packageVersionOf(matched.packageId) ?: matched.packageVersion,
+                melody = requireNotNull(matched.definition.melody),
             )
         }
         publish(next)
@@ -170,7 +173,8 @@ class MelodySupportRegistry(
         byMac = next
         val signature = macs.map { mac ->
             val device = next.getValue(mac)
-            mac + '@' + device.definition.manifest.id + '@' + device.definition.manifest.version
+            listOf(mac, device.packageId, device.packageVersion, device.definitionId, device.definition.manifest.version)
+                .joinToString("@")
         }
         if (signature == lastSignature) return
         lastSignature = signature

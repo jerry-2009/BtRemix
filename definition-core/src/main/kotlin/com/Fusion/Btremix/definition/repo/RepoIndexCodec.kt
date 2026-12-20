@@ -53,13 +53,38 @@ object RepoIndexCodec {
                     minRuntime = optional("minRuntime"), packageFormat = positiveInt("packageFormat"),
                     schemaVersion = positiveInt("schemaVersion"), deviceType = optional("deviceType"),
                     driverRef = optional("driverRef")?.also { if (!PACKAGE_ID_REGEX.matches(it)) invalid("driverRef") },
+                    deviceCount = if ("deviceCount" in values) positiveInt("deviceCount") else 1,
+                    driverRefs = optionalArray("driverRefs").map {
+                        (it as? JsonValue.StringValue)?.value?.takeIf(PACKAGE_ID_REGEX::matches) ?: invalid("driverRefs")
+                    },
+                    devices = optionalArray("devices").map { item ->
+                        val obj = item as? JsonValue.Object ?: invalid("devices")
+                        RepoBundledDeviceSummary(
+                            id = obj.required("id").also { if (!PACKAGE_ID_REGEX.matches(it)) invalid("devices.id") },
+                            displayName = obj.required("displayName"),
+                            deviceType = obj.optional("deviceType"),
+                            driverRef = obj.optional("driverRef")?.also { if (!PACKAGE_ID_REGEX.matches(it)) invalid("driverRef") },
+                            capabilities = obj.optionalArray("capabilities").map {
+                                (it as? JsonValue.StringValue)?.value ?: invalid("devices.capabilities")
+                            },
+                        )
+                    },
                     capabilities = array("capabilities").map {
                         (it as? JsonValue.StringValue)?.value ?: invalid("capabilities")
                     },
-                )
+                ).also { entry ->
+                    if (entry.driverRefs.distinct().size != entry.driverRefs.size ||
+                        (entry.driverRefs.isNotEmpty() && entry.driverRef != null && entry.driverRefs.singleOrNull() != entry.driverRef)
+                    ) invalid("driverRefs")
+                    if (entry.devices.isNotEmpty() && (entry.devices.size != entry.deviceCount ||
+                            entry.devices.distinctBy { it.id }.size != entry.deviceCount)
+                    ) invalid("devices")
+                }
             },
         )
     }
+
+    private fun JsonValue.Object.optionalArray(key: String) = if (key in values) array(key) else emptyList()
 
     private fun <T : RepoEntry> JsonValue.Object.entries(key: String, read: JsonValue.Object.() -> T): List<T> {
         val ids = mutableSetOf<String>()
@@ -113,7 +138,18 @@ object RepoIndexCodec {
         if (entry is RepoDeviceEntry) {
             put("deviceType", jsonString(entry.deviceType))
             put("capabilities", JsonValue.Array(entry.capabilities.map(::jsonString)))
-            put("driverRef", jsonString(entry.driverRef))
+            put("driverRef", jsonString(entry.effectiveDriverRefs.singleOrNull()))
+            put("driverRefs", JsonValue.Array(entry.driverRefs.map(::jsonString)))
+            put("deviceCount", jsonNumber(entry.deviceCount))
+            put("devices", JsonValue.Array(entry.devices.map { device ->
+                JsonValue.Object(linkedMapOf(
+                    "id" to jsonString(device.id),
+                    "displayName" to jsonString(device.displayName),
+                    "deviceType" to jsonString(device.deviceType),
+                    "driverRef" to jsonString(device.driverRef),
+                    "capabilities" to JsonValue.Array(device.capabilities.map(::jsonString)),
+                ))
+            }))
         }
         put("url", jsonString(entry.url))
         put("sha256", jsonString(entry.sha256))

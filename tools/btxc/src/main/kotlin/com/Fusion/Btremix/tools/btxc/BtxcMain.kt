@@ -263,7 +263,20 @@ private fun compilePackages(library: StdLibraryResolver, inputPath: Path, outDir
     }
     Files.createDirectories(outDir)
     val compiler = BtxcCompiler(library = library)
+    val bundleRoots = inputs.filter { it.fileName.toString() == BundlePackCompiler.MANIFEST }.map { it.parent }.toSet()
     for (file in inputs) {
+        if (bundleRoots.any { file.startsWith(it) && file != it.resolve(BundlePackCompiler.MANIFEST) }) continue
+        if (file.fileName.toString() == BundlePackCompiler.MANIFEST) {
+            val bundle = BundlePackCompiler(compiler).compile(file, targetSchema)
+            require(bundle.version.none { it == '/' || it == '\\' }) { "Invalid bundle version" }
+            val archive = outDir.resolve(bundle.packageId + "-" + bundle.version + ".dcpkg")
+            val jsonDir = Files.createDirectories(outDir.resolve(bundle.packageId))
+            Files.write(archive, bundle.dcpkgBytes)
+            Files.writeString(jsonDir.resolve("package.json"), bundle.packageJson)
+            bundle.definitions.forEach { (id, json) -> Files.writeString(jsonDir.resolve("$id.definition.json"), json) }
+            println("Compiled bundle $archive")
+            continue
+        }
         val compiled = compiler.compile(file, targetSchema = targetSchema)
         if (compiled.version.any { it == '/' || it == '\\' }) {
             throw BtxcException("Invalid output filename for version '${compiled.version}' in $file")

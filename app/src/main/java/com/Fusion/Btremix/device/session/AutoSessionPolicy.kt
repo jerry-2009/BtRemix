@@ -9,7 +9,12 @@ sealed interface AutoSessionDecision {
     val mac: String
 
     /** Rising edge that should open (or re-open) a session for [mac]. */
-    data class Open(override val mac: String, val packageId: String, val name: String?) : AutoSessionDecision
+    data class Open(
+        override val mac: String,
+        val packageId: String,
+        val name: String?,
+        val definitionId: String = packageId,
+    ) : AutoSessionDecision
 
     /** Falling edge for a device this feature currently holds. */
     data class Release(override val mac: String, val reason: String) : AutoSessionDecision
@@ -52,7 +57,7 @@ class AutoSessionPolicy(
         if (entry.discovery != DeviceDiscoveryKind.BONDED_CLASSIC) {
             return AutoSessionDecision.Skip(mac, "not_classic")
         }
-        return AutoSessionDecision.Open(mac, entry.packageId, entry.name)
+        return AutoSessionDecision.Open(mac, entry.packageId, entry.name, entry.definitionId)
     }
 
     /** MACs to release when the switch is turned off. */

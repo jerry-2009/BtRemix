@@ -45,6 +45,7 @@ class DevicePackageManager(
      * Reloads every `.dcpkg` in the private directory. A corrupt package is reported and skipped,
      * and never prevents the remaining packages from loading.
      */
+    @Synchronized
     fun refreshInstalled(): List<PackageError> {
         val errors = mutableListOf<PackageError>()
         val loaded = store.list().mapNotNull { file ->
@@ -56,7 +57,7 @@ class DevicePackageManager(
                 .onFailure { errors += it.asPackageError(file.name) }
                 .getOrNull()
         }
-        registry.replaceInstalled(loaded)
+        registry.replaceInstalled(loaded) { errors += it }
         return errors
     }
 
@@ -68,6 +69,7 @@ class DevicePackageManager(
      * Installs a validated package. Returns [PackageInstallResult.Conflict] when an installed
      * package already uses the id and `replace` is false.
      */
+    @Synchronized
     fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): PackageInstallResult {
         val candidate = load(bytes, sourceName)
         requireDriverDependency(candidate)
@@ -85,6 +87,7 @@ class DevicePackageManager(
             return PackageInstallResult.Conflict(candidate, existing)
         }
 
+        registry.checkDefinitions(candidate)
         val backup = if (store.exists(candidate.packageId)) store.read(store.packageFile(candidate.packageId)) else null
         store.write(candidate.packageId, bytes)
         try {
@@ -97,6 +100,7 @@ class DevicePackageManager(
     }
 
     /** Removes an installed package from storage and the registry. Built-ins cannot be removed. */
+    @Synchronized
     fun uninstall(packageId: String): Boolean {
         val existing = registry.find(packageId) ?: return false
         if (existing.isBuiltIn) {
@@ -110,11 +114,12 @@ class DevicePackageManager(
     }
 
     private fun requireDriverDependency(pkg: DevicePackage) {
-        val ref = pkg.definition.driverRef ?: return
-        if (driverLookup(ref.id) == null) {
+        val missing = pkg.referencedDriverIds.filter { driverLookup(it) == null }
+        if (missing.isNotEmpty()) {
             throw PackageException(
                 PackageError.MissingDriverDependency(
-                    driverId = ref.id,
+                    driverId = missing.first(),
+                    missingDriverIds = missing,
                     packageId = pkg.packageId,
                 ),
             )

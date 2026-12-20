@@ -45,7 +45,7 @@ class DevicePackageMatchTest {
     @Test
     fun matchedScanOpensASessionWithSeededState() = runBlocking {
         val scan = scan("Vendor Buds")
-        val matched = registry.match(scan)?.devicePackage ?: error("expected a match")
+        val matched = registry.match(scan)?.device ?: error("expected a match")
         val session = DefinitionSessionFactory(DefaultDeviceRuntime()).open(
             device = scan.device,
             connection = FakeBleConnection(),

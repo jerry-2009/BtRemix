@@ -49,7 +49,7 @@ class SonyXm3SppSessionTest {
         val packageFile = File(context.getExternalFilesDir(null), PACKAGE_NAME)
         assumeTrue("push $PACKAGE_NAME to ${packageFile.parent} first", packageFile.isFile)
 
-        val definition = DevicePackageValidator().validate(DevicePackageReader().read(packageFile)).definition
+        val definition = DevicePackageValidator().validate(DevicePackageReader().read(packageFile)).primaryDevice.definition
         val serviceUuid = UUID.fromString(requireNotNull(definition.protocol.transport).service)
         Log.i(TAG, "definition=${definition.id} v${definition.manifest.version} sppService=$serviceUuid")
 

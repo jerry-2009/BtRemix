@@ -1,6 +1,5 @@
 package com.Fusion.Btremix.definition.packages
 
-import com.Fusion.Btremix.definition.json.JsonParseException
 import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
 import java.io.ByteArrayOutputStream
@@ -20,6 +19,27 @@ import java.util.zip.ZipInputStream
  */
 class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
 
+    /** Pick the import parser for content URIs that lost their extension. The parser still validates the entire archive. */
+    fun isDriverArchive(bytes: ByteArray, sourceName: String): Boolean {
+        if (sourceName.endsWith("." + DriverPackageStore.PACKAGE_EXTENSION, true)) return true
+        if (bytes.size > limits.maxArchiveBytes) return false
+        return runCatching {
+            ZipInputStream(bytes.inputStream()).use { zip ->
+                var remaining = limits.maxTotalUncompressedBytes
+                repeat(limits.maxEntries) {
+                    val entry = zip.nextEntry ?: return@use false
+                    val data = readEntry(zip, entry.name, minOf(remaining, limits.maxSingleFileBytes))
+                    remaining -= data.size
+                    if (entry.name == "package.json") {
+                        val root = JsonParser.parse(data.decodeToString()) as? JsonValue.Object
+                        return@use root?.values?.containsKey("driverFormat") == true
+                    }
+                }
+                false
+            }
+        }.getOrDefault(false)
+    }
+
     fun read(bytes: ByteArray, sourceName: String = "package.dcpkg"): RawDevicePackage {
         if (bytes.size.toLong() > limits.maxArchiveBytes) {
             throw PackageException(
@@ -33,7 +53,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
     }
 
     fun read(input: InputStream, sourceName: String = "package.dcpkg"): RawDevicePackage =
-        read(input, sourceName, null)
+        input.use { read(readEntry(it, sourceName, limits.maxArchiveBytes), sourceName) }
 
     fun read(file: File): RawDevicePackage {
         if (!file.isFile) {
@@ -52,7 +72,8 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
 
     private fun read(input: InputStream, sourceName: String, declaredSize: Long?): RawDevicePackage {
         val entries = linkedMapOf<String, ByteArray>()
-        var driver: PackageDriver? = null
+        val drivers = linkedMapOf<String, PackageDriver>()
+        var driverBytes = 0L
         val seen = mutableSetOf<String>()
         var totalBytes = 0L
         var entryCount = 0
@@ -70,7 +91,10 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
                             ),
                         )
                     }
-                    if (!entry.isDirectory) {
+                    if (entry.isDirectory) {
+                        requireSafePackagePath(entry.name.removeSuffix("/"), sourceName)
+                        readEntry(zip, entry.name, 0)
+                    } else {
                         val name = entry.name
                         requireSafePackagePath(name, sourceName)
                         if (!seen.add(name)) {
@@ -82,7 +106,7 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
                             )
                         }
                         val script = isDriverPath(name)
-                        if ((!script && !isAllowedPackageEntry(name)) || (script && driver != null)) {
+                        if (!script && !isAllowedPackageEntry(name)) {
                             throw PackageException(
                                 PackageError.UnsupportedFormat(
                                     detail = "unsupported or duplicate executable entry: '$name'",
@@ -94,7 +118,13 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
                             minOf(limits.maxDriverBytes, limits.maxSingleFileBytes, PackageDriver.MAX_BYTES.toLong())
                         } else limits.maxSingleFileBytes
                         val data = readEntry(zip, name, limit)
-                        if (script) driver = PackageDriver(name, data)
+                        if (script) {
+                            driverBytes += data.size
+                            if (driverBytes > limits.maxTotalDriverBytes) {
+                                throw PackageException(PackageError.SizeLimitExceeded("total driver size exceeded", name))
+                            }
+                            drivers[name] = PackageDriver(name, data)
+                        }
                         totalBytes += data.size
                         if (totalBytes > limits.maxTotalUncompressedBytes) {
                             throw PackageException(
@@ -130,44 +160,23 @@ class DevicePackageReader(private val limits: PackageLimits = PackageLimits()) {
         val packageJsonBytes = entries["package.json"]
             ?: throw PackageException(PackageError.MissingEntry("package.json", "package.json"))
         val packageJson = String(packageJsonBytes, Charsets.UTF_8)
-        val (entryPath, driverRole) = readEntryPath(packageJson, driver)
-        requireSafePackagePath(entryPath, sourceName)
-        val definitionBytes = entries[entryPath]
-            ?: throw PackageException(PackageError.MissingEntry(entryPath, "package.json.entry"))
-
-        return RawDevicePackage(
-            sourceName = sourceName,
-            packageJson = packageJson,
-            entryPath = entryPath,
-            definitionJson = String(definitionBytes, Charsets.UTF_8),
-            driver = if (driver != null && driverRole != null) driver.withRole(driverRole) else driver,
-            assets = entries.keys.filter { it.startsWith("assets/") }.sorted(),
-        )
+        val assets = entries.keys.filter { it.startsWith("assets/") }.sorted()
+        val index = PackageIndex.parse(packageJson, drivers, assets, limits)
+        val devices = index.devices.map { device ->
+            val bytes = entries[device.entry]
+                ?: throw PackageException(PackageError.MissingEntry(device.entry, "package.json.entry"))
+            RawDeviceEntry(device.id, device.entry, bytes.decodeToString(), device.driver, device.icon)
+        }
+        if (index.format == DevicePackageFormat.MULTI_DEVICE) {
+            val declared = devices.mapTo(mutableSetOf("package.json")) { it.entryPath }
+            entries.keys.firstOrNull { it.endsWith(".json", true) && it !in declared }?.let {
+                throw PackageException(PackageError.UnsupportedFormat("undeclared JSON file", it))
+            }
+        }
+        return RawDevicePackage(sourceName, index.format, packageJson, devices, assets)
     }
 
-    private fun readEntryPath(packageJson: String, driver: PackageDriver?): Pair<String, DriverRole?> {
-        val root = try {
-            JsonParser.parse(packageJson)
-        } catch (error: JsonParseException) {
-            throw PackageException(
-                PackageError.UnsupportedFormat(
-                    detail = "package.json is not valid JSON: ${error.message}",
-                    path = "package.json",
-                ),
-            )
-        }
-        val obj = root as? JsonValue.Object
-            ?: throw PackageException(PackageError.UnsupportedFormat("package.json must be a JSON object", "package.json"))
-        val driverRole = verifyDriver(obj, driver)
-        val entry = (obj.values["entry"] as? JsonValue.StringValue)?.value
-            ?: throw PackageException(PackageError.MissingEntry("entry", "package.json.entry"))
-        if (entry.isBlank()) {
-            throw PackageException(PackageError.MissingEntry("entry", "package.json.entry"))
-        }
-        return entry to driverRole
-    }
-
-    private fun readEntry(zip: ZipInputStream, name: String, limit: Long): ByteArray {
+    private fun readEntry(zip: InputStream, name: String, limit: Long): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8 * 1024)
         var size = 0L

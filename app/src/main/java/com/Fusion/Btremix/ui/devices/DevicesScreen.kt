@@ -106,7 +106,7 @@ fun DevicesScreen(
                 items(state.devices, key = { it.key }) { entry ->
                     DeviceCard(
                         entry = entry,
-                        artwork = rememberArtwork(artworkFor, entry.packageId),
+                        artwork = rememberArtwork(artworkFor, entry.definitionId, entry.packageVersion),
                         onClick = { onConnect(entry) },
                     )
                 }
@@ -197,7 +197,7 @@ private fun DeviceCard(entry: DeviceEntry, artwork: ImageBitmap?, onClick: () ->
 }
 
 @Composable
-private fun Monogram(label: String) {
+internal fun Monogram(label: String) {
     val initial = label.trim().firstOrNull()?.uppercase() ?: "?"
     Box(
         Modifier
@@ -216,9 +216,9 @@ private fun Monogram(label: String) {
 
 /** Loads artwork off the main thread; the provider caches, so repeated compositions are cheap. */
 @Composable
-fun rememberArtwork(provider: (String) -> ImageBitmap?, packageId: String): ImageBitmap? {
-    val state by produceState<ImageBitmap?>(initialValue = null, packageId) {
-        value = withContext(Dispatchers.IO) { provider(packageId) }
+fun rememberArtwork(provider: (String) -> ImageBitmap?, definitionId: String, version: String? = null): ImageBitmap? {
+    val state by produceState<ImageBitmap?>(initialValue = null, definitionId, version) {
+        value = withContext(Dispatchers.IO) { provider(definitionId) }
     }
     return state
 }

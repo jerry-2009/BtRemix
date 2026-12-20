@@ -190,9 +190,14 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: () -> Unit) {
             if (entry is RepoDeviceEntry && entry.capabilities.isNotEmpty()) {
                 Text(entry.capabilities.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
-            if (row.dependency != null && (row.missing || row.canInstall)) {
-                val hint = if (row.missing) "启用的源中缺少驱动" else "将同时安装驱动"
-                Text("$hint ${row.dependency}", color = if (row.missing) colors.error else colors.primary)
+            if (entry is RepoDeviceEntry && entry.deviceCount > 1) {
+                DcStatusChip("含 ${entry.deviceCount} 个配置", colors.secondary)
+                Text(entry.devices.joinToString(" · ") { it.displayName }, style = MaterialTheme.typography.bodySmall)
+            }
+            if (row.missing) {
+                Text("启用的源中缺少驱动 " + row.unavailable.joinToString("、"), color = colors.error)
+            } else if (row.dependencies.isNotEmpty() && row.canInstall) {
+                Text("将同时安装驱动 " + row.dependencies.joinToString("、"), color = colors.primary)
             }
             if (row.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             FilledTonalButton(onClick = onInstall, enabled = row.canInstall, modifier = Modifier.align(Alignment.End)) {

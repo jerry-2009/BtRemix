@@ -39,9 +39,9 @@ class DriverCompilerTest {
         for (pkg in listOf(first, explicit)) {
             val result = DevicePackageValidator().validate(DevicePackageReader().read(pkg.dcpkgBytes))
             assertEquals(7, pkg.schemaVersion)
-            assertEquals(3, result.definition.manifest.runtimeApi)
-            assertTrue(result.definition.manifest.requiresDriver)
-            assertArrayEquals(bytes, result.driver!!.bytes)
+            assertEquals(3, result.primaryDevice.definition.manifest.runtimeApi)
+            assertTrue(result.primaryDevice.definition.manifest.requiresDriver)
+            assertArrayEquals(bytes, result.primaryDevice.driver!!.bytes)
         }
     }
 

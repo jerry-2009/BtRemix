@@ -84,7 +84,7 @@ class FixtureRunnerTest {
             }
             """.trimIndent(),
         )
-        val timeoutReport = FixtureRunner.run(stdPkg.definition, suite = timeoutFixture)
+        val timeoutReport = FixtureRunner.run(stdPkg.primaryDevice.definition, suite = timeoutFixture)
         assertTrue(timeoutReport.formatSummary(), timeoutReport.allPassed)
 
         val v7Json = """
@@ -137,8 +137,8 @@ class FixtureRunnerTest {
             """.trimIndent(),
         )
         val timerReport = FixtureRunner.run(
-            definition = v7Pkg.definition,
-            driverBytes = v7Pkg.driver?.bytes,
+            definition = v7Pkg.primaryDevice.definition,
+            driverBytes = v7Pkg.primaryDevice.driver?.bytes,
             suite = timerFixture,
             driverVmFactory = { QuickJsVm() },
         )
@@ -166,7 +166,7 @@ class FixtureRunnerTest {
             }
             """.trimIndent(),
         )
-        val txReport = FixtureRunner.run(stdPkg.definition, suite = badTxSuite)
+        val txReport = FixtureRunner.run(stdPkg.primaryDevice.definition, suite = badTxSuite)
         assertFalse(txReport.allPassed)
         val txFailure = txReport.cases.single().failure
         assertNotNull(txFailure)
@@ -188,7 +188,7 @@ class FixtureRunnerTest {
             }
             """.trimIndent(),
         )
-        val stateReport = FixtureRunner.run(stdPkg.definition, suite = badStateSuite)
+        val stateReport = FixtureRunner.run(stdPkg.primaryDevice.definition, suite = badStateSuite)
         assertFalse(stateReport.allPassed)
         assertTrue(stateReport.cases.single().failure!!.message.contains("99"))
 

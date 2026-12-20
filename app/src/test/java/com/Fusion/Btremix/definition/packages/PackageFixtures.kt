@@ -3,6 +3,11 @@ package com.Fusion.Btremix.definition.packages
 import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 
+internal fun RawDevicePackage.copySingleEntry(
+    definitionJson: String = entries.single().definitionJson,
+    driver: PackageDriver? = entries.single().driver,
+) = copy(entries = listOf(entries.single().copy(definitionJson = definitionJson, driver = driver)))
+
 /** Builds a valid Definition JSON document accepted by the existing definition validator. */
 internal fun definitionJson(
     id: String = "vendor.device",

@@ -72,8 +72,8 @@ class ExtensionFailureIsolationTest {
         val registry = ProtocolExtensionRegistry(listOf(extension))
         val packageFile = authenticatedFile()
         assumeTrue("LabLink authenticated package is unavailable", packageFile != null)
-        val raw = authenticatedRaw().copy(
-            definitionJson = authenticatedRaw().definitionJson.replace(
+        val raw = authenticatedRaw().copySingleEntry(
+            definitionJson = authenticatedRaw().entries.single().definitionJson.replace(
                 "\"apiVersion\": 1",
                 "\"apiVersion\": 2",
             ),
@@ -93,7 +93,7 @@ class ExtensionFailureIsolationTest {
         val registry = ProtocolExtensionRegistry(listOf(extension))
         val definition = DevicePackageValidator(registry)
             .validate(DevicePackageReader().read(requireNotNull(packageFile)))
-            .definition
+            .primaryDevice.definition
         val codec = definition.protocolFactory().packetCodec as SegmentedFrameCodec
         val connection = FakeRfcommConnection(name = "LabLink authenticated")
         connection.onWrite = { bytes ->

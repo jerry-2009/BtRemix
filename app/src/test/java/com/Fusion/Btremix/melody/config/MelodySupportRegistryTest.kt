@@ -98,7 +98,7 @@ class MelodySupportRegistryTest {
      */
     @Test
     fun definitionVersionChangeForTheSameMac_isRepublished() = runBlocking {
-        val packages = MutableStateFlow(listOf(DevicePackage.builtIn(Definitions.sony)))
+        val packages = MutableStateFlow(listOf(DevicePackage.builtIn(Definitions.sony).primaryDevice))
         var published = 0
         val registry = MelodySupportRegistry(packages, rfcomm, scope) { published++ }
 
@@ -111,17 +111,38 @@ class MelodySupportRegistryTest {
         assertEquals(1, published)
 
         // Same MAC, new Definition version: the published signature changed.
-        packages.value = listOf(DevicePackage.builtIn(Definitions.sonyV2))
+        packages.value = listOf(DevicePackage.builtIn(Definitions.sonyV2).primaryDevice)
         registry.refreshFrom(listOf(ClassicDevice(MAC, "WF-1000XM3")))
         assertEquals(2, published)
         assertEquals(listOf(MAC), registry.managedMacs())
         assertEquals("1.1.0", registry.support(MAC)?.definition?.manifest?.version)
     }
 
+    @Test
+    fun ownerVersionAloneInvalidatesProjectionAndDisabledChildFallsBackToSibling() = runBlocking {
+        val high = DevicePackage.builtIn(Definitions.highPriority).primaryDevice.copy(packageId = "bundle")
+        val low = DevicePackage.builtIn(Definitions.lowPriority).primaryDevice.copy(packageId = "bundle")
+        val devices = MutableStateFlow(listOf(high, low))
+        var version = "1"
+        var changes = 0
+        val registry = MelodySupportRegistry(devices, rfcomm, scope, packageVersionOf = { version }) { changes++ }
+        val bonded = listOf(ClassicDevice(MAC, "WF-1000XM3"))
+        registry.refreshFrom(bonded)
+        assertEquals(high.definitionId, registry.support(MAC)?.definitionId)
+        assertEquals("bundle", registry.support(MAC)?.packageId)
+        version = "2"
+        registry.refreshFrom(bonded)
+        assertEquals(2, changes)
+        devices.value = listOf(low)
+        registry.refreshFrom(bonded)
+        assertEquals(low.definitionId, registry.support(MAC)?.definitionId)
+        assertEquals(3, changes)
+    }
+
     private fun registry(vararg definitions: LoadedDeviceDefinition): MelodySupportRegistry {
         val effective = if (definitions.isEmpty()) arrayOf(Definitions.sony) else definitions
         val packages = MutableStateFlow(
-            effective.map { DevicePackage.builtIn(it) },
+            effective.map { DevicePackage.builtIn(it).primaryDevice },
         )
         return MelodySupportRegistry(packages, rfcomm, scope)
     }

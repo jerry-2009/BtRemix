@@ -30,7 +30,7 @@ class DriverPackageTest {
         val pkg = validator.validate(read())
         assertEquals(2, pkg.packageFormat)
         assertTrue(pkg.assets.isEmpty())
-        val driver = requireNotNull(pkg.driver)
+        val driver = requireNotNull(pkg.primaryDevice.driver)
         driver.bytes.fill(0)
         assertArrayEquals(script, driver.bytes)
         val dir = java.nio.file.Files.createTempDirectory("driver").toFile()
@@ -39,7 +39,7 @@ class DriverPackageTest {
             DevicePackageManager(store).install(archive, "test")
             val manager = DevicePackageManager(store)
             assertTrue(manager.refreshInstalled().isEmpty())
-            assertArrayEquals(script, manager.registry.all().single().driver!!.bytes)
+            assertArrayEquals(script, manager.registry.all().single().primaryDevice.driver!!.bytes)
         } finally {
             dir.deleteRecursively()
         }
@@ -51,7 +51,7 @@ class DriverPackageTest {
         assertPackageError { read(json.dropLast(1) + ""","driver":null}""", "assets/a.png") }
         assertPackageError { read(raw.packageJson.replace("\"packageFormat\": 2", "\"packageFormat\": 1")) }
         val plain = DevicePackageWriter.encode("vendor.device", "1.0.0", definitionJson(), packageFormat = 2)
-        assertNull(validator.validate(reader.read(plain)).driver)
+        assertNull(validator.validate(reader.read(plain)).primaryDevice.driver)
     }
 
     @Test fun formatTwo_rejectsMismatchesExtraExecutablesAndOversize() {
@@ -63,13 +63,13 @@ class DriverPackageTest {
             assertPackageError { read(entry = path) }
         }
         assertPackageError { read(raw.packageJson.replace("quickjs-v1", "other")) }
-        assertPackageError { read(raw.packageJson.replace(raw.driver!!.sha256, "00")) }
+        assertPackageError { read(raw.packageJson.replace(raw.entries.single().driver!!.sha256, "00")) }
         assertTrue(assertPackageError { read(bytes = script.copyOf().apply { this[0] = 65 }) } is PackageError.MetadataMismatch)
         assertTrue(assertPackageError { read(bytes = ByteArray(PackageDriver.MAX_BYTES + 1)) } is PackageError.SizeLimitExceeded)
-        assertPackageError { validator.validate(raw.copy(driver = null)) }
-        assertPackageError { validator.validate(raw.copy(definitionJson = source.replace("\"driver.sandbox.v1\"", ""))) }
-        assertPackageError { validator.validate(raw.copy(definitionJson = source.replace("Version\":7", "Version\":6"))) }
-        assertPackageError { validator.validate(raw.copy(definitionJson = source.replace("Api\":3", "Api\":2"))) }
+        assertPackageError { validator.validate(raw.copySingleEntry(driver = null)) }
+        assertPackageError { validator.validate(raw.copySingleEntry(definitionJson = source.replace("\"driver.sandbox.v1\"", ""))) }
+        assertPackageError { validator.validate(raw.copySingleEntry(definitionJson = source.replace("Version\":7", "Version\":6"))) }
+        assertPackageError { validator.validate(raw.copySingleEntry(definitionJson = source.replace("Api\":3", "Api\":2"))) }
         assertPackageError { validator.validate(reader.read(validPackageBytes(definition = source))) }
     }
 }

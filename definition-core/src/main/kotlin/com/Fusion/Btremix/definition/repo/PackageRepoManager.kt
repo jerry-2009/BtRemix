@@ -167,22 +167,26 @@ class PackageRepoManager(
     ): RepoDeviceInstallResult = withContext(Dispatchers.IO) {
         installs.withLock {
             val snapshot = active(sourceId)
-            val driver = entry.driverRef?.takeIf { driverRepository.find(it) == null }?.let { id ->
+            val dependencies = entry.effectiveDriverRefs.distinct().filter { driverRepository.find(it) == null }.map { id ->
                 val candidates = snapshots.value.filter { it.source.enabled }.sortedBy { it.source.id != sourceId }
                 val (owner, dependency) = candidates.firstNotNullOfOrNull { state ->
                     state.index?.drivers?.find { it.id == id }?.let { state to it }
                 } ?: throw RepoError.MissingDriver(id)
-                installDriverPackage(owner, dependency, replace = false) as? DriverInstallResult.Installed
+                owner to dependency
             }
             val bytes = download(snapshot, entry, PackageLimits().maxArchiveBytes)
             val name = "${entry.id}-${entry.version}.dcpkg"
             val candidate = deviceRepository.load(bytes, name)
             if (candidate.packageId != entry.id || candidate.version != entry.version ||
-                candidate.definition.driverRef?.id != entry.driverRef || candidate.packageFormat != entry.packageFormat ||
-                candidate.definition.manifest.schemaVersion != entry.schemaVersion
+                candidate.referencedDriverIds != entry.effectiveDriverRefs.toSet() || candidate.packageFormat != entry.packageFormat ||
+                candidate.devices.size != entry.deviceCount || candidate.maxSchemaVersion != entry.schemaVersion ||
+                (entry.devices.isNotEmpty() && entry.devices.map { it.id } != candidate.devices.map { it.definitionId })
             ) throw RepoError.PackageMismatch()
+            val drivers = dependencies.mapNotNull { (owner, dependency) ->
+                installDriverPackage(owner, dependency, replace = false) as? DriverInstallResult.Installed
+            }
             val result = deviceRepository.install(bytes, name, replace, updateSource = snapshot.source.url)
-            RepoDeviceInstallResult(result, driver)
+            RepoDeviceInstallResult(result, drivers)
         }
     }
 }

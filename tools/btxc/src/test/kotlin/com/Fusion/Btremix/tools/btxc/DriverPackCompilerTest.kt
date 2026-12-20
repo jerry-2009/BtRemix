@@ -89,11 +89,11 @@ class DriverPackCompilerTest {
         val refOnlyCompiled = deviceCompiler.compile(refOnlySrc)
         val refOnlyPkg = DevicePackageValidator().validate(DevicePackageReader().read(refOnlyCompiled.dcpkgBytes))
         assertEquals(1, refOnlyPkg.packageFormat)
-        assertEquals(7, refOnlyPkg.definition.manifest.schemaVersion)
-        assertEquals(3, refOnlyPkg.definition.manifest.runtimeApi)
-        assertTrue(refOnlyPkg.definition.manifest.requiresDriver)
-        assertNull(refOnlyPkg.driver)
-        assertEquals("example.test.driver", refOnlyPkg.definition.driverRef?.id)
+        assertEquals(7, refOnlyPkg.primaryDevice.definition.manifest.schemaVersion)
+        assertEquals(3, refOnlyPkg.primaryDevice.definition.manifest.runtimeApi)
+        assertTrue(refOnlyPkg.primaryDevice.definition.manifest.requiresDriver)
+        assertNull(refOnlyPkg.primaryDevice.driver)
+        assertEquals("example.test.driver", refOnlyPkg.primaryDevice.definition.driverRef?.id)
 
         // 2. Referencing device pack WITH overlay.js -> packageFormat == 2 & role == OVERLAY
         val overlayDir = temp.newFolder("with-overlay").toPath()
@@ -120,8 +120,8 @@ class DriverPackCompilerTest {
         val overlayCompiled = deviceCompiler.compile(overlaySrc)
         val overlayPkg = DevicePackageValidator().validate(DevicePackageReader().read(overlayCompiled.dcpkgBytes))
         assertEquals(2, overlayPkg.packageFormat)
-        assertEquals(DriverRole.OVERLAY, overlayPkg.driver?.role)
-        assertArrayEquals(overlayBytes, overlayPkg.driver?.bytes)
+        assertEquals(DriverRole.OVERLAY, overlayPkg.primaryDevice.driver?.role)
+        assertArrayEquals(overlayBytes, overlayPkg.primaryDevice.driver?.bytes)
 
         // 3. Reject standalone + driverRef, overlay without driverRef, and > 64 KiB overlay
         val badStandalone = Files.writeString(

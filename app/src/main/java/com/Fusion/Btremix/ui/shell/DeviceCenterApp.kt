@@ -282,7 +282,7 @@ private fun DeviceCenterShell(
                         }
                         DevicesScreen(
                             state = devicesState,
-                            artworkFor = { packageId -> app.artwork.artworkFor(packageId) },
+                            artworkFor = app.artwork::artworkFor,
                             onFilter = devicesViewModel::setFilter,
                             onRefresh = devicesViewModel::refresh,
                             onToggleScan = devicesViewModel::toggleScan,
@@ -362,12 +362,13 @@ private fun DeviceCenterShell(
                     val packageId = entry.arguments?.getString(Routes.PACKAGE_DETAIL_ARG).orEmpty()
                     val definitionsViewModel: DefinitionsViewModel = viewModel()
                     val definitionsState by definitionsViewModel.state.collectAsState()
-                    val pkg = definitionsState.packages.firstOrNull { it.packageId == packageId }
                     PackageDetailScreen(
                         packageId = packageId,
                         packages = definitionsState.packages,
                         onBack = { navController.popBackStack() },
-                        onToggle = { definitionsViewModel.setEnabled(packageId, pkg?.enabled != true) },
+                        onToggle = { definitionsViewModel.setEnabled(packageId, it) },
+                        onToggleDevice = { id, enabled -> definitionsViewModel.setDeviceEnabled(packageId, id, enabled) },
+                        artworkFor = app.artwork::artworkFor,
                         onUninstall = {
                             definitionsViewModel.uninstall(packageId)
                             navController.popBackStack()

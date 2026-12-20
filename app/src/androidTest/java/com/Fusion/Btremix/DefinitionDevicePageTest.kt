@@ -62,7 +62,7 @@ class DefinitionDevicePageTest {
         val state = ExplorerUiState(
             devices = listOf(scanResult("AA:BB", "Fusion Buds"), scanResult("CC:DD", "Other")),
             matches = mapOf(
-                "AA:BB" to DeviceDefinitionMatch("demo.fusion", "Fusion Demo Device", "1.0.1", 10, "name starts with \"Fusion\""),
+                "AA:BB" to DeviceDefinitionMatch("demo.fusion", "demo.fusion", "Fusion Demo Device", "1.0.1", 10, "name starts with \"Fusion\""),
             ),
         )
         composeRule.setContent { BtRemixTheme { DeviceList(state, onConnect = {}) } }

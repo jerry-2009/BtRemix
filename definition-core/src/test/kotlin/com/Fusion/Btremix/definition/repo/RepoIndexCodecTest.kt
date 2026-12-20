@@ -26,6 +26,19 @@ class RepoIndexCodecTest {
     }
 
     @Test
+    fun legacyIndexWithoutBundleFieldsUsesSingleDriverAndOneDevice() {
+        val legacy = """
+            {"schemaVersion":1,"repoId":"legacy","name":"Legacy","updatedAt":"2026-12-19T00:00:00Z",
+             "drivers":[],"devices":[{"id":"dev","displayName":"Device","version":"1","url":"dev.dcpkg",
+             "sizeBytes":12,"packageFormat":1,"schemaVersion":7,"capabilities":[],"driverRef":"base"}]}
+        """.trimIndent()
+        val parsed = RepoIndexCodec.parse(legacy).devices.single()
+        assertEquals(1, parsed.deviceCount)
+        assertTrue(parsed.devices.isEmpty())
+        assertEquals(listOf("base"), parsed.effectiveDriverRefs)
+    }
+
+    @Test
     fun rejectsInvalidFieldsAndDuplicates() {
         val json = RepoIndexCodec.writePretty(index)
         listOf(

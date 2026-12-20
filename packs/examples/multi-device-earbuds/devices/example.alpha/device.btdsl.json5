@@ -1,0 +1,10 @@
+{
+  $extends: "../../_templates/earbuds.btdsl.json5",
+  $params: {
+    id: "example.alpha",
+    displayName: "Example Alpha",
+    priority: 10,
+    syncCode: 1,
+    keyHex: "101112131415161718191a1b1c1d1e1f",
+  },
+}

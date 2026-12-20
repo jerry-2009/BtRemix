@@ -32,7 +32,7 @@ class LabReactivePackageTest {
         assumeTrue("LabLink reactive package is unavailable", file != null)
         val definition = DevicePackageValidator()
             .validate(DevicePackageReader().read(requireNotNull(file)))
-            .definition
+            .primaryDevice.definition
 
         assertEquals("lab.reactive", definition.id)
         assertEquals(1, definition.protocol.initialization.size)
@@ -47,7 +47,7 @@ class LabReactivePackageTest {
         assumeTrue("LabLink reactive package is unavailable", file != null)
         val definition = DevicePackageValidator()
             .validate(DevicePackageReader().read(requireNotNull(file)))
-            .definition
+            .primaryDevice.definition
         val codec = definition.protocolFactory().packetCodec as SegmentedFrameCodec
         val request = codec.encodeRequest(Packet(0x1003, payload = byteArrayOf(0x01)))
         val response = hex("A5 5A 00 90 03 03 00 02 13 CA")
@@ -71,7 +71,7 @@ class LabReactivePackageTest {
         assumeTrue("LabLink reactive package is unavailable", file != null)
         val definition = DevicePackageValidator()
             .validate(DevicePackageReader().read(requireNotNull(file)))
-            .definition
+            .primaryDevice.definition
         val codec = definition.protocolFactory().packetCodec as SegmentedFrameCodec
         val connection = FakeRfcommConnection()
         val responder = CoroutineScope(SupervisorJob() + Dispatchers.Default)

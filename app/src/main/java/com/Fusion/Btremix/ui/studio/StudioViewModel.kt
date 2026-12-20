@@ -54,6 +54,7 @@ data class DraftSummary(val name: String, val definitionId: String?, val version
 /** One installed/built-in package that can be cloned into Studio. */
 data class InstalledPackageSummary(
     val packageId: String,
+    val definitionId: String,
     val displayName: String,
     val version: String,
     val isBuiltIn: Boolean,
@@ -127,13 +128,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         validate(showSuccessMessage = false)
         viewModelScope.launch {
             app.packageRepository.packages.collect { list ->
-                val summaries = list.map { pkg ->
-                    InstalledPackageSummary(
-                        packageId = pkg.packageId,
-                        displayName = pkg.devicePackage.displayName,
-                        version = pkg.devicePackage.version,
-                        isBuiltIn = pkg.isBuiltIn,
-                    )
+                val summaries = list.flatMap { pkg ->
+                    pkg.devicePackage.devices.map { device ->
+                        InstalledPackageSummary(
+                            packageId = pkg.packageId,
+                            definitionId = device.definitionId,
+                            displayName = if (pkg.devicePackage.isMultiDevice) {
+                                pkg.devicePackage.displayName + " / " + device.displayName
+                            } else device.displayName,
+                            version = device.version,
+                            isBuiltIn = pkg.isBuiltIn,
+                        )
+                    }
                 }
                 mutableState.update { it.copy(installedPackages = summaries) }
             }
@@ -298,26 +304,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         mutableState.update { it.copy(activeTab = StudioTab.INFO, message = message) }
     }
 
-    fun loadFromInstalledPackage(packageId: String) {
+    fun loadFromInstalledPackage(definitionId: String) {
+        val packageId = app.packages.registry.findDevice(definitionId)?.packageId ?: return
         viewModelScope.launch {
             val rawJson = withContext(Dispatchers.IO) {
                 val store = DevicePackageStore(File(app.filesDir, DevicePackageStore.DIRECTORY_NAME))
                 val file = store.packageFile(packageId)
                 if (file.isFile) {
-                    runCatching { DevicePackageReader().read(file).definitionJson }.getOrNull()
+                    runCatching { DevicePackageReader().read(file).entries.single { it.definitionId == definitionId }.definitionJson }.getOrNull()
                 } else {
                     val builtIns = AndroidAssetBuiltInDefinitionSource(app.assets)
                     builtIns.list().firstNotNullOfOrNull { name ->
                         val text = runCatching { builtIns.read(name) }.getOrNull() ?: return@firstNotNullOfOrNull null
                         val def = runCatching { DefinitionJsonCodec.decode(text, validate = false) }.getOrNull()
-                        if (def?.id == packageId) text else null
+                        if (def?.id == definitionId) text else null
                     }
                 }
             }
             if (rawJson != null) {
-                loadSeedJson(rawJson, message = "已载入定义包「$packageId」的副本")
+                loadSeedJson(rawJson, message = "已载入配置「$definitionId」的副本")
             } else {
-                mutableState.update { it.copy(message = "未能读取定义包「$packageId」的原始 JSON") }
+                mutableState.update { it.copy(message = "未能读取配置「$definitionId」的原始 JSON") }
             }
         }
     }

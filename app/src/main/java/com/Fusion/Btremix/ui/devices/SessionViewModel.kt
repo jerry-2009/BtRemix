@@ -73,7 +73,7 @@ internal suspend fun resolveSessionDescriptor(
         } else {
             null
         }
-    val definition = entry?.let { findPackageDefinition(it.packageId) }
+    val definition = entry?.let { findPackageDefinition(it.definitionId) }
         ?: (existingSession as? DefinitionBoundSession)?.definition
     return ResolvedSessionDescriptor(
         entry = entry,
@@ -125,7 +125,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 devices = app.deviceRegistry.devices,
                 refreshDevices = app.deviceRegistry::refresh,
                 existingSession = app.sessions.find(normalized),
-                findPackageDefinition = { id -> app.packages.registry.find(id)?.definition },
+                findPackageDefinition = { id -> app.packages.registry.findEnabledDevice(id)?.definition },
             )
             val entry = resolved.entry
             val definition = resolved.definition

@@ -116,8 +116,8 @@ class SampleV6GoldenVectorTest {
             runtime = DefaultDeviceRuntime(clock),
             dispatcher = Dispatchers.Unconfined,
             driverFactory = { QuickJsVm(crypto) },
-            resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.driver) },
-        ).openStream(BleDevice("00:11:22:33:44:55", "Redmi Buds"), connection, pkg.definition)
+            resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.primaryDevice.driver) },
+        ).openStream(BleDevice("00:11:22:33:44:55", "Redmi Buds"), connection, pkg.primaryDevice.definition)
         try {
             assertEquals(StateValue.BooleanValue(true), session.state.value("authenticated"))
             assertEquals(StateValue.StringValue("framed"), session.state.value("authMode"))
@@ -149,7 +149,7 @@ class SampleV6GoldenVectorTest {
             "sony.wf1000xm3-1.5.0.dcpkg",
             "xiaomi.redmi_buds6-1.4.3.dcpkg",
         ).map { samples.resolve(it).toFile() }
-        val packaged = releases.map { validator.validate(DevicePackageReader().read(it)).definition }
+        val packaged = releases.map { validator.validate(DevicePackageReader().read(it)).primaryDevice.definition }
         val compiled = listOf("sony.wf1000xm3", "xiaomi.redmi_buds6", "lab.multifeature").map(::compileSample)
         for (definition in packaged + compiled) {
             val melody = requireNotNull(definition.melody)
@@ -270,7 +270,7 @@ class SampleV6GoldenVectorTest {
     private fun compileSample(sampleId: String) =
         compiler.compile(findSamplesDir().resolve("$sampleId/device.btdsl.json5")).let { compiled ->
             assertEquals(emptyList<String>(), compiled.warnings)
-            validator.validate(DevicePackageReader().read(compiled.dcpkgBytes)).definition
+            validator.validate(DevicePackageReader().read(compiled.dcpkgBytes)).primaryDevice.definition
         }
 
     private fun findSamplesDir(): Path {

@@ -16,6 +16,8 @@ import com.Fusion.Btremix.driver.QuickJsVm
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import com.Fusion.Btremix.tools.btxc.BtxcException
+import com.Fusion.Btremix.tools.btxc.BundlePackCompiler
+import com.Fusion.Btremix.tools.btxc.CompiledBundle
 import com.Fusion.Btremix.tools.btxc.DriverPackCompiler
 import com.Fusion.Btremix.tools.btxc.StdLibraryResolver
 import java.io.PrintStream
@@ -64,16 +66,25 @@ object BtxcFixtureCommand {
         var totalCases = 0
         var passedCases = 0
 
+        val bundles = mutableMapOf<Path, CompiledBundle>()
         for ((packFile, fixtureFiles) in packFixtures) {
-            val compiled = compiler.compile(packFile)
-            val pkg = validator.validate(reader.read(compiled.dcpkgBytes))
-            val driverBundle = pkg.definition.driverRef?.let { ref ->
-                val baseDriver = driverRegistry[ref.id]
-                    ?: throw BtxcException(
-                        "Device pack '${pkg.packageId}' requires driver '${ref.id}', which was not found in --driver-lib",
-                    )
-                ResolvedDriverBundle(base = baseDriver.driver, overlay = pkg.driver)
-            } ?: pkg.driver?.let { ResolvedDriverBundle(base = it) }
+            val owner = BundlePackCompiler.owner(packFile)
+            val pkg = if (owner == null) {
+                validator.validate(reader.read(compiler.compile(packFile).dcpkgBytes)).devices.single()
+            } else {
+                val bundle = bundles.getOrPut(owner) { BundlePackCompiler(compiler).compile(owner) }
+                val id = bundle.sources[packFile] ?: continue
+                bundle.devicePackage.devices.single { it.definitionId == id }
+            }
+            val driverBundle by lazy {
+                pkg.definition.driverRef?.let { ref ->
+                    val baseDriver = driverRegistry[ref.id]
+                        ?: throw BtxcException(
+                            "Device pack '${pkg.packageId}' requires driver '${ref.id}', which was not found in --driver-lib",
+                        )
+                    ResolvedDriverBundle(base = baseDriver.driver, overlay = pkg.driver)
+                } ?: pkg.driver?.let { ResolvedDriverBundle(base = it) }
+            }
             val vmFactory = if (pkg.definition.manifest.requiresDriver) driverVmFactory else null
 
             for (fixtureFile in fixtureFiles) {
@@ -127,7 +138,7 @@ object BtxcFixtureCommand {
         input: Path,
         library: StdLibraryResolver,
     ): List<Pair<Path, List<Path>>> {
-        if (Files.isRegularFile(input)) {
+        if (Files.isRegularFile(input) && input.fileName.toString() != BundlePackCompiler.MANIFEST) {
             if (!input.fileName.toString().endsWith(".btfixture.json5")) {
                 throw BtxcException("Expected a *.btfixture.json5 file or directory, got $input")
             }
@@ -136,11 +147,13 @@ object BtxcFixtureCommand {
             return listOf(packFile to listOf(input))
         }
 
-        val packSources = Files.walk(input).use { stream ->
+        val root = if (input.fileName.toString() == BundlePackCompiler.MANIFEST) input.parent else input
+        val packSources = Files.walk(root).use { stream ->
             stream.filter {
                 Files.isRegularFile(it) &&
                     it.fileName.toString().endsWith(".btdsl.json5") &&
                     it.fileName.toString() != DriverPackCompiler.DRIVER_MANIFEST_FILENAME &&
+                    it.fileName.toString() != BundlePackCompiler.MANIFEST &&
                     !it.fileName.toString().endsWith(".draft.btdsl.json5")
             }
                 .filter { file -> file.none { it.toString() == "_templates" } && !library.contains(file) }

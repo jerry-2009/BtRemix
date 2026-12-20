@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -245,8 +247,8 @@ private fun PackageCard(
     onUninstall: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val driverRef = pkg.devicePackage.definition.driverRef
-    val pkgDriver = pkg.devicePackage.driver
+    val refs = pkg.devicePackage.referencedDriverIds
+    val pkgDriver = pkg.devicePackage.devices.singleOrNull()?.driver
     DcCard(onClick = onOpenDetail) {
         Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
@@ -267,7 +269,7 @@ private fun PackageCard(
                 Column(Modifier.weight(1f)) {
                     Text(pkg.devicePackage.displayName, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        listOfNotNull(pkg.devicePackage.definition.manifest.author, pkg.packageId).joinToString(" · "),
+                        listOfNotNull(pkg.devicePackage.author, pkg.packageId).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -291,9 +293,11 @@ private fun PackageCard(
                 if (pkg.isBuiltIn) DcStatusChip(text = "内置", color = MaterialTheme.colorScheme.primary)
                 if (!pkg.enabled) DcStatusChip(text = "已禁用", color = MaterialTheme.colorScheme.outline)
                 when {
-                    driverRef != null && pkgDriver?.role == DriverRole.OVERLAY ->
+                    pkg.devicePackage.isMultiDevice ->
+                        DcStatusChip(text = "含 ${pkg.devicePackage.devices.size} 个配置", color = MaterialTheme.colorScheme.secondary)
+                    refs.isNotEmpty() && pkgDriver?.role == DriverRole.OVERLAY ->
                         DcStatusChip(text = "引用驱动 + 覆盖脚本", color = MaterialTheme.colorScheme.secondary)
-                    driverRef != null ->
+                    refs.isNotEmpty() ->
                         DcStatusChip(text = "引用驱动", color = MaterialTheme.colorScheme.secondary)
                     pkgDriver != null ->
                         DcStatusChip(text = "内联驱动", color = MaterialTheme.colorScheme.secondary)
@@ -301,14 +305,8 @@ private fun PackageCard(
                 Spacer(Modifier.weight(1f))
                 Switch(checked = pkg.enabled, onCheckedChange = onToggle)
             }
-            driverRef?.let { ref ->
-                Text(
-                    "驱动依赖：${ref.id}",
-                    style = DcType.mono,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (refs.isNotEmpty()) {
+                Text("驱动依赖 " + refs.sorted().joinToString("、"), style = DcType.mono)
             }
         }
     }
@@ -398,7 +396,7 @@ private fun InstallPackageSheet(
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = DcSpacing.screenPadding),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = DcSpacing.screenPadding),
             verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
         ) {
             Text(
@@ -451,9 +449,18 @@ private fun PreviewContent(preview: PackagePreviewUi, conflict: Boolean) {
             preview.author?.let { Text("作者 $it", style = MaterialTheme.typography.bodySmall) }
             preview.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text("能力 ${preview.capabilities.size} · 匹配规则 ${preview.matcherCount} · 资源 ${preview.assetCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            preview.driverRefId?.let { refId ->
-                val mode = if (preview.hasOverlayScript) "含私有覆盖脚本" else "纯声明引用"
-                Text("引用协议驱动：$refId（$mode）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            if (preview.driverRefIds.isNotEmpty()) {
+                Text("驱动依赖 " + preview.driverRefIds.joinToString("、"), style = DcType.mono)
+            }
+            if (preview.devices.size > 1 || preview.devices.singleOrNull()?.definitionId != preview.packageId) {
+                Text("包含的设备配置（${preview.devices.size}）", style = MaterialTheme.typography.titleSmall)
+                preview.devices.forEach { device ->
+                    Text("${device.displayName} · ${device.matcherCount} 条规则")
+                    Text(listOfNotNull(device.definitionId, device.driverRefId).joinToString(" · "), style = DcType.mono)
+                    if (device.hasOverlayScript) Text("含覆盖脚本", style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (preview.devices.singleOrNull()?.hasOverlayScript == true) {
+                Text("含覆盖脚本", style = MaterialTheme.typography.bodySmall)
             }
             if (conflict) {
                 Text(

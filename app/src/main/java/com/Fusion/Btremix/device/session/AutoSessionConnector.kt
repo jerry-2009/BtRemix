@@ -150,7 +150,7 @@ class AutoSessionConnector(
                 if (inFlight.add(mac)) {
                     scope.launch {
                         try {
-                            openWithRetry(mac, decision.name, decision.packageId)
+                            openWithRetry(mac, decision.name, decision.packageId, decision.definitionId)
                         } finally {
                             inFlight.remove(mac)
                         }
@@ -162,11 +162,13 @@ class AutoSessionConnector(
         }
     }
 
-    private suspend fun openWithRetry(mac: String, name: String?, packageId: String) {
+    private suspend fun openWithRetry(mac: String, name: String?, packageId: String, definitionId: String) {
         var attempts = 0
         while (true) {
             attempts += 1
-            val definition = packageRegistry.find(packageId)?.definition
+            if (devices.value.none { it.key == mac && it.definitionId == definitionId }) return
+            val definition = packageRegistry.findEnabledDevice(definitionId)
+                ?.takeIf { it.packageId == packageId }?.definition ?: return
             val opened = runCatching {
                 sessions.holdOrOpen(mac, HoldReason.AUTO_CONNECT) { open(mac, name, definition) }
             }.onFailure { onEvent(AutoSessionEvent.Failed(mac, it)) }.getOrDefault(false)

@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -29,7 +31,10 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -272,10 +277,29 @@ private fun PackagePreviewDialog(preview: PackageUiPreview, onDismiss: () -> Uni
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val previewState = remember(preview.definition) { preview.definition.initialState() }
+                var selected by remember(preview) { mutableStateOf(preview.definitions.first().id) }
+                val definition = preview.definitions.single { it.id == selected }
+                if (preview.definitions.size > 1) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Column {
+                        OutlinedButton(onClick = { expanded = true }) { Text(definition.displayName + " · " + selected) }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            preview.definitions.forEach { choice ->
+                                DropdownMenuItem(
+                                    text = { Text(choice.displayName + " · " + choice.id) },
+                                    onClick = {
+                                        selected = choice.id
+                                        expanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                val previewState = remember(definition) { definition.initialState() }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     DefinitionDevicePage(
-                        definition = preview.definition,
+                        definition = definition,
                         state = previewState,
                         onAction = {},
                     )
@@ -340,7 +364,8 @@ private fun PackageRow(
                 Text("${item.matcherCount} matchers", style = MaterialTheme.typography.labelSmall)
                 Text("${item.assetCount} assets", style = MaterialTheme.typography.labelSmall)
             }
-            item.driverRefId?.let { refId ->
+            Text(item.deviceCount.toString() + " configurations", style = MaterialTheme.typography.labelSmall)
+            item.driverRefIds.forEach { refId ->
                 Text(
                     "Driver ref: $refId${if (item.hasOverlayScript) " (+overlay)" else ""}",
                     style = MaterialTheme.typography.labelSmall,

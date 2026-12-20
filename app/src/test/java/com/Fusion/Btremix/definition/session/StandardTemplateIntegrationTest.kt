@@ -30,7 +30,7 @@ import org.junit.Test
 class StandardTemplateIntegrationTest {
     private val source = Path.of("../packs/examples/standard-earbuds/device.btdsl.json5")
     private val compiled = BtxcCompiler().compile(source)
-    private val definition = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes)).definition
+    private val definition = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes)).primaryDevice.definition
 
     @Test
     fun compactExample_derivesControlsGateAndBridgeRoutesAfterPackageRoundTrip() {

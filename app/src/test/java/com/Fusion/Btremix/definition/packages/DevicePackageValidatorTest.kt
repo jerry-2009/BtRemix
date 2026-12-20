@@ -10,7 +10,7 @@ class DevicePackageValidatorTest {
 
     @Test
     fun unsupportedPackageFormat_isRejected() {
-        val raw = reader.read(validPackageBytes()) // reader does not care about the format
+        val raw = reader.read(validPackageBytes())
 
         val error = assertPackageError {
             validator.validate(raw.copy(packageJson = packageJson(packageFormat = 99)))
@@ -49,7 +49,7 @@ class DevicePackageValidatorTest {
              "states":{"battery":{"type":"integer"}},
              "ui":{"children":[{"type":"value","state":"missing"}]}}
         """.trimIndent()
-        val raw = reader.read(validPackageBytes()).copy(definitionJson = invalidDefinition)
+        val raw = reader.read(validPackageBytes()).copySingleEntry(definitionJson = invalidDefinition)
 
         val error = assertPackageError { validator.validate(raw) }
         assertTrue(error is PackageError.DefinitionInvalid)
@@ -73,7 +73,7 @@ class DevicePackageValidatorTest {
 
     @Test
     fun definitionJsonSyntaxError_isRejected() {
-        val raw = reader.read(validPackageBytes()).copy(definitionJson = "{ not json")
+        val raw = reader.read(validPackageBytes()).copySingleEntry(definitionJson = "{ not json")
 
         val error = assertPackageError { validator.validate(raw) }
         assertTrue(error is PackageError.DefinitionInvalid)

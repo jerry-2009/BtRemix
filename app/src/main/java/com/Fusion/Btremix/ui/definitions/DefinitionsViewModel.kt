@@ -6,12 +6,10 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
-import com.Fusion.Btremix.definition.json.JsonParser
-import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DriverInstallResult
 import com.Fusion.Btremix.definition.packages.DriverPackage
-import com.Fusion.Btremix.definition.packages.DriverPackageStore
 import com.Fusion.Btremix.definition.packages.DriverRole
 import com.Fusion.Btremix.definition.packages.InstalledPackage
 import com.Fusion.Btremix.definition.packages.PackageError
@@ -19,8 +17,6 @@ import com.Fusion.Btremix.definition.packages.PackageException
 import com.Fusion.Btremix.definition.packages.PackageInstallResult
 import com.Fusion.Btremix.definition.packages.PackageLimits
 import com.Fusion.Btremix.definition.packages.asPackageError
-import java.io.File
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Install sheet stages (DEVICE_CENTER_UI_PLAN §5.7). */
 enum class InstallStage { IDLE, READING, PREVIEW, CONFLICT, INSTALLING, DONE, ERROR }
@@ -37,6 +34,14 @@ enum class InstallStage { IDLE, READING, PREVIEW, CONFLICT, INSTALLING, DONE, ER
 enum class DefinitionsTab { DEVICES, DRIVERS }
 
 enum class ImportKind { DEVICE_PACKAGE, DRIVER_PACKAGE }
+
+data class BundledDevicePreviewUi(
+    val definitionId: String,
+    val displayName: String,
+    val matcherCount: Int,
+    val driverRefId: String?,
+    val hasOverlayScript: Boolean,
+)
 
 data class PackagePreviewUi(
     val packageId: String,
@@ -49,8 +54,8 @@ data class PackagePreviewUi(
     val assetCount: Int,
     val sizeBytes: Long,
     val existingVersion: String? = null,
-    val driverRefId: String? = null,
-    val hasOverlayScript: Boolean = false,
+    val driverRefIds: List<String>,
+    val devices: List<BundledDevicePreviewUi>,
 )
 
 data class DriverItemUi(
@@ -117,7 +122,7 @@ class DefinitionsViewModel(application: Application) : AndroidViewModel(applicat
         val packageById = packages.associateBy { it.packageId }
         val driverItems = drivers.map { drv ->
             val refIds = packages
-                .filter { it.devicePackage.definition.driverRef?.id == drv.driverId }
+                .filter { drv.driverId in it.devicePackage.referencedDriverIds }
                 .map { it.packageId }
                 .sorted()
             DriverItemUi(
@@ -145,6 +150,10 @@ class DefinitionsViewModel(application: Application) : AndroidViewModel(applicat
 
     fun setEnabled(packageId: String, enabled: Boolean) {
         repository.setEnabled(packageId, enabled)
+    }
+
+    fun setDeviceEnabled(packageId: String, definitionId: String, enabled: Boolean) {
+        repository.setDeviceEnabled(packageId, definitionId, enabled)
     }
 
     fun uninstall(packageId: String) {
@@ -204,13 +213,14 @@ class DefinitionsViewModel(application: Application) : AndroidViewModel(applicat
                         }
                         ImportKind.DEVICE_PACKAGE -> {
                             val loaded = app.packages.load(bytes, sourceName)
-                            val missingRef = loaded.definition.driverRef?.id?.takeIf {
+                            val missingRefs = loaded.referencedDriverIds.filter {
                                 driverRepository.find(it) == null
                             }
-                            if (missingRef != null) {
+                            if (missingRefs.isNotEmpty()) {
                                 throw PackageException(
                                     PackageError.MissingDriverDependency(
-                                        driverId = missingRef,
+                                        driverId = missingRefs.first(),
+                                        missingDriverIds = missingRefs,
                                         packageId = loaded.packageId,
                                     ),
                                 )
@@ -393,43 +403,26 @@ class DefinitionsViewModel(application: Application) : AndroidViewModel(applicat
         pendingImportKind = ImportKind.DEVICE_PACKAGE
     }
 
-    private fun detectImportKind(bytes: ByteArray, sourceName: String): ImportKind {
-        if (sourceName.endsWith(".${DriverPackageStore.PACKAGE_EXTENSION}", ignoreCase = true)) {
-            return ImportKind.DRIVER_PACKAGE
-        }
-        val pkgJson = runCatching {
-            ZipInputStream(bytes.inputStream()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory && entry.name == "package.json") {
-                        return@use zip.readBytes().decodeToString()
-                    }
-                    entry = zip.nextEntry
-                }
-                null
-            }
-        }.getOrNull()
-        if (pkgJson != null) {
-            val obj = runCatching { JsonParser.parse(pkgJson) as? JsonValue.Object }.getOrNull()
-            if (obj != null && "driverFormat" in obj.values) {
-                return ImportKind.DRIVER_PACKAGE
-            }
-        }
-        return ImportKind.DEVICE_PACKAGE
-    }
+    private fun detectImportKind(bytes: ByteArray, sourceName: String): ImportKind =
+        if (DevicePackageReader().isDriverArchive(bytes, sourceName)) ImportKind.DRIVER_PACKAGE else ImportKind.DEVICE_PACKAGE
 
     private fun DevicePackage.toPreview(sizeBytes: Long) = PackagePreviewUi(
         packageId = packageId,
         displayName = displayName,
         version = version,
-        author = definition.manifest.author,
-        description = definition.manifest.description,
+        author = author,
+        description = description,
         capabilities = capabilities,
         matcherCount = matcherCount,
         assetCount = assets.size,
         sizeBytes = sizeBytes,
-        driverRefId = definition.driverRef?.id,
-        hasOverlayScript = driver?.role == DriverRole.OVERLAY,
+        driverRefIds = referencedDriverIds.sorted(),
+        devices = devices.map {
+            BundledDevicePreviewUi(
+                it.definitionId, it.displayName, it.matcherCount, it.definition.driverRef?.id,
+                it.driver?.role == DriverRole.OVERLAY,
+            )
+        },
     )
 
     private fun DriverPackage.toPreview(
@@ -480,6 +473,7 @@ class DefinitionsViewModel(application: Application) : AndroidViewModel(applicat
 }
 
 internal fun PackageError.display(): String = when (this) {
+    is PackageError.DefinitionConflict -> "设备配置「$definitionId」已被设备包「$existingPackageId」占用，请先卸载冲突包"
     is PackageError.PackageConflict -> "${detail}"
     is PackageError.DefinitionInvalid -> "定义无效：${detail}"
     is PackageError.UnsupportedFormat -> "不支持的包格式：${detail}"
@@ -489,6 +483,6 @@ internal fun PackageError.display(): String = when (this) {
     is PackageError.MissingEntry -> detail
     is PackageError.UnsafePath -> "不安全的包路径：${detail}"
     is PackageError.MetadataMismatch -> "包元数据不一致：${detail}"
-    is PackageError.MissingDriverDependency -> "缺少所需驱动包：${driverId}，请先导入对应的驱动包（.drpkg）"
+    is PackageError.MissingDriverDependency -> "缺少驱动包 " + missingDriverIds.joinToString("、") + "，请先导入对应的 .drpkg 文件"
     is PackageError.DriverInUse -> "该驱动包正被以下设备包引用，无法卸载：${referencingPackageIds.joinToString("、")}"
 }

@@ -93,16 +93,16 @@ class LabLinkPressureFixtureTest {
         val file = sampleFile(layer.requiredString("packageFixture"))
         assumeTrue("LabLink .dcpkg fixture is unavailable", file != null)
         val devicePackage = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file)))
-        assertEquals("lab.static", devicePackage.definition.id)
-        assertEquals(emptyList<Any>(), DefinitionValidator.validate(devicePackage.definition))
-        val codec = devicePackage.definition.protocolFactory().packetCodec as SegmentedFrameCodec
+        assertEquals("lab.static", devicePackage.primaryDevice.definition.id)
+        assertEquals(emptyList<Any>(), DefinitionValidator.validate(devicePackage.primaryDevice.definition))
+        val codec = devicePackage.primaryDevice.definition.protocolFactory().packetCodec as SegmentedFrameCodec
 
         assertArrayEquals(
             hexBytes(layer.requiredArray("vectors").values.first().requiredObject("vectors[0]").requiredString("bytesHex")),
             codec.encodeRequest(com.Fusion.Btremix.protocol.api.Packet(0x1003)),
         )
         assertEquals(2, codec.responseCommandWidthBytes)
-        assertTrue(devicePackage.definition.actions.values.all { it.script == null })
+        assertTrue(devicePackage.primaryDevice.definition.actions.values.all { it.script == null })
     }
 
     @Test

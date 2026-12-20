@@ -20,6 +20,7 @@ data class InstalledPackageMetadata(
     val updateSource: String? = null,
     val pinnedVersion: String? = null,
     val lastCheckedAt: Long? = null,
+    val disabledDeviceIds: Set<String> = emptySet(),
 )
 
 /** Reads/writes the whole metadata map as one small JSON document. */
@@ -36,6 +37,8 @@ class InstalledMetadataStore(private val file: File) {
             val id = obj.string("packageId") ?: return@mapNotNull null
             InstalledPackageMetadata(
                 packageId = id,
+                disabledDeviceIds = (obj.values["disabledDeviceIds"] as? JsonValue.Array)?.values.orEmpty()
+                    .mapNotNull { (it as? JsonValue.StringValue)?.value }.toSet(),
                 enabled = obj.boolean("enabled") ?: true,
                 installedAt = obj.long("installedAt"),
                 source = obj.string("source"),
@@ -55,6 +58,7 @@ class InstalledMetadataStore(private val file: File) {
                         JsonValue.Object(
                             linkedMapOf(
                                 "packageId" to JsonValue.StringValue(entry.packageId),
+                                "disabledDeviceIds" to JsonValue.Array(entry.disabledDeviceIds.sorted().map(JsonValue::StringValue)),
                                 "enabled" to JsonValue.BooleanValue(entry.enabled),
                                 "installedAt" to (entry.installedAt?.let { JsonValue.NumberValue(it.toString()) } ?: JsonValue.NullValue),
                                 "source" to (entry.source?.let { JsonValue.StringValue(it) } ?: JsonValue.NullValue),

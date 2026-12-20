@@ -44,6 +44,14 @@ data class RepoDriverEntry(
     override val kind get() = RepoPackageKind.DRIVER
 }
 
+data class RepoBundledDeviceSummary(
+    val id: String,
+    val displayName: String,
+    val deviceType: String? = null,
+    val driverRef: String? = null,
+    val capabilities: List<String> = emptyList(),
+)
+
 data class RepoDeviceEntry(
     override val id: String,
     override val displayName: String,
@@ -59,7 +67,11 @@ data class RepoDeviceEntry(
     val deviceType: String? = null,
     val capabilities: List<String> = emptyList(),
     val driverRef: String? = null,
+    val driverRefs: List<String> = emptyList(),
+    val deviceCount: Int = 1,
+    val devices: List<RepoBundledDeviceSummary> = emptyList(),
 ) : RepoEntry {
+    val effectiveDriverRefs: List<String> get() = driverRefs.ifEmpty { listOfNotNull(driverRef) }
     override val kind get() = RepoPackageKind.DEVICE
 }
 
@@ -84,8 +96,10 @@ data class RepoSourceSnapshot(
 
 data class RepoDeviceInstallResult(
     val result: PackageInstallResult,
-    val installedDriver: DriverInstallResult.Installed? = null,
-)
+    val installedDrivers: List<DriverInstallResult.Installed> = emptyList(),
+) {
+    val installedDriver get() = installedDrivers.singleOrNull()
+}
 
 sealed class RepoError(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause) {
     class Network(cause: Throwable) : RepoError("网络请求失败，请检查网络连接", cause)

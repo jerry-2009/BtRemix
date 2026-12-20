@@ -73,10 +73,10 @@ class XiaomiPackageTest {
 
         val pkg = DevicePackageValidator(emptyExtensions)
             .validate(DevicePackageReader().read(compiled.dcpkgBytes))
-        val definition = pkg.definition
+        val definition = pkg.primaryDevice.definition
 
         assertEquals(1, pkg.packageFormat)
-        assertEquals(null, pkg.driver)
+        assertEquals(null, pkg.primaryDevice.driver)
         assertEquals("xiaomi.mma.driver", definition.driverRef?.id)
         assertEquals("xiaomi.mma", definition.id)
         assertEquals(DefinitionSchema.VERSION_V7, definition.manifest.schemaVersion)
@@ -101,7 +101,7 @@ class XiaomiPackageTest {
                 store = DriverPackageStore(tempDir.resolve("drivers")),
                 registry = drvReg,
                 referencingDevicePackages = { driverId ->
-                    devReg.all().filter { it.definition.driverRef?.id == driverId }.map { it.packageId }.sorted()
+                    devReg.all().filter { driverId in it.referencedDriverIds }.map { it.packageId }.sorted()
                 },
             )
             val devMgr = DevicePackageManager(
@@ -126,7 +126,7 @@ class XiaomiPackageTest {
     @Test
     fun mmaPackage_projectsIntoMelodyWithBatteryAncSpatialAndAdvancedPanel() {
         val pkg = validatedMmaPackage()
-        val definition = pkg.definition
+        val definition = pkg.primaryDevice.definition
         val melody = requireNotNull(definition.melody) { "Expected xiaomi.mma to declare melody support" }
         assertEquals("bridge", melody.support.mode)
         assertFalse(melody.support.supportSpp)
@@ -191,7 +191,7 @@ class XiaomiPackageTest {
 
     @Test
     fun mmaPackage_settingsFindAndDiagnosticsOpenSeparateMelodySheets() {
-        val definition = validatedMmaPackage().definition
+        val definition = validatedMmaPackage().primaryDevice.definition
         val rows = MelodyUiRouting.advancedGroups(definition).flatMap { it.rows }
         val pages = rows.filter { it.kind == MelodyPanelRowKind.LINK }.associate { link ->
             val section = requireNotNull(definition.visibleSection(requireNotNull(link.target), emptyMap()))
@@ -274,7 +274,7 @@ class XiaomiPackageTest {
             val session = mmaSessionFactory(pkg, seqByte = 0x90, challengeHex = challengeHex).openStream(
                 BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds 5 Pro"),
                 connection,
-                pkg.definition,
+                pkg.primaryDevice.definition,
             )
             try {
                 assertEquals("official vector $index ($challengeHex)", DeviceLifecycleState.Ready, session.lifecycle.value)
@@ -318,7 +318,7 @@ class XiaomiPackageTest {
             val session = mmaSessionFactory(pkg, seqByte = 0x90, challengeHex = challengeHex).openStream(
                 BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds 6 Play"),
                 connection,
-                pkg.definition,
+                pkg.primaryDevice.definition,
             )
             try {
                 assertEquals("legacy vector $index ($challengeHex)", DeviceLifecycleState.Ready, session.lifecycle.value)
@@ -343,7 +343,7 @@ class XiaomiPackageTest {
             mmaSessionFactory(pkg, seqByte = 0x90, challengeHex = firstChallenge).openStream(
                 BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds"),
                 badConnection,
-                pkg.definition,
+                pkg.primaryDevice.definition,
             )
         }.exceptionOrNull() as DefinitionSessionException
         assertEquals("driver.fault", failure.error.code)
@@ -370,7 +370,7 @@ class XiaomiPackageTest {
         val passSession = mmaSessionFactory(pkg, seqByte = 0x10, challengeHex = hostChalHex).openStream(
             BleDevice("AA:BB:CC:DD:EE:01", "Xiaomi Buds"),
             passConn,
-            pkg.definition,
+            pkg.primaryDevice.definition,
         )
         try {
             assertEquals(DeviceLifecycleState.Ready, passSession.lifecycle.value)
@@ -406,7 +406,7 @@ class XiaomiPackageTest {
         val rawSession = mmaSessionFactory(pkg, seqByte = 0x20, challengeHex = hostChalHex, initTimeoutMs = 6_000).openStream(
             BleDevice("AA:BB:CC:DD:EE:02", "Xiaomi Buds"),
             rawFallbackConn,
-            pkg.definition,
+            pkg.primaryDevice.definition,
         )
         try {
             assertEquals(DeviceLifecycleState.Ready, rawSession.lifecycle.value)
@@ -471,7 +471,7 @@ class XiaomiPackageTest {
         val session = mmaSessionFactory(pkg, seqByte = 0xFE, challengeHex = challengeHex).openStream(
             BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds 5 Pro"),
             connection,
-            pkg.definition,
+            pkg.primaryDevice.definition,
         )
 
         assertEquals(DeviceLifecycleState.Ready, session.lifecycle.value)
@@ -578,7 +578,7 @@ class XiaomiPackageTest {
             mmaSessionFactory(pkg, seqByte = 0x10, challengeHex = challengeHex).openStream(
                 BleDevice("AA:BB:CC:DD:EE:FF", "Redmi Buds"),
                 connection,
-                pkg.definition,
+                pkg.primaryDevice.definition,
             )
         }.exceptionOrNull() as DefinitionSessionException
 
@@ -833,7 +833,7 @@ class XiaomiPackageTest {
             dispatcher = Dispatchers.Unconfined,
             extensionRegistry = emptyExtensions,
             driverFactory = { QuickJsVm(crypto) },
-            resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.driver) },
+            resolveDriverBundle = { ResolvedDriverBundle(base = mmaDriver.driver, overlay = pkg.primaryDevice.driver) },
             driverInitTimeoutMs = initTimeoutMs,
         )
     }
@@ -843,7 +843,7 @@ class XiaomiPackageTest {
         assumeTrue("Redmi Buds 6 sample package is unavailable", file.isFile)
         return DevicePackageValidator(emptyExtensions)
             .validate(DevicePackageReader().read(file))
-            .definition
+            .primaryDevice.definition
     }
 
     private fun redmiBuds6File(): File? = CANDIDATES

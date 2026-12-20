@@ -75,6 +75,7 @@ btremix_cli "snoop-inspect --file ../../$OUT/btsnoop_hci.log --segment off=0..5 
 | 新协议需要多阶段握手或复杂状态机，多型号共用 | 独立 `.drpkg`，`driverFormat = 1`，各设备用 v7 引用 | [驱动清单和脚本](../packs/drivers/example.earbuds.driver) |
 | 仅某一型号需拦截或改写已有驱动的行为 | v7，`driverRef` 加 `driver/overlay.js`，设备包格式 2 | [私有补丁示例](../packs/examples/overlay-earbuds) |
 | 单型号确需自包含脚本 | v7，`driver/driver.js`，设备包格式 2 | [内联示例](../packs/examples/sandbox-earbuds) |
+| 多个型号需要一次安装、统一升级、分别启停 | 设备包格式 3，按型号声明定义和驱动 | [双型号合集](../packs/examples/multi-device-earbuds) |
 
 ## 4. 编写最小可验证的设备包
 
@@ -94,6 +95,27 @@ btremix_cli "snoop-inspect --file ../../$OUT/btsnoop_hci.log --segment off=0..5 
 需要 Melody 时加入 [melody-standard](../packs/std/mixins/melody-standard.mixin.btdsl.json5) 或显式声明 `melody`，核对品牌、UUID、产品 ID 和自动绑定。保留原生降噪区时不要隐藏 `noise`。提供已获授权的 `assets/icon.png` 后验证设备卡片。没有佩戴数据时不要伪造双耳佩戴状态。
 
 **架构限制**。厂商协议留在包内，通用核心、协议层、UI 和 Melody 不加厂商分支。第一方原生扩展必须隔离并显式注册。格式 1 的设备包只含 JSON 和资源，引用驱动也不能夹带脚本。独立驱动和格式 2 设备包各限一个经 SHA-256 校验的纯协议脚本，基础脚本最多 256 KiB，补丁最多 64 KiB。只能在受限 QuickJS 沙箱调用受控 API，禁止文件、网络、反射、Android API、蓝牙句柄和动态加载原生或 JVM 代码。
+
+### 4.1 将多个型号编入同一个设备包
+
+1. 参考[合集清单](../packs/examples/multi-device-earbuds/pack.btdsl.json5)新建下列目录。包 ID 用于安装、升级和卸载。各型号的 `manifest.id` 用于匹配、图标、会话和 Melody，必须全局唯一。迁移已有单包时先处理 ID 冲突，禁用旧包仍会保留其 ID。
+
+```text
+packs/<包ID>/
+  pack.btdsl.json5
+  _templates/earbuds.btdsl.json5
+  assets/icon.png
+  driver/shared.js
+  devices/<型号ID>/
+    device.btdsl.json5
+    assets/icon.png
+    fixtures/smoke.btfixture.json5
+```
+
+2. 在 `pack.btdsl.json5` 填写 `id`、`version`、`displayName` 和 1 至 64 个 `devices`。每项的 `source` 填相对于包根的子设备源码路径，如 `devices/example.alpha/device.btdsl.json5`。可选 `defaults.version` 和 `defaults.author` 优先于包级同名字段，子设备显式填写的值优先级最高。修改图标或共享资源也要提升包版本。
+3. 每个型号分别设置匹配规则和 `priority`。用 `$extends` 引用 `../../_templates/earbuds.btdsl.json5`，用 `$params` 传入不同参数。可混用纯声明、外部驱动、带补丁的外部驱动和独立内联脚本。使用外部驱动时在子设备内声明 `driverRef.id` 和该型号的 `driverRef.config`。
+4. 共享脚本用清单项的 `driver: { entry: "driver/shared.js", role: "overlay" }` 显式指定。所有引用必须同角色、同内容，编译器会计算 SHA-256 并只写入一份。私有脚本放在型号目录的 `driver/overlay.js` 或 `driver/driver.js`，编译器会在归档内用型号 ID 命名。一个型号只选一份包内脚本。覆盖脚本必须引用外部驱动，独立脚本不能同时引用外部驱动。脚本总计最多 1 MiB，各连接独占 QuickJS 会话。
+5. 型号目录的 `assets/icon.png` 自动映射为 `assets/devices/<型号ID>/icon.png`。如需指定其他图标，在清单项的 `icon` 填归档内已有的 `assets/` 下 PNG 路径。未指定时先找型号图标，再找包级 `assets/icon.png`，均缺失则显示首字徽标。归档不允许未引用的 JS 或额外 JSON。
 
 ## 5. 用回放用例验收并编译候选包
 
@@ -122,6 +144,23 @@ btremix_cli "index-repo --repo ../../$OUT --repo-id local-check --name LocalChec
 - 检查编译诊断，确认回放总数大于零、全部通过。找不到用例时检查文件后缀和源码同级的 `fixtures/`。找不到驱动时核对 `driverRef.id`、归档 ID 和路径。失败时定位首个不一致的步骤，对照原始证据更正，再重跑。
 - 改动运行时、编译器或 App 时，补跑相关模块测试，如 `sh ./gradlew :tools:btxc:test :driver-runtime-quickjs:test :app:testDebugUnitTest assembleDebug`。有可用测试设备时可运行 `sh ./gradlew connectedAndroidTest`。
 
+### 5.1 验收合集包
+
+在第 2 步的 Bash 会话中执行以下命令。示例仅用于离线演练。换成自己的合集时，逐一编译所有依赖驱动，并将筛选条件改为对应的型号 ID。
+
+```bash
+BUNDLE=../../packs/examples/multi-device-earbuds
+btremix_cli "compile-driver --input ../../packs/drivers/example.earbuds.driver --out ../../$OUT/drivers/example.earbuds.driver"
+btremix_cli "compile --input $BUNDLE --out ../../$OUT/devices/example.multi-earbuds"
+btremix_cli "test --input $BUNDLE --driver-lib ../../$OUT/drivers"
+btremix_cli "test --input $BUNDLE --driver-lib ../../$OUT/drivers --filter example.beta/*"
+btremix_cli "index-repo --repo ../../$OUT --repo-id local-check --name LocalCheck"
+```
+
+确认全量回放通过 2 个用例，按型号筛选通过 1 个。检查 `$OUT/devices/example.multi-earbuds/` 下只有一个 `.dcpkg`，展开目录中有 `package.json` 和两个 `<型号ID>.definition.json`。核对 `packageFormat = 3`、`deviceCount = 2`、两个型号摘要和 `driverRefs`。只有一个依赖时，索引同时写入兼容字段 `driverRef`。编译整个 `packs/` 时合集中的子设备不应再生成单包。
+
+### 5.2 检查候选索引
+
 使用 Python 3 校验本地索引和归档。这里假设仓库自包含且使用项目生成的相对路径。核对输出中包含本次目标 ID 和版本，避免旧版本被误判为成功。
 
 ```bash
@@ -136,8 +175,12 @@ for item in index["drivers"] + index["devices"]:
     data = (root / item["url"]).read_bytes()
     if len(data) != item["sizeBytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
         raise SystemExit("归档不一致 " + item["url"])
-    if item.get("driverRef") and item["driverRef"] not in drivers:
-        raise SystemExit("缺少驱动 " + item["driverRef"])
+    refs = item.get("driverRefs") or ([item["driverRef"]] if item.get("driverRef") else [])
+    for ref in refs:
+        if ref not in drivers:
+            raise SystemExit("缺少驱动 " + ref)
+    if item.get("packageFormat") == 3 and len(item.get("devices", [])) != item.get("deviceCount"):
+        raise SystemExit("型号数量与摘要不一致 " + item["id"])
     print(item["id"], item["version"], item["sha256"])
 PY
 ```
@@ -148,13 +191,14 @@ PY
 2. 连接并绑定目标定义，确认会话由 `Initializing` 进入 `Ready`。分别测试冷启动、断开重连、后台恢复，检查旧会话是否影响新连接。
 3. 比对左右耳、充电盒和充电状态。分别从 App 与耳机实体操作切换模式，观察设备实际反应及状态回读。检查未支持的功能不会误发写入。
 4. 对启用 Melody 的设备，检查 ColorOS 无线耳机设置、卡片图标、半屏面板目标页和返回操作。具备佩戴绑定及至少两种降噪模式时，刚连接就长按音量条，再保持同一降噪模式断开重连，核对控件、佩戴变化和模式同步。
-5. 记录手机、系统、耳机、固件、包版本、步骤、预期与实际结果。无硬件时标明「离线回放通过，真机待验证」，列出待测项。将脱敏证据随交付回复提供。
+5. 对合集使用有实测依据的型号分别连接，核对图标、驱动参数和状态隔离。在包详情关掉单个型号，确认同包其他型号仍能匹配。重启后核对开关，再测试包总开关。只升级包版本并替换图标，确认设备页和 Melody 均刷新。
+6. 记录手机、系统、耳机、固件、包版本、步骤、预期与实际结果。无硬件时标明「离线回放通过，真机待验证」，列出待测项。将脱敏证据随交付回复提供。
 
 ## 7. 发布到包仓库
 
 只在任务包含发布时执行。先查 [官方仓库说明](../repo/README.md)，核对设备包与驱动各自的版本。复用已发布版本时比对摘要，同版本内容不同就停止并修正版本号。保留旧归档。
 
-1. 从 `$OUT` 仅复制本次要发布的归档到 `repo/devices/<设备ID>/<设备ID>-<版本>.dcpkg` 和 `repo/drivers/<驱动ID>/<驱动ID>-<版本>.drpkg`。已有相同归档直接复用。不要复制演练包、展开的 JSON、临时索引或调试材料。
+1. 从 `$OUT` 仅复制本次要发布的归档到 `repo/devices/<包ID>/<包ID>-<版本>.dcpkg` 和 `repo/drivers/<驱动ID>/<驱动ID>-<版本>.drpkg`。已有相同归档直接复用。不要复制演练包、展开的 JSON、临时索引或调试材料。
 2. 执行 `sh ./gradlew :tools:btxc:indexOfficialRepo`，检查 `git diff -- repo/index.json`。索引按 ID 选最高语义版本。将第 5 步校验命令首行中的 `"$OUT"` 替换为 `repo` 再运行，逐项确认目标版本、摘要和依赖。
 3. 执行 `git status --short --branch`、`git diff --check`。按明确文件路径暂存源码、用例、归档和索引，检查 `git diff --cached --stat`。有其他暂存项时使用 `git commit --only -m "feat(packs): publish …" -- <本次文件路径列表>` 隔离提交，替换占位内容。
 4. 已获推送授权时核对远端和目标分支，执行 `git push origin HEAD:<目标分支>`。用 `git ls-remote origin refs/heads/<目标分支>` 与 `git rev-parse HEAD` 对照。遇到分支分叉先检查新增提交，避免强推。上线后从客户端刷新源，复测搜索、安装和依赖解析。

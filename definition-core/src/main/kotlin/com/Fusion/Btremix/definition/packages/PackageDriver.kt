@@ -14,7 +14,7 @@ enum class DriverRole(val wireName: String) {
 }
 
 /**
- * The only executable content allowed in `.drpkg` or format 2 `.dcpkg`.
+ * The only executable content allowed in `.drpkg` or format 2/3 `.dcpkg`.
  * The digest covers the exact UTF-8 bytes.
  */
 class PackageDriver internal constructor(

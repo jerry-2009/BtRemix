@@ -90,13 +90,7 @@ class DeviceMatcherV6Test {
             assertEquals(ClassicDeviceId(1, 0x038F, 0x1024, 0x0100), renamedClassic.deviceId)
 
             val definition = DefinitionJsonCodec.decode(v6NonNamePackageJson)
-            val pkg = DevicePackage(
-                packageId = definition.id,
-                version = definition.manifest.version,
-                sourceName = "test.dcpkg",
-                definition = definition,
-                source = DevicePackageSource.INSTALLED,
-            )
+            val pkg = DevicePackage.builtIn(definition, "test.dcpkg").copy(source = DevicePackageSource.INSTALLED)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             try {
                 // DeviceRegistry matches renamed classic device via DeviceId
@@ -116,8 +110,7 @@ class DeviceMatcherV6Test {
                     override fun refresh() = Unit
                 }
                 val registry = DeviceRegistry(
-                    packages = MutableStateFlow(listOf(pkg)),
-                    enabledPackageIds = MutableStateFlow(setOf(pkg.packageId)),
+                    enabledDevices = MutableStateFlow(pkg.devices),
                     discovery = discovery,
                     sessions = MutableStateFlow(emptyList()),
                     scope = scope,
@@ -127,7 +120,7 @@ class DeviceMatcherV6Test {
 
                 // MelodySupportRegistry also matches renamed classic device via DeviceId
                 val melodySupport = MelodySupportRegistry(
-                    packages = MutableStateFlow(listOf(pkg)),
+                    enabledDevices = MutableStateFlow(pkg.devices),
                     rfcomm = object : RfcommManager {
                         override suspend fun bondedDevices(): List<ClassicDevice> = emptyList()
                         override suspend fun connect(address: String, serviceUuid: UUID): RfcommConnection = error("unused")

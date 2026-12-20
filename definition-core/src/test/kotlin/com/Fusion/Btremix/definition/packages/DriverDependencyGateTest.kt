@@ -52,8 +52,8 @@ class DriverDependencyGateTest {
         )
         val format1Pkg = validator.validate(reader.read(format1RefArchive))
         assertEquals(1, format1Pkg.packageFormat)
-        assertNull(format1Pkg.driver)
-        assertEquals("shared.driver", format1Pkg.definition.driverRef?.id)
+        assertNull(format1Pkg.primaryDevice.driver)
+        assertEquals("shared.driver", format1Pkg.primaryDevice.definition.driverRef?.id)
 
         // Format 2 with overlay role & driverRef passes validation.
         val overlayArchive = DevicePackageWriter.encode(
@@ -67,7 +67,7 @@ class DriverDependencyGateTest {
         )
         val overlayPkg = validator.validate(reader.read(overlayArchive))
         assertEquals(2, overlayPkg.packageFormat)
-        assertEquals(DriverRole.OVERLAY, overlayPkg.driver?.role)
+        assertEquals(DriverRole.OVERLAY, overlayPkg.primaryDevice.driver?.role)
 
         // Standalone + driverRef rejected.
         val standaloneConflict = DevicePackageWriter.encode(
@@ -116,7 +116,7 @@ class DriverDependencyGateTest {
                 registry = driverRegistry,
                 referencingDevicePackages = { driverId ->
                     deviceRegistry.all()
-                        .filter { it.definition.driverRef?.id == driverId }
+                        .filter { driverId in it.referencedDriverIds }
                         .map { it.packageId }
                         .sorted()
                 },

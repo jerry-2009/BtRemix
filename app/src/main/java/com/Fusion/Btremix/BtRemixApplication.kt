@@ -10,15 +10,12 @@ import com.Fusion.Btremix.core.classic.android.AndroidClassicConnectionMonitor
 import com.Fusion.Btremix.core.classic.android.AndroidRfcommManager
 import com.Fusion.Btremix.core.classic.api.ClassicConnectionMonitor
 import com.Fusion.Btremix.core.classic.api.RfcommManager
+import com.Fusion.Btremix.core.hook.ModuleStatusRepository
 import com.Fusion.Btremix.core.l2cap.android.AndroidL2capManager
 import com.Fusion.Btremix.core.l2cap.api.L2capManager
-import com.Fusion.Btremix.core.hook.ModuleStatusRepository
 import com.Fusion.Btremix.core.logging.InMemoryLogger
 import com.Fusion.Btremix.core.settings.SettingsRepository
 import com.Fusion.Btremix.core.settings.settingsDataStore
-import com.Fusion.Btremix.definition.repo.HttpUrlConnectionRepoTransport
-import com.Fusion.Btremix.definition.repo.PackageRepoManager
-import com.Fusion.Btremix.definition.repo.PackageRepoSourceStore
 import com.Fusion.Btremix.definition.loader.AndroidAssetBuiltInDefinitionSource
 import com.Fusion.Btremix.definition.loader.AndroidAssetDriverSource
 import com.Fusion.Btremix.definition.loader.DefinitionLoader
@@ -34,11 +31,12 @@ import com.Fusion.Btremix.definition.packages.DriverPackageRegistry
 import com.Fusion.Btremix.definition.packages.DriverPackageRepository
 import com.Fusion.Btremix.definition.packages.DriverPackageStore
 import com.Fusion.Btremix.definition.packages.InstalledMetadataStore
+import com.Fusion.Btremix.definition.repo.HttpUrlConnectionRepoTransport
+import com.Fusion.Btremix.definition.repo.PackageRepoManager
+import com.Fusion.Btremix.definition.repo.PackageRepoSourceStore
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
-import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
 import com.Fusion.Btremix.device.registry.AndroidDeviceArtworkProvider
 import com.Fusion.Btremix.device.registry.AndroidDeviceDiscoverySource
-import com.Fusion.Btremix.device.registry.DeviceArtworkProvider
 import com.Fusion.Btremix.device.registry.DeviceDiscoverySource
 import com.Fusion.Btremix.device.registry.DeviceIdentityCache
 import com.Fusion.Btremix.device.registry.DeviceRegistry
@@ -52,6 +50,7 @@ import com.Fusion.Btremix.device.session.DeviceSessionOpener
 import com.Fusion.Btremix.device.session.HoldReason
 import com.Fusion.Btremix.device.session.SessionManager
 import com.Fusion.Btremix.device.session.SessionRegistry
+import com.Fusion.Btremix.device.session.resolveDriverBundle
 import com.Fusion.Btremix.melody.api.MelodyCallPolicy
 import com.Fusion.Btremix.melody.bridge.MelodyBridgeLog
 import com.Fusion.Btremix.melody.bridge.MelodyHookGateway
@@ -61,15 +60,15 @@ import com.Fusion.Btremix.melody.config.MelodySupportRegistry
 import com.Fusion.Btremix.melody.projection.AndroidMelodyTemplateSource
 import com.Fusion.Btremix.melody.projection.MelodyCapabilityDebug
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Process-scoped owner of the device package registry and the session-creation material.
@@ -95,7 +94,9 @@ class BtRemixApplication : Application() {
     val protocolExtensions by lazy { firstPartyProtocolExtensions() }
 
     private val driverRegistry = DriverPackageRegistry()
-    private val packageRegistry = DevicePackageRegistry()
+    private val packageRegistry: DevicePackageRegistry = DevicePackageRegistry {
+        packageRepository.isDeviceEnabled(it.packageId, it.definitionId)
+    }
 
     val driverBootstrap: DriverPackageBootstrap by lazy {
         DriverPackageBootstrap(
@@ -104,7 +105,7 @@ class BtRemixApplication : Application() {
                 registry = driverRegistry,
                 referencingDevicePackages = { driverId ->
                     packageRegistry.all()
-                        .filter { it.definition.driverRef?.id == driverId }
+                        .filter { driverId in it.referencedDriverIds }
                         .map { it.packageId }
                         .sorted()
                 },
@@ -200,18 +201,7 @@ class BtRemixApplication : Application() {
             runtime = deviceRuntime,
             extensionRegistry = protocolExtensions,
             driverFactory = com.Fusion.Btremix.driver.IsolatedDriverFactory(this),
-            resolveDriverBundle = { definition ->
-                val pkg = packageRegistry.find(definition.id)?.takeIf {
-                    it.definition === definition && packageRepository.metadataOf(definition.id)?.enabled != false
-                } ?: return@DefinitionSessionFactory null
-                val ref = definition.driverRef
-                if (ref != null) {
-                    val base = driverRegistry.find(ref.id)?.driver ?: return@DefinitionSessionFactory null
-                    ResolvedDriverBundle(base = base, overlay = pkg.driver)
-                } else {
-                    pkg.driver?.let { ResolvedDriverBundle(base = it) }
-                }
-            },
+            resolveDriverBundle = { definition -> packageRegistry.resolveDriverBundle(definition, driverRegistry) },
         )
     }
 
@@ -256,8 +246,7 @@ class BtRemixApplication : Application() {
     /** `DevicePackage × discovered instance → DeviceEntry` for the Devices page. */
     val deviceRegistry: DeviceRegistry by lazy {
         DeviceRegistry(
-            packages = packageRepository.enabledPackages,
-            enabledPackageIds = packageRepository.enabledPackageIds,
+            enabledDevices = packageRepository.enabledDevices,
             discovery = deviceDiscovery,
             sessions = sessionManager.snapshots,
             scope = scope,
@@ -265,12 +254,12 @@ class BtRemixApplication : Application() {
         )
     }
 
-    /** Fixed `assets/icon.png` reader with monogram fallback handled by the UI (D-UI-5). */
-    val artwork: DeviceArtworkProvider by lazy {
+    /** Device artwork reader with monogram fallback handled by the UI (D-UI-5). */
+    val artwork: AndroidDeviceArtworkProvider by lazy {
         AndroidDeviceArtworkProvider(
             assets = assets,
             packageDirectory = packageDirectory(),
-            packages = { packages.registry.all() },
+            registry = packageRegistry,
         )
     }
 
@@ -286,7 +275,8 @@ class BtRemixApplication : Application() {
         MelodySupportRegistry(
             // Only enabled packages project into Melody: disabling a package must stop the panel
             // from offering it without restarting either process (§3.5C).
-            packages = packageRepository.enabledPackages,
+            enabledDevices = packageRepository.enabledDevices,
+            packageVersionOf = { packageRegistry.find(it)?.version },
             rfcomm = rfcomm,
             scope = scope,
             onManagedChanged = { macs ->
@@ -334,6 +324,7 @@ class BtRemixApplication : Application() {
             driverBootstrap.load()
             packageBootstrap.load()
         }
+        scope.launch { packageRepository.packages.collect { artwork.invalidate() } }
         melodySupport.start()
         watchSessionsForMelodyBridge()
         // The switch is persisted, so a process that starts in the foreground has to bring the

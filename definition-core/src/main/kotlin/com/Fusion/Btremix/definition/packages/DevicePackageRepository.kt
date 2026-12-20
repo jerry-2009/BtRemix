@@ -17,8 +17,10 @@ data class InstalledPackage(
     val installedAt: Instant?,
     val source: String?,
     val updateAvailableVersion: String? = null,
+    val disabledDeviceIds: Set<String> = emptySet(),
 ) {
     val packageId: String get() = devicePackage.packageId
+    fun isDeviceEnabled(definitionId: String) = enabled && definitionId !in disabledDeviceIds
     val isBuiltIn: Boolean get() = devicePackage.isBuiltIn
 }
 
@@ -45,6 +47,7 @@ class DevicePackageRepository(
                 val entry = local[pkg.packageId]
                 InstalledPackage(
                     devicePackage = pkg,
+                    disabledDeviceIds = entry?.disabledDeviceIds.orEmpty(),
                     enabled = entry?.enabled ?: true,
                     installedAt = entry?.installedAt?.let(Instant::ofEpochMilli),
                     source = entry?.source ?: pkg.sourceName,
@@ -52,10 +55,33 @@ class DevicePackageRepository(
             }
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Only the packages that may take part in matching and Melody projection. */
+    /** Package switches only. Matching and projection consume enabledDevices. */
     val enabledPackages: StateFlow<List<DevicePackage>> = packages
         .map { list -> list.filter { it.enabled }.map { it.devicePackage } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val enabledDevices: StateFlow<List<PackagedDevice>> = packages
+        .map { list ->
+            list.flatMap { pkg -> pkg.devicePackage.devices.filter { pkg.isDeviceEnabled(it.definitionId) } }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    fun isDeviceEnabled(packageId: String, definitionId: String): Boolean {
+        if (manager.registry.findDevice(definitionId)?.packageId != packageId) return false
+        val entry = metadata.value[packageId] ?: return true
+        return entry.enabled && definitionId !in entry.disabledDeviceIds
+    }
+
+    @Synchronized
+    fun setDeviceEnabled(packageId: String, definitionId: String, enabled: Boolean) {
+        if (manager.registry.findDevice(definitionId)?.packageId != packageId) return
+        val current = metadata.value
+        val existing = current[packageId] ?: InstalledPackageMetadata(packageId)
+        val disabled = existing.disabledDeviceIds
+        val updated = existing.copy(disabledDeviceIds = if (enabled) disabled - definitionId else disabled + definitionId)
+        metadata.value = current + (packageId to updated)
+        persist()
+    }
 
     val enabledPackageIds: StateFlow<Set<String>> = packages
         .map { list -> list.filter { it.enabled }.mapTo(mutableSetOf()) { it.packageId } }
@@ -65,6 +91,7 @@ class DevicePackageRepository(
         manager.refreshInstalled()
     }
 
+    @Synchronized
     fun setEnabled(packageId: String, enabled: Boolean) {
         val current = metadata.value.toMutableMap()
         val existing = current[packageId] ?: InstalledPackageMetadata(packageId)
@@ -75,6 +102,7 @@ class DevicePackageRepository(
 
     fun load(bytes: ByteArray, sourceName: String): DevicePackage = manager.load(bytes, sourceName)
 
+    @Synchronized
     fun install(
         bytes: ByteArray,
         sourceName: String,
@@ -88,6 +116,7 @@ class DevicePackageRepository(
         return result
     }
 
+    @Synchronized
     fun uninstall(packageId: String): Boolean {
         val removed = manager.uninstall(packageId)
         if (removed) {
@@ -110,6 +139,9 @@ class DevicePackageRepository(
             installedAt = System.currentTimeMillis(),
             source = sourceName,
             updateSource = updateSource ?: existing?.updateSource,
+            disabledDeviceIds = existing?.disabledDeviceIds.orEmpty().filterTo(mutableSetOf()) {
+                manager.registry.findDevice(it)?.packageId == packageId
+            },
             pinnedVersion = existing?.pinnedVersion,
             lastCheckedAt = existing?.lastCheckedAt,
         )
@@ -118,9 +150,8 @@ class DevicePackageRepository(
     }
 
     private fun persist() {
-        val snapshot = metadata.value
         scope.launch(Dispatchers.IO) {
-            runCatching { metadataStore.write(snapshot) }
+            synchronized(metadataStore) { runCatching { metadataStore.write(metadata.value) } }
         }
     }
 

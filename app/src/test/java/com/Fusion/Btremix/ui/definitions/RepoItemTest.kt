@@ -22,7 +22,7 @@ class RepoItemTest {
     )
     private val row = RepoItem(
         RepoSourceConfig("test", "测试仓库", "https://test/index.json"), device,
-        localVersion = null, builtIn = false, dependency = device.driverRef, missing = false, busy = false,
+        localVersion = null, builtIn = false, dependencies = device.effectiveDriverRefs, unavailable = emptyList(), busy = false,
     )
 
     @Test
@@ -30,14 +30,14 @@ class RepoItemTest {
         assertEquals("未安装", row.status)
         assertEquals("安装（含驱动）", row.action)
         assertTrue(row.canInstall)
-        assertEquals("安装", row.copy(dependency = null).action)
-        assertFalse(row.copy(missing = true).canInstall)
+        assertEquals("安装", row.copy(dependencies = emptyList()).action)
+        assertFalse(row.copy(unavailable = listOf("shared.driver")).canInstall)
         assertFalse(row.copy(busy = true).canInstall)
     }
 
     @Test
     fun updatesAreAvailableOnlyForOlderNonBuiltInPackages() {
-        val older = row.copy(localVersion = "1.2.3-beta.2", dependency = null)
+        val older = row.copy(localVersion = "1.2.3-beta.2", dependencies = emptyList())
         assertEquals("可更新", older.status)
         assertEquals("更新", older.action)
         assertTrue(older.canInstall)
@@ -48,6 +48,22 @@ class RepoItemTest {
             assertEquals("已安装", current.status)
             assertFalse(current.canInstall)
         }
+    }
+
+    @Test
+    fun childSearchAndSecondMissingDriver() {
+        val entry = device.copy(
+            driverRef = null, driverRefs = listOf("first", "second"), deviceCount = 2,
+            devices = listOf(
+                com.Fusion.Btremix.definition.repo.RepoBundledDeviceSummary("child.one", "远山"),
+                com.Fusion.Btremix.definition.repo.RepoBundledDeviceSummary("child.two", "云朵"),
+            ),
+        )
+        val bundle = row.copy(entry = entry, dependencies = entry.effectiveDriverRefs, unavailable = listOf("second"))
+        assertTrue(bundle.matches("云朵"))
+        assertTrue(bundle.matches("CHILD.ONE"))
+        assertFalse(bundle.canInstall)
+        assertEquals("安装（含驱动）", bundle.copy(unavailable = emptyList()).action)
     }
 
     @Test

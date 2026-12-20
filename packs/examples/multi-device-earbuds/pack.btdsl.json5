@@ -1,0 +1,10 @@
+{
+  id: "example.multi-earbuds",
+  version: "2.0.0",
+  displayName: "Example Earbuds Collection",
+  author: "FusionBT",
+  devices: [
+    { source: "devices/example.alpha/device.btdsl.json5", driver: { entry: "driver/shared.js", role: "overlay" } },
+    { source: "devices/example.beta/device.btdsl.json5", driver: "driver/shared.js" },
+  ],
+}

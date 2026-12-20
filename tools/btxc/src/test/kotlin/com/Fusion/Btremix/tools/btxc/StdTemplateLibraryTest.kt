@@ -44,8 +44,8 @@ class StdTemplateLibraryTest {
         assertFalse(compiled.definitionJson.contains("\$requiredParams"))
         val pack = validator.validate(DevicePackageReader().read(compiled.dcpkgBytes))
         assertEquals(1, pack.packageFormat)
-        assertEquals(2, pack.definition.manifest.runtimeApi)
-        return pack.definition
+        assertEquals(2, pack.primaryDevice.definition.manifest.runtimeApi)
+        return pack.primaryDevice.definition
     }
 
     @Test

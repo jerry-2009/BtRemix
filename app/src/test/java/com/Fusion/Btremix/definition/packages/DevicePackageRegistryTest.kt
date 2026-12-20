@@ -190,13 +190,9 @@ class DevicePackageRegistryTest {
         id: String,
         version: String = "1.0.0",
         source: DevicePackageSource = DevicePackageSource.INSTALLED,
-    ): DevicePackage = DevicePackage(
-        packageId = id,
-        version = version,
-        sourceName = "$id.dcpkg",
-        definition = DefinitionJsonCodec.decode(definitionJson(id = id, version = version)),
-        source = source,
-    )
+    ): DevicePackage = DevicePackage.builtIn(
+        DefinitionJsonCodec.decode(definitionJson(id = id, version = version)), "$id.dcpkg",
+    ).copy(source = source)
 
     private fun scan(name: String) = BleScanResult(BleDevice("AA:BB:CC", name), rssi = -40)
 

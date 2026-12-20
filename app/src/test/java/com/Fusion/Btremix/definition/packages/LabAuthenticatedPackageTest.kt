@@ -83,8 +83,8 @@ class LabAuthenticatedPackageTest {
         val file = sampleFile()
         assumeTrue("LabLink authenticated package is unavailable", file != null)
         val raw = DevicePackageReader().read(requireNotNull(file))
-        val mismatched = raw.copy(
-            definitionJson = raw.definitionJson.replace(
+        val mismatched = raw.copySingleEntry(
+            definitionJson = raw.entries.single().definitionJson.replace(
                 "\"apiVersion\": 1",
                 "\"apiVersion\": 2",
             ),
@@ -102,8 +102,8 @@ class LabAuthenticatedPackageTest {
         val file = sampleFile()
         assumeTrue("LabLink authenticated package is unavailable", file != null)
         val raw = DevicePackageReader().read(requireNotNull(file))
-        val unknown = raw.copy(
-            definitionJson = raw.definitionJson.replaceFirst(
+        val unknown = raw.copySingleEntry(
+            definitionJson = raw.entries.single().definitionJson.replaceFirst(
                 "\"entry\": \"default\"",
                 "\"entry\": \"undeclared\"",
             ),
@@ -121,8 +121,8 @@ class LabAuthenticatedPackageTest {
         val file = sampleFile()
         assumeTrue("LabLink authenticated package is unavailable", file != null)
         val raw = DevicePackageReader().read(requireNotNull(file))
-        val empty = raw.copy(
-            definitionJson = raw.definitionJson.replaceFirst(
+        val empty = raw.copySingleEntry(
+            definitionJson = raw.entries.single().definitionJson.replaceFirst(
                 "\"entry\": \"default\"",
                 "\"entry\": \"\"",
             ),
@@ -138,7 +138,7 @@ class LabAuthenticatedPackageTest {
     private fun validatedDefinition(file: File) =
         DevicePackageValidator(registry())
             .validate(DevicePackageReader().read(file))
-            .definition
+            .primaryDevice.definition
 
     private fun registry() = ProtocolExtensionRegistry(listOf(ReferenceChallengeExtension()))
 

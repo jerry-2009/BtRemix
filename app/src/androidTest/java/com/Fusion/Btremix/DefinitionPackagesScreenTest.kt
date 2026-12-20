@@ -77,7 +77,7 @@ class DefinitionPackagesScreenTest {
                             packageId = "cleer.arc3",
                             displayName = "Cleer ARC 3",
                             version = "1.0.0",
-                            definition = DefinitionJsonCodec.decode(
+                            definitions = listOf(DefinitionJsonCodec.decode(
                                 """
                                 {
                                   "manifest": {
@@ -102,7 +102,7 @@ class DefinitionPackagesScreenTest {
                                   }
                                 }
                                 """.trimIndent(),
-                            ),
+                            )),
                         ),
                     ),
                     onPackagePicked = {},
@@ -135,5 +135,7 @@ class DefinitionPackagesScreenTest {
         capabilities = listOf("battery"),
         matcherCount = 1,
         assetCount = 0,
+        deviceCount = 1,
+        driverRefIds = emptyList(),
     )
 }

@@ -36,8 +36,8 @@ class SamplePackageTest {
 
         val packages = files.associate { file ->
             val devicePackage = DevicePackageValidator(registry).validate(DevicePackageReader().read(file))
-            assertEquals("package.json id must match definition.json id", devicePackage.packageId, devicePackage.definition.id)
-            assertTrue("${devicePackage.packageId} has an empty ui schema", devicePackage.definition.ui.children.isNotEmpty())
+            assertEquals("package.json id must match definition.json id", devicePackage.packageId, devicePackage.primaryDevice.definition.id)
+            assertTrue("${devicePackage.packageId} has an empty ui schema", devicePackage.primaryDevice.definition.ui.children.isNotEmpty())
             devicePackage.packageId to devicePackage
         }
 
@@ -49,7 +49,7 @@ class SamplePackageTest {
     fun cleerArc3Sample_exposesTheExpectedUiNodesAndScriptFreeActions() {
         val file = samplePackageFiles().firstOrNull { it.name.startsWith("cleer.arc3-") }
         assumeTrue("no Cleer ARC 3 sample device package found", file != null)
-        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).definition
+        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).primaryDevice.definition
 
         val nodes = definition.ui.children.flatMap(::flatten).toList()
         val nodeTypes = nodes.map(::typeName)
@@ -86,7 +86,7 @@ class SamplePackageTest {
         // This test pins the legacy v5 `.dcpkg` contract (`states.*.notify`); v6 is verified in SampleV6GoldenVectorTest.
         val file = samplePackageFiles().filter { it.name.startsWith("sony.wf1000xm3-1.") }.maxByOrNull { it.name }
         assumeTrue("no Sony WF-1000XM3 sample device package found", file != null)
-        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).definition
+        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).primaryDevice.definition
 
         assertEquals(DefinitionSchema.VERSION_SEGMENTED, definition.manifest.schemaVersion)
         val melody = requireNotNull(definition.melody)
@@ -179,7 +179,7 @@ class SamplePackageTest {
         assumeTrue("no Redmi Buds 6 sample device package found", file != null)
         val definition = DevicePackageValidator(registry)
             .validate(DevicePackageReader().read(requireNotNull(file)))
-            .definition
+            .primaryDevice.definition
 
         assertEquals(DefinitionSchema.VERSION_SEGMENTED, definition.manifest.schemaVersion)
         val transport = requireNotNull(definition.protocol.transport)
@@ -247,7 +247,7 @@ class SamplePackageTest {
             val file = File(snapshot.requiredString("relativePath"))
             assumeTrue("missing Sony package fixture ${file.path}", file.isFile)
             val devicePackage = DevicePackageValidator().validate(DevicePackageReader().read(file))
-            val definition = devicePackage.definition
+            val definition = devicePackage.primaryDevice.definition
 
             assertEquals(snapshot.requiredString("fixtureId"), devicePackage.packageId)
             assertEquals(snapshot.requiredString("version"), devicePackage.version)

@@ -1,0 +1,11 @@
+{
+  $extends: "../../_templates/earbuds.btdsl.json5",
+  $params: {
+    id: "example.beta",
+    displayName: "Example Beta",
+    priority: 20,
+    syncCode: 2,
+    keyHex: "202122232425262728292a2b2c2d2e2f",
+  },
+  manifest: { version: "1.1.0" },
+}

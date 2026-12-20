@@ -26,7 +26,7 @@ class LabLinkPackageTest {
     fun labStaticPackageUsesOnlyDeclarativeSegmentsAndMatchesGoldenFrames() {
         val file = sampleFile()
         assumeTrue("LabLink sample package is unavailable", file != null)
-        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).definition
+        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).primaryDevice.definition
         val framing = requireNotNull(definition.protocol.framing)
         val codec = definition.protocolFactory().packetCodec as SegmentedFrameCodec
 
@@ -48,7 +48,7 @@ class LabLinkPackageTest {
     fun fakeStreamQueryUpdatesStateWithoutVendorRuntimeBranches() = runBlocking {
         val file = sampleFile()
         assumeTrue("LabLink sample package is unavailable", file != null)
-        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).definition
+        val definition = DevicePackageValidator().validate(DevicePackageReader().read(requireNotNull(file))).primaryDevice.definition
         val codec = definition.protocolFactory().packetCodec as SegmentedFrameCodec
         val connection = FakeRfcommConnection()
         var decodedRequest: Packet? = null

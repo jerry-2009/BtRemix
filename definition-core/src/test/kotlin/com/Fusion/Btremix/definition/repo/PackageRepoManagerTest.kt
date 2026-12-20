@@ -1,5 +1,7 @@
 package com.Fusion.Btremix.definition.repo
 
+import com.Fusion.Btremix.definition.packages.BundleDeviceSpec
+import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageManager
 import com.Fusion.Btremix.definition.packages.DevicePackageRepository
 import com.Fusion.Btremix.definition.packages.DevicePackageStore
@@ -203,6 +205,45 @@ class PackageRepoManagerTest {
             assertEquals(source.url, devices.metadataOf(entry.id)?.updateSource)
             assertNull(manager.installDevice(source.id, entry).installedDriver)
         }
+    }
+
+    @Test
+    fun resolvesAllDependenciesBeforeInstallingAndChecksBundleIndex() = runBlocking {
+        device()
+        val json = DevicePackageReader().read(files.getValue("/main/dev.dcpkg")).entries.single().definitionJson
+        val specs = listOf("first", "second").map { id ->
+            BundleDeviceSpec("child.$id", "$id.json", json.replace("demo.device", "child.$id").replace("shared.driver", id))
+        }
+        val bytes = DevicePackageWriter.encodeBundle("collection", "2", "Collection", specs)
+        files["/main/pack.dcpkg"] = bytes
+        val entry = RepoDeviceEntry(
+            "collection", "Collection", "2", "pack.dcpkg", bytes.size.toLong(), 7, packageFormat = 3,
+            driverRefs = listOf("first", "second"), deviceCount = 2,
+            devices = specs.map { RepoBundledDeviceSummary(it.definitionId, "Device") },
+        )
+        val dependencies = entry.driverRefs.map { id ->
+            val data = DriverPackageWriter.encode(id, "1", id, "void 0".toByteArray())
+            files["/main/$id.drpkg"] = data
+            RepoDriverEntry(id, id, "1", "$id.drpkg", data.size.toLong())
+        }
+        suspend fun publish(count: Int) {
+            val index = RepoIndex("test", "Test", "2026-12-19T00:00:00Z", drivers = dependencies.take(count), devices = listOf(entry))
+            val text = RepoIndexCodec.writePretty(index)
+            assertEquals(entry, RepoIndexCodec.parse(text).devices.single())
+            files["/main/index.json"] = text.toByteArray()
+            manager.refreshAll()
+        }
+        publish(1)
+        assertTrue(runCatching { manager.installDevice(source.id, entry) }.exceptionOrNull() is RepoError.MissingDriver)
+        assertNull(drivers.find("first"))
+        publish(2)
+        for (bad in listOf(entry.copy(deviceCount = 1), entry.copy(schemaVersion = 6), entry.copy(driverRefs = listOf("first")))) {
+            assertTrue(runCatching { manager.installDevice(source.id, bad) }.exceptionOrNull() is RepoError.PackageMismatch)
+        }
+        assertNull(drivers.find("first"))
+        val result = manager.installDevice(source.id, entry)
+        assertEquals(entry.driverRefs, result.installedDrivers.map { it.driverInstalled.driverId })
+        assertTrue(result.result is PackageInstallResult.Installed)
     }
 
     @Test

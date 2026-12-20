@@ -52,7 +52,7 @@ class AutomaticProjectionTest {
         val bytes = DevicePackageWriter.encode("test.auto", "1", source)
         val pack = DevicePackageValidator().validate(DevicePackageReader().read(bytes))
         assertEquals(1, pack.packageFormat)
-        val definition = pack.definition
+        val definition = pack.primaryDevice.definition
         assertEquals(listOf("std.battery", "std.anc", "std.wear"), definition.effectiveUi.children.map { it.id })
         assertTrue(definition.effectiveUi.children.all { it is UiNode.Section })
         val device = MelodyManagedDevice(

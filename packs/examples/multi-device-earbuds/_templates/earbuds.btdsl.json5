@@ -1,0 +1,42 @@
+{
+  manifest: {
+    id: "$id",
+    displayName: "$displayName",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    requires: ["driver.sandbox.v1"],
+    matchers: [{ type: "nameExact", value: "$displayName", priority: "$priority" }],
+  },
+  driverRef: {
+    id: "example.earbuds.driver",
+    config: {
+      keyHex: "$keyHex",
+      syncCode: "$syncCode",
+    },
+    overrideActions: ["anc.setMode"],
+  },
+  protocol: {
+    transport: {
+      type: "rfcomm",
+      service: "6bc4adcc-acc2-4557-b11e-a287ab61ab68",
+    },
+  },
+  states: {
+    "battery.left": { type: "integer", min: 0, max: 100 },
+    "battery.right": { type: "integer", min: 0, max: 100 },
+    ancMode: { type: "enum", default: "off", enumValues: { off: "关闭", anc: "降噪", ambient: "通透" } },
+    eqPreset: { type: "enum", default: "balanced", enumValues: { balanced: "均衡", bass: "重低音", vocal: "人声" } },
+    spatialAudio: { type: "boolean", default: false },
+  },
+  actions: {
+    "anc.setMode": {
+      displayName: "降噪模式（声明式接管）",
+      parameters: [{ name: "mode", type: "enum", enumValues: { off: "关闭", anc: "降噪", ambient: "通透" } }],
+      script: [{ op: "state.set", key: "ancMode", value: "anc" }],
+    },
+    "eq.setPreset": {
+      displayName: "音效预设",
+      parameters: [{ name: "preset", type: "enum", enumValues: { balanced: "均衡", bass: "重低音", vocal: "人声" } }],
+    },
+  },
+}

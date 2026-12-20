@@ -29,8 +29,8 @@ internal data class RepoItem(
     val entry: RepoEntry,
     val localVersion: String?,
     val builtIn: Boolean,
-    val dependency: String?,
-    val missing: Boolean,
+    val dependencies: List<String>,
+    val unavailable: List<String>,
     val busy: Boolean,
 ) {
     val key = "${source.id}:${entry.kind}:${entry.id}"
@@ -42,20 +42,22 @@ internal data class RepoItem(
         newer -> "可更新"
         else -> "已安装"
     }
+    val missing = unavailable.isNotEmpty()
     val action = when {
         busy -> "安装中…"
         builtIn || installed -> status
         missing -> "缺少驱动"
-        newer && dependency != null -> "更新（含驱动）"
+        newer && dependencies.isNotEmpty() -> "更新（含驱动）"
         newer -> "更新"
-        dependency != null -> "安装（含驱动）"
+        dependencies.isNotEmpty() -> "安装（含驱动）"
         else -> "安装"
     }
     val canInstall = !busy && !missing && !builtIn && !installed
 
     fun matches(query: String): Boolean =
         listOfNotNull(entry.id, entry.displayName, entry.author, entry.description).any { it.contains(query, true) } ||
-            (entry is RepoDeviceEntry && entry.capabilities.any { it.contains(query, true) })
+            (entry is RepoDeviceEntry && (entry.capabilities.any { it.contains(query, true) } ||
+                entry.devices.any { it.id.contains(query, true) || it.displayName.contains(query, true) }))
 }
 
 internal data class RepoUiState(
@@ -94,14 +96,14 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                         (index.devices + index.drivers).map { entry ->
                             val device = localDevices[entry.id]?.takeIf { entry is RepoDeviceEntry }
                             val driver = localDrivers[entry.id]?.takeIf { entry is RepoDriverEntry }
-                            val ref = (entry as? RepoDeviceEntry)?.driverRef?.takeUnless { it in localDrivers }
+                            val refs = (entry as? RepoDeviceEntry)?.effectiveDriverRefs.orEmpty().filterNot { it in localDrivers }
                             RepoItem(
                                 source = snapshot.source,
                                 entry = entry,
                                 localVersion = device?.devicePackage?.version ?: driver?.version,
                                 builtIn = device?.isBuiltIn == true || driver?.isBuiltIn == true,
-                                dependency = ref,
-                                missing = ref != null && ref !in available,
+                                dependencies = refs,
+                                unavailable = refs.filterNot { it in available },
                                 busy = "${entry.kind}:${entry.id}" in pending,
                             )
                         }
@@ -151,8 +153,7 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
         if (!item.canInstall || key in busy.value) return
         busy.update { it + key }
         execute {
-            val ref = item.dependency
-            val driverWasMissing = ref != null && app.driverRepository.find(ref) == null
+            val pending = item.dependencies.filter { app.driverRepository.find(it) == null }
             try {
                 val extra = when (entry) {
                     is RepoDriverEntry -> {
@@ -162,7 +163,8 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                     is RepoDeviceEntry -> {
                         val result = app.packageRepo.installDevice(item.source.id, entry)
                         check(result.result is PackageInstallResult.Installed)
-                        result.installedDriver?.let { "，同时安装了驱动 ${it.driverInstalled.displayName}" }.orEmpty()
+                        result.installedDrivers.takeIf { it.isNotEmpty() }
+                            ?.joinToString("、", prefix = "，同时安装了驱动 ") { it.driverInstalled.displayName }.orEmpty()
                     }
                 }
                 val action = if (item.localVersion == null) "安装" else "更新"
@@ -172,12 +174,11 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (driverWasMissing && app.driverRepository.find(ref) != null) {
-                    app.activity.record(ActivityKind.PACKAGE, "已安装依赖驱动", ref, packageId = ref)
-                    feedback.send("驱动 $ref 已安装，设备包安装失败：${error.message.orEmpty()}")
-                } else {
-                    throw error
-                }
+                val installed = pending.filter { app.driverRepository.find(it) != null }
+                if (installed.isEmpty()) throw error
+                installed.forEach { app.activity.record(ActivityKind.PACKAGE, "已安装依赖驱动", it, packageId = it) }
+                val detail = if (error is PackageException) error.error.display() else error.message.orEmpty()
+                feedback.send("驱动 " + installed.joinToString("、") + " 已安装，设备包安装失败 $detail")
             } finally {
                 busy.update { it - key }
             }

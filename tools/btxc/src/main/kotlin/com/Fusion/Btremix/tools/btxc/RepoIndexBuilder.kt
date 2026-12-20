@@ -8,6 +8,7 @@ import com.Fusion.Btremix.definition.packages.DriverPackageLimits
 import com.Fusion.Btremix.definition.packages.DriverPackageReader
 import com.Fusion.Btremix.definition.packages.DriverPackageValidator
 import com.Fusion.Btremix.definition.packages.PackageLimits
+import com.Fusion.Btremix.definition.repo.RepoBundledDeviceSummary
 import com.Fusion.Btremix.definition.repo.RepoDeviceEntry
 import com.Fusion.Btremix.definition.repo.RepoDigest
 import com.Fusion.Btremix.definition.repo.RepoDriverEntry
@@ -42,12 +43,20 @@ internal object RepoIndexBuilder {
         }
         val devices = scan(root, "devices", ".dcpkg", PackageLimits().maxArchiveBytes) { bytes, url ->
             val pkg = validator.validate(DevicePackageReader().read(bytes, url))
-            val manifest = pkg.definition.manifest
+            val refs = pkg.referencedDriverIds.sorted()
             RepoDeviceEntry(
                 id = pkg.packageId, displayName = pkg.displayName, version = pkg.version,
-                author = manifest.author, description = manifest.description, deviceType = manifest.deviceType,
-                driverRef = pkg.definition.driverRef?.id, capabilities = pkg.capabilities,
-                minRuntime = manifest.minRuntime, schemaVersion = manifest.schemaVersion, packageFormat = pkg.packageFormat,
+                author = pkg.author, description = pkg.description,
+                deviceType = pkg.devices.map { it.definition.manifest.deviceType }.distinct().singleOrNull(),
+                driverRef = refs.singleOrNull(), driverRefs = refs, capabilities = pkg.capabilities,
+                minRuntime = pkg.minRuntime, schemaVersion = pkg.maxSchemaVersion, packageFormat = pkg.packageFormat,
+                deviceCount = pkg.devices.size,
+                devices = pkg.devices.map {
+                    RepoBundledDeviceSummary(
+                        it.definitionId, it.displayName, it.definition.manifest.deviceType,
+                        it.definition.driverRef?.id, it.capabilities,
+                    )
+                },
                 url = url, sizeBytes = bytes.size.toLong(), sha256 = RepoDigest.sha256Hex(bytes),
             )
         }

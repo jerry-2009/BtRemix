@@ -136,7 +136,7 @@ class DeviceSessionOpener(
         val plain = runtime.openForDefinitionBinding(device, connection)
         identityCache?.probeBleDeviceInformation(device.address, plain)
         val gattMatch = packages.match(plain.services.value)
-        return gattMatch?.let { sessionFactory.attach(plain, it.devicePackage.definition) } ?: plain.also { it.markReady() }
+        return gattMatch?.let { sessionFactory.attach(plain, it.device.definition) } ?: plain.also { it.markReady() }
     }
 
     /** True when the definition drives a streaming or multi-transport link rather than pure GATT. */

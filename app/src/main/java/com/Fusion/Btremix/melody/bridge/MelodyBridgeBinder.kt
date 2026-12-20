@@ -132,7 +132,7 @@ internal class MelodyBridgeBinder(
             "melody.bridge.support",
             "mac" to key,
             "managed" to managed,
-            "definition" to device?.packageId,
+            "definition" to device?.definitionId,
             "stage" to "m3",
         )
         val support = device?.melody?.support ?: return MelodySupportInfo.managedOnly(key, managed)
@@ -167,14 +167,14 @@ internal class MelodyBridgeBinder(
             log.event(
                 "melody.whitelist.template_missing",
                 "mac" to key,
-                "definition" to device.packageId,
+                "definition" to device.definitionId,
                 "template" to result.templateUse.name.lowercase(),
             )
         }
         log.event(
             "melody.projection.built",
             "mac" to key,
-            "definition" to device.packageId,
+            "definition" to device.definitionId,
             "version" to MelodyProjectionBuilder.ENVELOPE_VERSION,
             "template" to result.templateUse.name.lowercase(),
             "bytes" to result.json.toByteArray(Charsets.UTF_8).size,
@@ -205,12 +205,12 @@ internal class MelodyBridgeBinder(
     override fun resolveIcon(mac: String?): ByteArray? {
         if (!authorize("resolveIcon")) return null
         val key = mac?.let(MelodyMac::normalize) ?: return null
-        val packageId = registry.support(key)?.packageId
-        val bytes = packageId?.let { id -> runCatching { iconBytes(id) }.getOrNull() }
+        val definitionId = registry.support(key)?.definitionId
+        val bytes = definitionId?.let { id -> runCatching { iconBytes(id) }.getOrNull() }
         log.event(
             "melody.bridge.icon",
             "mac" to key,
-            "definition" to packageId,
+            "definition" to definitionId,
             "bytes" to (bytes?.size ?: 0),
         )
         return bytes?.takeIf { it.isNotEmpty() }

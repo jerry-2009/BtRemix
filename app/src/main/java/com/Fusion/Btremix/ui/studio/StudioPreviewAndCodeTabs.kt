@@ -594,13 +594,13 @@ internal fun StudioTemplatesSheet(
                 installedPackages.forEach { pkg ->
                     DcCard(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = { onSelectInstalledPackage(pkg.packageId); onDismiss() },
+                        onClick = { onSelectInstalledPackage(pkg.definitionId); onDismiss() },
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(pkg.displayName, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "${pkg.packageId} · v${pkg.version}" + if (pkg.isBuiltIn) " (内置)" else "",
+                                    "${pkg.definitionId} · v${pkg.version}" + if (pkg.isBuiltIn) " (内置)" else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

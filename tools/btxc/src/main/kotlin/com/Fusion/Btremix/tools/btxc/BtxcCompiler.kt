@@ -2,20 +2,20 @@ package com.Fusion.Btremix.tools.btxc
 
 import com.Fusion.Btremix.definition.api.DefinitionManifest
 import com.Fusion.Btremix.definition.api.DefinitionSchema
-import com.Fusion.Btremix.definition.packages.DriverRole
-import com.Fusion.Btremix.definition.packages.PackageDriver
-import java.nio.file.LinkOption
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
 import com.Fusion.Btremix.definition.packages.DevicePackageWriter
+import com.Fusion.Btremix.definition.packages.DriverRole
+import com.Fusion.Btremix.definition.packages.PackageDriver
 import com.Fusion.Btremix.definition.validator.DefinitionValidator
 import com.Fusion.Btremix.definition.validator.ValidationSeverity
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
 import com.Fusion.Btremix.vendor.testbed.ReferenceChallengeExtension
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import kotlin.streams.toList
 
@@ -38,7 +38,7 @@ data class CompiledPackage(
  * 5) Strict decode, lint, pretty JSON emission, and deterministic Zip packaging.
  */
 class BtxcCompiler(
-    private val extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(
+    internal val extensionRegistry: ProtocolExtensionRegistry = ProtocolExtensionRegistry(
         listOf(
             ReferenceChallengeExtension(),
         ),
@@ -50,6 +50,58 @@ class BtxcCompiler(
         targetSchema: Int? = null,
         failOnWarnings: Boolean = targetSchema != DefinitionSchema.VERSION_SEGMENTED,
     ): CompiledPackage {
+        val compiled = compileDefinition(entryFile, targetSchema, failOnWarnings)
+        val manifest = compiled.manifest
+        val driver = compiled.driver
+        val definitionJson = compiled.definitionJson
+        val assets = collectSiblingAssets(entryFile.toAbsolutePath().normalize().parent)
+        val packageFormat = when {
+            driver != null -> 2
+            compiled.hasDriverRef -> 1
+            manifest.schemaVersion >= DefinitionSchema.VERSION_V7 -> 2
+            else -> 1
+        }
+        val dcpkgBytes = DevicePackageWriter.encode(
+            packageId = manifest.id,
+            version = manifest.version,
+            definitionJson = definitionJson,
+            assets = assets,
+            packageFormat = packageFormat,
+            driverEntry = driver?.entry ?: PackageDriver.DEFAULT_ENTRY,
+            driverBytes = driver?.bytes,
+            driverRole = driver?.role ?: DriverRole.STANDALONE,
+            fixedMtimeMillis = DevicePackageWriter.DETERMINISTIC_MTIME_MILLIS,
+        )
+
+        // Round-trip sanity check using the host package reader & validator
+        val raw = DevicePackageReader().read(dcpkgBytes, "${manifest.id}-${manifest.version}.dcpkg")
+        DevicePackageValidator(extensionRegistry).validate(raw)
+
+        return CompiledPackage(
+            packageId = manifest.id,
+            version = manifest.version,
+            schemaVersion = manifest.schemaVersion,
+            definitionJson = definitionJson,
+            dcpkgBytes = dcpkgBytes,
+            warnings = compiled.warnings,
+        )
+    }
+
+    internal data class CompiledDefinition(
+        val manifest: DefinitionManifest,
+        val definitionJson: String,
+        val driver: PackageDriver?,
+        val hasDriverRef: Boolean,
+        val warnings: List<String>,
+    )
+
+    internal fun compileDefinition(
+        entryFile: Path,
+        targetSchema: Int?,
+        failOnWarnings: Boolean = targetSchema != DefinitionSchema.VERSION_SEGMENTED,
+        defaults: Map<String, JsonValue> = emptyMap(),
+        sharedDriver: Pair<Path, JsonValue.Object>? = null,
+    ): CompiledDefinition {
         if (targetSchema != null && targetSchema !in 5..7) {
             throw BtxcException("Unsupported --target-schema=$targetSchema; supported values are 5, 6 or 7")
         }
@@ -60,14 +112,21 @@ class BtxcCompiler(
         val expanded = TemplateExpander.expandFile(normalizedEntry, library)
 
         // Stage 3: @expr(...) lowering & ScriptCodec static parse/budget verification
-        val lowered = ExprCompiler.lowerTree(expanded, fileLabel) as? JsonValue.Object
+        val tree = ExprCompiler.lowerTree(expanded, fileLabel) as? JsonValue.Object
             ?: throw BtxcException("Compiled root must be an object", SourceSpan(fileLabel, 1, 1))
 
         // Stage 4: Apply target schema convergence
-        val manifestFields = (lowered.values["manifest"] as? JsonValue.Object)?.values.orEmpty()
+        val fields = (tree.values["manifest"] as? JsonValue.Object)?.values
+            ?: throw BtxcException("Missing manifest in $fileLabel")
+        val manifestFields = defaults + fields
+        val lowered = JsonValue.Object(tree.values + ("manifest" to JsonValue.Object(manifestFields)))
         val declared = (manifestFields["schemaVersion"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
         val hasDriverRef = lowered.values["driverRef"] != null
-        val driver = readDriver(normalizedEntry.parent, lowered, hasDriverRef)
+        val local = readDriver(normalizedEntry.parent, lowered, hasDriverRef)
+        val driver = if (sharedDriver != null) {
+            if (local != null) throw BtxcException("Cannot combine local and shared scripts: $fileLabel")
+            readDriver(sharedDriver.first, JsonValue.Object(mapOf("driver" to sharedDriver.second)), hasDriverRef)
+        } else local
         val needsDriverCapability = driver != null || hasDriverRef
         val needsV7 = needsDriverCapability || declared == DefinitionSchema.VERSION_V7
         val target = targetSchema ?: if (needsV7) DefinitionSchema.VERSION_V7 else DefinitionSchema.VERSION_V6
@@ -98,47 +157,13 @@ class BtxcCompiler(
             throw BtxcException("Strict lint failed with ${warnings.size} warning(s):\n$detail", SourceSpan(fileLabel, 1, 1))
         }
 
-        val manifest = decoded.definition.manifest
-        val assets = collectSiblingAssets(normalizedEntry.parent)
-        val packageFormat = when {
-            driver != null -> 2
-            hasDriverRef -> 1
-            target >= DefinitionSchema.VERSION_V7 -> 2
-            else -> 1
-        }
-        val dcpkgBytes = DevicePackageWriter.encode(
-            packageId = manifest.id,
-            version = manifest.version,
-            definitionJson = definitionJson,
-            assets = assets,
-            packageFormat = packageFormat,
-            driverEntry = driver?.entry ?: PackageDriver.DEFAULT_ENTRY,
-            driverBytes = driver?.bytes,
-            driverRole = driver?.role ?: DriverRole.STANDALONE,
-            fixedMtimeMillis = DevicePackageWriter.DETERMINISTIC_MTIME_MILLIS,
-        )
-
-        // Round-trip sanity check using the host package reader & validator
-        val raw = DevicePackageReader().read(dcpkgBytes, "${manifest.id}-${manifest.version}.dcpkg")
-        DevicePackageValidator(extensionRegistry).validate(raw)
-
-        return CompiledPackage(
-            packageId = manifest.id,
-            version = manifest.version,
-            schemaVersion = manifest.schemaVersion,
-            definitionJson = definitionJson,
-            dcpkgBytes = dcpkgBytes,
-            warnings = warnings.map { "${it.path}: ${it.message}" },
+        return CompiledDefinition(
+            decoded.definition.manifest, definitionJson, driver, hasDriverRef,
+            warnings.map { "${it.path}: ${it.message}" },
         )
     }
 
-    private data class CompiledDriverSource(
-        val entry: String,
-        val bytes: ByteArray,
-        val role: DriverRole,
-    )
-
-    private fun readDriver(dir: Path, root: JsonValue.Object, hasDriverRef: Boolean): CompiledDriverSource? {
+    private fun readDriver(dir: Path, root: JsonValue.Object, hasDriverRef: Boolean): PackageDriver? {
         val spec = root.values["driver"]?.let {
             (it as? JsonValue.Object)?.values ?: throw BtxcException("driver must be an object")
         }
@@ -180,7 +205,7 @@ class BtxcCompiler(
         val maxBytes = if (role == DriverRole.OVERLAY) PackageDriver.MAX_OVERLAY_BYTES else PackageDriver.MAX_BYTES
         val bytes = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(maxBytes + 1) }
         if (bytes.size > maxBytes) throw BtxcException("Driver exceeds ${maxBytes / 1024} KiB: $file")
-        return CompiledDriverSource(entry = entry, bytes = bytes, role = role)
+        return PackageDriver.fromBytes(bytes, entry, role)
     }
 
     private fun applyTargetSchema(
@@ -220,12 +245,12 @@ class BtxcCompiler(
         return JsonValue.Object(updatedRoot)
     }
 
-    private fun collectSiblingAssets(packageDir: Path?): List<Pair<String, ByteArray>> {
+    internal fun collectSiblingAssets(packageDir: Path?): List<Pair<String, ByteArray>> {
         if (packageDir == null) return emptyList()
         val assetsDir = packageDir.resolve("assets")
         if (!Files.isDirectory(assetsDir)) return emptyList()
         val files = Files.walk(assetsDir).use { stream ->
-            stream.filter { Files.isRegularFile(it) }
+            stream.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
                 .sorted()
                 .toList()
         }

@@ -25,7 +25,7 @@ import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.json.JsonWriter
 import com.Fusion.Btremix.definition.matcher.DefinitionMatcher
-import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.definition.packages.PackagedDevice
 import com.Fusion.Btremix.definition.packages.DevicePackageManager
 import com.Fusion.Btremix.device.runtime.ActionResult
 import com.Fusion.Btremix.device.runtime.DeviceAction
@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
 /** Why a scanned device was recognised, shown next to the device in the list. */
 data class DeviceDefinitionMatch(
     val packageId: String,
+    val definitionId: String,
     val displayName: String,
     val version: String,
     val priority: Int,
@@ -232,7 +233,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             val enrichedAll = bonded.map { rawDevice -> app.deviceIdentityCache.enrich(rawDevice) }
             val usable = enrichedAll.filter { device ->
                 val matched = packages.registry.match(DeviceMatchInput.Classic(device))?.takeIf {
-                    val type = it.devicePackage.definition.protocol.transport?.type
+                    val type = it.device.definition.protocol.transport?.type
                     type == TransportType.RFCOMM || type == TransportType.DUAL
                 } ?: return@filter false
                 matches[device.address] = matched.toUiMatch(DeviceDefinitionMatch.MATCH_CLASSIC)
@@ -324,7 +325,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                     repository.log(
                         LogCategory.SCAN,
                         "${result.device.name ?: result.device.address}, RSSI ${result.rssi} dBm" +
-                            (match?.let { " · matched ${it.packageId}" } ?: ""),
+                            (match?.let { " · matched ${it.definitionId}" } ?: ""),
                         result.device.id,
                     )
                 }
@@ -390,11 +391,11 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             val scannedMatch = mutableState.value.matches[device.id]
-            val scannedPackage: DevicePackage? = if (rawOnly) {
+            val scannedPackage: PackagedDevice? = if (rawOnly) {
                 null
             } else {
-                scannedMatch?.let { packages.registry.find(it.packageId) }
-                    ?: packages.registry.match(BleScanResult(device, rssi = 0))?.devicePackage
+                scannedMatch?.let { packages.registry.findEnabledDevice(it.definitionId) }
+                    ?: packages.registry.match(BleScanResult(device, rssi = 0))?.device
             }
             try {
                 val definition = scannedPackage?.definition
@@ -411,7 +412,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                     null
                 } else {
                     definition ?: (active as? DeviceSession)?.let {
-                        packages.registry.match(it.services.value)?.devicePackage?.definition
+                        packages.registry.match(it.services.value)?.device?.definition
                     }
                 }
                 if (!rawOnly) {
@@ -990,8 +991,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     private fun com.Fusion.Btremix.definition.packages.DevicePackageMatch.toUiMatch(matchedBy: String) = DeviceDefinitionMatch(
         packageId = devicePackage.packageId,
-        displayName = devicePackage.displayName,
-        version = devicePackage.version,
+        definitionId = device.definitionId,
+        displayName = device.displayName,
+        version = device.version,
         priority = priority,
         rule = DefinitionMatcher.label(rule),
         matchedBy = matchedBy,

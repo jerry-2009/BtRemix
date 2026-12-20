@@ -6,7 +6,14 @@ import com.Fusion.Btremix.core.bluetooth.api.BleService
 import com.Fusion.Btremix.core.l2cap.api.L2capConnection
 import com.Fusion.Btremix.core.transport.api.ByteStream
 import com.Fusion.Btremix.definition.api.UiNode
+import com.Fusion.Btremix.definition.packages.BundleDeviceSpec
 import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.definition.packages.DevicePackageRegistry
+import com.Fusion.Btremix.definition.packages.DriverPackage
+import com.Fusion.Btremix.definition.packages.DriverPackageRegistry
+import com.Fusion.Btremix.definition.packages.DriverRole
+import com.Fusion.Btremix.definition.packages.PackageDriver
+import com.Fusion.Btremix.device.session.resolveDriverBundle
 import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DevicePackageValidator
 import com.Fusion.Btremix.definition.packages.DevicePackageWriter
@@ -39,7 +46,7 @@ class ScriptDriverIntegrationTest {
     private fun factory(pkg: DevicePackage, timeout: Long = 3000) = DefinitionSessionFactory(
         dispatcher = Dispatchers.Unconfined,
         driverFactory = { QuickJsVm() },
-        resolveDriver = { pkg.driver },
+        resolveDriver = { pkg.primaryDevice.driver },
         driverInitTimeoutMs = timeout,
     )
 
@@ -48,7 +55,7 @@ class ScriptDriverIntegrationTest {
         assertArrayEquals(compiled.dcpkgBytes, BtxcCompiler().compile(source, 7).dcpkgBytes)
         assertThrows(IllegalArgumentException::class.java) { BtxcCompiler().compile(source, 6) }
         assertEquals(2, sample.packageFormat)
-        val definition = sample.definition
+        val definition = sample.primaryDevice.definition
         assertTrue(definition.ui.children.isEmpty())
         assertEquals(listOf("std.battery", "std.anc"), definition.effectiveUi.children.map { (it as UiNode.Section).id })
         val projection = MelodyProjectionBuilder(MelodyTemplateSource { Files.readString(Path.of("src/main").resolve(it)) })
@@ -103,6 +110,72 @@ class ScriptDriverIntegrationTest {
         override val psm = 129
     }
 
+    @Test
+    fun concurrentBundleSessionsKeepDistinctConfigurationOverlayAndVmState() = runBlocking {
+        val drivers = DriverPackageRegistry()
+        val base = PackageDriver.fromBytes("""
+            let count = 0;
+            btremix.transport.onConnected(() => btremix.runtime.markReady());
+            btremix.action.on("battery.refresh", () => {
+                btremix.state.set("battery.left", btremix.config.level + ++count);
+            });
+        """.toByteArray())
+        drivers.register(DriverPackage("shared", "1", "Shared", base))
+        val specs = listOf(10, 30).map { level ->
+            val id = "child.$level"
+            val overlay = PackageDriver.fromBytes(
+                """
+                    btremix.action.override("battery.refresh", async (params, next) => {
+                        await next(params);
+                        btremix.state.set("battery.right", $level);
+                    });
+                """.toByteArray(), "driver/$id.js", DriverRole.OVERLAY,
+            )
+            BundleDeviceSpec(id, "$id.json", """
+                {
+                  "manifest":{"id":"$id","displayName":"Demo","version":"1","schemaVersion":7,
+                    "runtimeApi":3,"requires":["driver.sandbox.v1"],"matchers":[{"type":"nameExact","value":"$id"}]},
+                  "driverRef":{"id":"shared","config":{"level":$level}},
+                  "protocol":{"transport":{"type":"l2cap","psm":129}},
+                  "states":{"battery.left":{"type":"integer"},"battery.right":{"type":"integer"}},
+                  "actions":{"battery.refresh":{"displayName":"Refresh"}}
+                }
+            """.trimIndent(), overlay)
+        }
+        val pkg = load(DevicePackageWriter.encodeBundle("bundle", "1", "Demo", specs))
+        var disabled: String? = null
+        val registry = DevicePackageRegistry { it.definitionId != disabled }
+        registry.register(pkg)
+        val factory = DefinitionSessionFactory(
+            dispatcher = Dispatchers.Unconfined,
+            driverFactory = { QuickJsVm() },
+            resolveDriverBundle = { registry.resolveDriverBundle(it, drivers) },
+        )
+        val (a, b) = pkg.devices
+        assertNull(registry.resolveDriverBundle(a.definition.copy(), drivers))
+        val first = factory.openStream(device, l2cap(FakeRfcommConnection()), a.definition)
+        try {
+            val second = factory.openStream(BleDevice("00:11:22:33:44:66", "Second"), l2cap(FakeRfcommConnection()), b.definition)
+            try {
+                val refresh = DeviceAction("battery.refresh")
+                assertTrue(first.execute(refresh) is ActionResult.Success)
+                assertTrue(second.execute(refresh) is ActionResult.Success)
+                assertTrue(first.execute(refresh) is ActionResult.Success)
+                assertEquals(StateValue.IntValue(12), first.state.value("battery.left"))
+                assertEquals(StateValue.IntValue(31), second.state.value("battery.left"))
+                assertEquals(StateValue.IntValue(10), first.state.value("battery.right"))
+                assertEquals(StateValue.IntValue(30), second.state.value("battery.right"))
+                disabled = a.definitionId
+                assertNull(registry.resolveDriverBundle(a.definition, drivers))
+                assertSame(b.driver, registry.resolveDriverBundle(b.definition, drivers)?.overlay)
+            } finally {
+                second.close()
+            }
+        } finally {
+            first.close()
+        }
+    }
+
     @Test fun l2cap_asyncActionTimersAndInvalidStates() = runBlocking {
         val pkg = custom("""
             btremix.transport.onConnected(() => btremix.runtime.markReady());
@@ -115,7 +188,7 @@ class ScriptDriverIntegrationTest {
                 });
             }));
         """)
-        val session = factory(pkg).openStream(device, l2cap(FakeRfcommConnection()), pkg.definition)
+        val session = factory(pkg).openStream(device, l2cap(FakeRfcommConnection()), pkg.primaryDevice.definition)
         try {
             assertTrue(session.execute(DeviceAction("fallback")) is ActionResult.Success)
             assertEquals(StateValue.IntValue(17), session.state.value("battery.left"))
@@ -137,7 +210,7 @@ class ScriptDriverIntegrationTest {
             });
         """, """{"type":"gatt","service":"${characteristic.serviceUuid}","characteristic":"${characteristic.uuid}"}""")
         link.onWrite = { link.emitNotification(characteristic, byteArrayOf(73)) }
-        val session = factory(pkg).open(device, link, pkg.definition)
+        val session = factory(pkg).open(device, link, pkg.primaryDevice.definition)
         assertEquals(StateValue.IntValue(73), session.state.value("battery.left"))
         assertTrue(session.execute(DeviceAction("battery.refresh")) is ActionResult.Failure)
         link.emitNotification(characteristic, byteArrayOf(0))
@@ -156,7 +229,7 @@ class ScriptDriverIntegrationTest {
                 "boot":{"type":"l2cap","psm":129},"data":{"type":"l2cap","psm":130}}}""")
             val links = mapOf("boot" to FakeRfcommConnection(), "data" to FakeRfcommConnection())
             links.getValue("data").apply { onWrite = { emit(it) } }
-            val session = factory(pkg).openDual(device, pkg.definition) { name, _, _ ->
+            val session = factory(pkg).openDual(device, pkg.primaryDevice.definition) { name, _, _ ->
                 val link = links.getValue(name)
                 OpenedChannelTransport.Stream(link, link.state)
             }
@@ -176,7 +249,7 @@ class ScriptDriverIntegrationTest {
         )) {
             val pkg = custom(script)
             val link = FakeRfcommConnection()
-            val failure = runCatching { factory(pkg, 500).openStream(device, l2cap(link), pkg.definition) }.exceptionOrNull()
+            val failure = runCatching { factory(pkg, 500).openStream(device, l2cap(link), pkg.primaryDevice.definition) }.exceptionOrNull()
             assertEquals(code, (failure as DefinitionSessionException).error.code)
             assertTrue(link.closed)
         }

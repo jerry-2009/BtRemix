@@ -18,6 +18,7 @@ sealed interface PackageError {
         METADATA_MISMATCH,
         DEFINITION_INVALID,
         PACKAGE_CONFLICT,
+        DEFINITION_CONFLICT,
         SIZE_LIMIT_EXCEEDED,
         STORAGE_FAILURE,
         MISSING_DRIVER_DEPENDENCY,
@@ -57,6 +58,16 @@ sealed interface PackageError {
         override val code: Code get() = Code.PACKAGE_CONFLICT
     }
 
+    data class DefinitionConflict(
+        val definitionId: String,
+        val existingPackageId: String,
+        val candidatePackageId: String,
+        override val detail: String = "device '$definitionId' is already provided by package '$existingPackageId'",
+        override val path: String? = "package.json.devices",
+    ) : PackageError {
+        override val code: Code get() = Code.DEFINITION_CONFLICT
+    }
+
     data class SizeLimitExceeded(override val detail: String, override val path: String? = null) : PackageError {
         override val code: Code get() = Code.SIZE_LIMIT_EXCEEDED
     }
@@ -70,6 +81,7 @@ sealed interface PackageError {
         val packageId: String,
         override val detail: String = "missing required driver '$driverId' for package '$packageId'",
         override val path: String? = "driverRef.id",
+        val missingDriverIds: List<String> = listOf(driverId),
     ) : PackageError {
         override val code: Code get() = Code.MISSING_DRIVER_DEPENDENCY
     }

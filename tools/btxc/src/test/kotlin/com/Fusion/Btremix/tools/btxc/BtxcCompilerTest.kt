@@ -160,7 +160,7 @@ class BtxcCompilerTest {
             assertEquals(sha256Hex(first.dcpkgBytes), sha256Hex(second.dcpkgBytes))
 
             val pkg = validator.validate(DevicePackageReader().read(first.dcpkgBytes))
-            assertEquals(first.packageId, pkg.definition.manifest.id)
+            assertEquals(first.packageId, pkg.primaryDevice.definition.manifest.id)
         }
 
         val mmaFirst = compiler.compile(mmaSample, targetSchema = DefinitionSchema.VERSION_V7)
@@ -170,9 +170,9 @@ class BtxcCompilerTest {
         assertArrayEquals(mmaFirst.dcpkgBytes, mmaSecond.dcpkgBytes)
         assertEquals(sha256Hex(mmaFirst.dcpkgBytes), sha256Hex(mmaSecond.dcpkgBytes))
         val mmaPkg = validator.validate(DevicePackageReader().read(mmaFirst.dcpkgBytes))
-        assertEquals("xiaomi.mma", mmaPkg.definition.manifest.id)
+        assertEquals("xiaomi.mma", mmaPkg.primaryDevice.definition.manifest.id)
         assertEquals(1, mmaPkg.packageFormat)
-        assertEquals("xiaomi.mma.driver", mmaPkg.definition.driverRef?.id)
+        assertEquals("xiaomi.mma.driver", mmaPkg.primaryDevice.definition.driverRef?.id)
 
         val mmaDriverSample = samplesRoot.resolve("drivers/xiaomi.mma.driver/driver.btdsl.json5")
         if (Files.isRegularFile(mmaDriverSample)) {
@@ -203,7 +203,7 @@ class BtxcCompilerTest {
         )
         val compiled = BtxcCompiler().compile(file, targetSchema = 6, failOnWarnings = true)
         val pack = DevicePackageValidator().validate(DevicePackageReader().read(compiled.dcpkgBytes))
-        val definition = pack.definition
+        val definition = pack.primaryDevice.definition
         assertEquals("AUTO", definition.ui.mode?.name)
         assertTrue(definition.ui.children.isEmpty())
         assertEquals("std.battery", definition.effectiveUi.children.single().id)

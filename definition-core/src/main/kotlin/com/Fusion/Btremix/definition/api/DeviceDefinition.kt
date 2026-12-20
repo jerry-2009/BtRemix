@@ -332,8 +332,7 @@ data class DefinitionManifest(
      *
      * These keys are additive and optional: the JSON codec already ignores unknown keys, so no
      * `schemaVersion` bump is needed and packages written before them keep loading unchanged. The
-     * device artwork is *not* declared here - it is fixed to `assets/icon.png` inside the package
-     * (D-UI-5).
+     * package index and asset conventions determine artwork independently of this manifest.
      */
     val author: String? = null,
     val description: String? = null,

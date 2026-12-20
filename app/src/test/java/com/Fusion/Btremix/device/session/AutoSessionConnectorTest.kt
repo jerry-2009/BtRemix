@@ -5,16 +5,16 @@ import com.Fusion.Btremix.core.classic.api.ClassicConnectionMonitor
 import com.Fusion.Btremix.core.classic.api.ClassicDevice
 import com.Fusion.Btremix.core.classic.api.ClassicLinkEvent
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
+import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
+import com.Fusion.Btremix.definition.packages.DevicePackage
 import com.Fusion.Btremix.definition.packages.DevicePackageRegistry
+import com.Fusion.Btremix.definition.packages.definitionJson
 import com.Fusion.Btremix.device.registry.DeviceConnectionState
 import com.Fusion.Btremix.device.registry.DeviceDiscoveryKind
 import com.Fusion.Btremix.device.registry.DeviceEntry
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.FakeBleConnection
 import com.Fusion.Btremix.device.runtime.ProtocolSession
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +33,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * HANDOFF_AUTO_SESSION.md §6 step 3 / §7: the connector turns link events into exactly one owned
@@ -65,11 +68,17 @@ class AutoSessionConnectorTest {
         val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
         val monitor = FakeMonitor()
         var opened = 0
-        val connector = connector(monitor, manager, open = { _, _, _ -> opened++; openSession() }, scope = scope)
+        var selected: String? = null
+        val connector = connector(monitor, manager, open = { _, _, definition ->
+            selected = definition?.id
+            opened++
+            openSession()
+        }, scope = scope)
         connector.start()
 
         monitor.emit(ClassicLinkEvent(mac, "Demo Buds", connected = true))
         awaitRefCount(registry, mac, 1)
+        assertEquals("demo.second", selected)
         assertEquals(1, opened)
         assertEquals(setOf(mac), manager.heldMacs(HoldReason.AUTO_CONNECT))
 
@@ -363,7 +372,13 @@ class AutoSessionConnectorTest {
         monitor = monitor,
         devices = devices,
         sessions = manager,
-        packageRegistry = DevicePackageRegistry(),
+        packageRegistry = DevicePackageRegistry().apply {
+            val pkg = DevicePackage.builtIn(DefinitionJsonCodec.decode(definitionJson(id = "demo.fusion")))
+            val devices = listOf("demo.first", "demo.second").map { id ->
+                pkg.primaryDevice.copy(definitionId = id, definition = DefinitionJsonCodec.decode(definitionJson(id = id)))
+            }
+            register(pkg.copy(devices = devices, packageFormat = 3))
+        },
         enabled = enabled,
         open = open,
         scope = scope,
@@ -385,6 +400,7 @@ class AutoSessionConnectorTest {
         mac = mac,
         name = "Demo Buds",
         packageId = "demo.fusion",
+        definitionId = "demo.second",
         packageDisplayName = "Demo",
         version = "1.0.0",
         author = "Fusion",

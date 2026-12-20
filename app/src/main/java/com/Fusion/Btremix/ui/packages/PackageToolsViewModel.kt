@@ -7,12 +7,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
-import com.Fusion.Btremix.definition.json.JsonParser
-import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.packages.DevicePackage
+import com.Fusion.Btremix.definition.packages.DevicePackageReader
 import com.Fusion.Btremix.definition.packages.DriverInstallResult
 import com.Fusion.Btremix.definition.packages.DriverPackage
-import com.Fusion.Btremix.definition.packages.DriverPackageStore
 import com.Fusion.Btremix.definition.packages.DriverRole
 import com.Fusion.Btremix.definition.packages.PackageError
 import com.Fusion.Btremix.definition.packages.PackageException
@@ -20,8 +18,6 @@ import com.Fusion.Btremix.definition.packages.PackageInstallResult
 import com.Fusion.Btremix.definition.packages.PackageLimits
 import com.Fusion.Btremix.definition.packages.PackageLoadFailure
 import com.Fusion.Btremix.definition.packages.asPackageError
-import java.io.File
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 enum class PackageToolsTab { DEVICES, DRIVERS }
 
@@ -42,7 +39,8 @@ data class PackageListItem(
     val capabilities: List<String>,
     val matcherCount: Int,
     val assetCount: Int,
-    val driverRefId: String? = null,
+    val deviceCount: Int,
+    val driverRefIds: List<String>,
     val hasOverlayScript: Boolean = false,
 )
 
@@ -85,7 +83,7 @@ data class PackageUiPreview(
     val packageId: String,
     val displayName: String,
     val version: String,
-    val definition: LoadedDeviceDefinition,
+    val definitions: List<LoadedDeviceDefinition>,
 )
 
 data class PackageToolsUiState(
@@ -194,7 +192,7 @@ class PackageToolsViewModel(application: Application) : AndroidViewModel(applica
                     val file = copyToCache(uri)
                     val sourceName = displayName(uri) ?: file.name
                     val bytes = file.readBytes()
-                    val isDriver = detectIsDriver(bytes, sourceName)
+                    val isDriver = DevicePackageReader().isDriverArchive(bytes, sourceName)
                     commitInstall(file, bytes, sourceName, isDriver = isDriver, replace = false)
                 }.getOrElse { failure ->
                     InstallOutcome.Failed(null, PackageErrorItem(null, failure.asPackageError(uri.lastPathSegment)))
@@ -228,7 +226,7 @@ class PackageToolsViewModel(application: Application) : AndroidViewModel(applica
     fun delete(packageId: String) {
         viewModelScope.launch {
             val failure = withContext(Dispatchers.IO) {
-                runCatching { manager.uninstall(packageId) }.exceptionOrNull()?.asPackageError(packageId)
+                runCatching { app.packageRepository.uninstall(packageId) }.exceptionOrNull()?.asPackageError(packageId)
             }
             if (failure == null) {
                 mutableState.update {
@@ -266,7 +264,7 @@ class PackageToolsViewModel(application: Application) : AndroidViewModel(applica
                     packageId = packageToPreview.packageId,
                     displayName = packageToPreview.displayName,
                     version = packageToPreview.version,
-                    definition = packageToPreview.definition,
+                    definitions = packageToPreview.devices.map { device -> device.definition },
                 ),
             )
         }
@@ -317,7 +315,7 @@ class PackageToolsViewModel(application: Application) : AndroidViewModel(applica
                 )
             }
         } else {
-            when (val result = manager.install(bytes, sourceName, replace)) {
+            when (val result = app.packageRepository.install(bytes, sourceName, replace)) {
                 is PackageInstallResult.Installed -> InstallOutcome.Installed(
                     tempFile = file,
                     message = "Installed ${result.packageInstalled.packageId}",
@@ -372,24 +370,6 @@ class PackageToolsViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    private fun detectIsDriver(bytes: ByteArray, sourceName: String): Boolean {
-        if (sourceName.endsWith(".${DriverPackageStore.PACKAGE_EXTENSION}", ignoreCase = true)) return true
-        val pkgJson = runCatching {
-            ZipInputStream(bytes.inputStream()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory && entry.name == "package.json") {
-                        return@use zip.readBytes().decodeToString()
-                    }
-                    entry = zip.nextEntry
-                }
-                null
-            }
-        }.getOrNull() ?: return false
-        val obj = runCatching { JsonParser.parse(pkgJson) as? JsonValue.Object }.getOrNull() ?: return false
-        return "driverFormat" in obj.values
-    }
-
     private fun clearPendingInstall() {
         pendingInstallFile?.delete()
         pendingInstallFile = null
@@ -438,8 +418,9 @@ class PackageToolsViewModel(application: Application) : AndroidViewModel(applica
         capabilities = packageItem.capabilities,
         matcherCount = packageItem.matcherCount,
         assetCount = packageItem.assets.size,
-        driverRefId = packageItem.definition.driverRef?.id,
-        hasOverlayScript = packageItem.driver?.role == DriverRole.OVERLAY,
+        deviceCount = packageItem.devices.size,
+        driverRefIds = packageItem.referencedDriverIds.sorted(),
+        hasOverlayScript = packageItem.devices.any { it.driver?.role == DriverRole.OVERLAY },
     )
 
     private fun toDriverItem(driverItem: DriverPackage) = DriverListItem(

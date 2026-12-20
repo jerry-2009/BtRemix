@@ -4,8 +4,6 @@ import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
 import com.Fusion.Btremix.definition.json.DefinitionJsonException
 import com.Fusion.Btremix.definition.json.JsonParseException
-import com.Fusion.Btremix.definition.json.JsonParser
-import com.Fusion.Btremix.definition.json.JsonValue
 import com.Fusion.Btremix.definition.validator.DefinitionValidationException
 import com.Fusion.Btremix.definition.validator.DefinitionValidator
 import com.Fusion.Btremix.protocol.extension.ProtocolExtensionRegistry
@@ -24,38 +22,46 @@ class DevicePackageValidator(
         raw: RawDevicePackage,
         source: DevicePackageSource = DevicePackageSource.INSTALLED,
     ): DevicePackage {
-        val metadata = parseMetadata(raw.packageJson, raw.driver)
+        val index = PackageIndex.parse(
+            raw.packageJson, raw.entries.mapNotNull { it.driver }.associateBy { it.entry }, raw.assets, PackageLimits(),
+        )
+        if (raw.packageFormat != index.format || raw.entries.size != index.devices.size) {
+            throw PackageException(PackageError.MetadataMismatch("inconsistent package index", "package.json"))
+        }
+        val bundle = index.format == DevicePackageFormat.MULTI_DEVICE
+        val devices = raw.entries.zip(index.devices).map { (entry, spec) ->
+            if (entry.definitionId != spec.id) {
+                throw PackageException(PackageError.MetadataMismatch("definition id mismatch", "manifest.id"))
+            }
+            if (entry.entryPath != spec.entry || entry.driver?.sha256 != spec.driver?.sha256 ||
+                entry.driver?.entry != spec.driver?.entry || entry.driver?.role != spec.driver?.role
+            ) {
+                throw PackageException(PackageError.MetadataMismatch("inconsistent device entry", spec.entry))
+            }
+            val definition = validateDevice(entry)
+            if (!bundle && index.version != definition.manifest.version) {
+                throw PackageException(PackageError.MetadataMismatch("package version mismatch", "manifest.version"))
+            }
+            PackagedDevice(index.id, spec.id, spec.entry, definition, spec.driver, spec.icon, index.version)
+        }
+        val single = if (bundle) null else devices.single().definition.manifest
+        return DevicePackage(
+            packageId = index.id,
+            version = index.version,
+            displayName = index.displayName ?: checkNotNull(single).displayName,
+            author = index.author ?: single?.author,
+            description = index.description ?: single?.description,
+            homepage = index.homepage ?: single?.homepage,
+            minRuntime = index.minRuntime ?: single?.minRuntime,
+            sourceName = raw.sourceName,
+            devices = devices,
+            assets = raw.assets,
+            source = source,
+            packageFormat = index.format,
+        )
+    }
 
-        if (metadata.packageFormat !in DevicePackageFormat.SUPPORTED) {
-            throw PackageException(
-                PackageError.UnsupportedFormat(
-                    detail = "unsupported packageFormat ${metadata.packageFormat}, supported ${DevicePackageFormat.SUPPORTED}",
-                    path = "package.json.packageFormat",
-                ),
-            )
-        }
-        if (!PACKAGE_ID_REGEX.matches(metadata.id)) {
-            throw PackageException(
-                PackageError.UnsupportedFormat(
-                    detail = "id '${metadata.id}' must contain only letters, digits, '.', '_' or '-'",
-                    path = "package.json.id",
-                ),
-            )
-        }
-        if (metadata.version.isBlank()) {
-            throw PackageException(PackageError.UnsupportedFormat("version must not be blank", "package.json.version"))
-        }
-        requireSafePackagePath(metadata.entry, raw.sourceName)
-        if (!metadata.entry.endsWith(".json", ignoreCase = true)) {
-            throw PackageException(
-                PackageError.UnsupportedFormat("entry must point to a JSON file", "package.json.entry"),
-            )
-        }
-        if (!isAllowedPackageEntry(metadata.entry)) {
-            throw PackageException(
-                PackageError.UnsupportedFormat("entry is not an allowed package content", "package.json.entry"),
-            )
-        }
+    private fun validateDevice(raw: RawDeviceEntry): LoadedDeviceDefinition {
         val definition = decodeDefinition(raw)
         val hasDriver = raw.driver != null
         val hasDriverRef = definition.driverRef != null
@@ -90,36 +96,18 @@ class DevicePackageValidator(
                 )
             }
         }
-        if (metadata.id != definition.manifest.id) {
+        if (raw.definitionId != definition.manifest.id) {
             throw PackageException(
                 PackageError.MetadataMismatch(
-                    detail = "package id '${metadata.id}' does not match manifest.id '${definition.manifest.id}'",
+                    detail = "package id '${raw.definitionId}' does not match manifest.id '${definition.manifest.id}'",
                     path = "manifest.id",
                 ),
             )
         }
-        if (metadata.version != definition.manifest.version) {
-            throw PackageException(
-                PackageError.MetadataMismatch(
-                    detail = "package version '${metadata.version}' does not match manifest.version '${definition.manifest.version}'",
-                    path = "manifest.version",
-                ),
-            )
-        }
-
-        return DevicePackage(
-            packageId = metadata.id,
-            version = metadata.version,
-            sourceName = raw.sourceName,
-            definition = definition,
-            assets = raw.assets,
-            source = source,
-            packageFormat = metadata.packageFormat,
-            driver = raw.driver,
-        )
+        return definition
     }
 
-    private fun decodeDefinition(raw: RawDevicePackage): LoadedDeviceDefinition = try {
+    private fun decodeDefinition(raw: RawDeviceEntry): LoadedDeviceDefinition = try {
         val decoded = DefinitionJsonCodec.decodeWithDiagnostics(raw.definitionJson)
         DefinitionValidator.requireValid(
             definition = decoded.definition,
@@ -142,35 +130,4 @@ class DevicePackageValidator(
     } catch (error: IllegalArgumentException) {
         throw PackageException(PackageError.DefinitionInvalid("definition", error.message ?: "invalid definition"))
     }
-
-    private fun parseMetadata(packageJson: String, driver: PackageDriver?): PackageMetadata {
-        val root = try {
-            JsonParser.parse(packageJson)
-        } catch (error: JsonParseException) {
-            throw PackageException(
-                PackageError.UnsupportedFormat("package.json is not valid JSON: ${error.message}", "package.json"),
-            )
-        }
-        val obj = root as? JsonValue.Object
-            ?: throw PackageException(PackageError.UnsupportedFormat("package.json must be a JSON object", "package.json"))
-        verifyDriver(obj, driver)
-        val format = (obj.values["packageFormat"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
-            ?: throw PackageException(
-                PackageError.UnsupportedFormat("packageFormat is required and must be an integer", "package.json.packageFormat"),
-            )
-        val id = (obj.values["id"] as? JsonValue.StringValue)?.value
-            ?: throw PackageException(PackageError.UnsupportedFormat("id is required", "package.json.id"))
-        val version = (obj.values["version"] as? JsonValue.StringValue)?.value
-            ?: throw PackageException(PackageError.UnsupportedFormat("version is required", "package.json.version"))
-        val entry = (obj.values["entry"] as? JsonValue.StringValue)?.value
-            ?: throw PackageException(PackageError.UnsupportedFormat("entry is required", "package.json.entry"))
-        return PackageMetadata(format, id, version, entry)
-    }
-
-    private data class PackageMetadata(
-        val packageFormat: Int,
-        val id: String,
-        val version: String,
-        val entry: String,
-    )
 }
