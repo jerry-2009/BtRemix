@@ -54,17 +54,18 @@ class MelodyBridgeEntry : XposedModule() {
         )
         // M6 debug override, read before the branch so it also applies to the settings process.
         MelodyHostGateOverrides.installId = modulePref(log, MelodyAnchorPrefs.INSTALL_OVERRIDE)
+        val anchorDataDirs = anchorDataDirs(param)
         if (packageName == SETTINGS_PACKAGE) {
-            beginAnchorSession(log, param, MelodyAnchorHost.Settings)
+            beginAnchorSession(log, param, MelodyAnchorHost.Settings, anchorDataDirs)
             installSettingsBranch(log, param.defaultClassLoader, processName)
-            finishAnchorSession(this, log, MelodyAnchorHost.Settings)
+            finishAnchorSession(this, log, MelodyAnchorHost.Settings, anchorDataDirs)
             return
         }
         // M5.4 D-26: debug-only overrides for the host version gate, so the fail branch can be
         // exercised on a real device without a substitute APK. Both default to empty (= no override).
         MelodyHostGateOverrides.range = modulePref(log, KEY_HOST_VERSIONS_OVERRIDE)
         MelodyHostGateOverrides.version = modulePref(log, KEY_HOST_VERSION_OVERRIDE)
-        beginAnchorSession(log, param, MelodyAnchorHost.Melody)
+        beginAnchorSession(log, param, MelodyAnchorHost.Melody, anchorDataDirs)
         // M5.4 D-29 (2026-10-05 revised): the diagnostics switch defaults OFF - the M5.5 matrix turns
         // it on explicitly, and normal use pays nothing for the forwarding or M1 observation hooks.
         val diagnostics = diagnosticsEnabled(log)
@@ -106,12 +107,20 @@ class MelodyBridgeEntry : XposedModule() {
                 hostApkPath = runCatching { param.applicationInfo.sourceDir }.getOrNull(),
             ).install()
         }.onFailure { log.warn("melody.injection.install_failed", it) }
-        finishAnchorSession(this, log, MelodyAnchorHost.Melody)
+        finishAnchorSession(this, log, MelodyAnchorHost.Melody, anchorDataDirs)
     }
+
+    private fun anchorDataDirs(param: XposedModuleInterface.PackageLoadedParam): List<String> =
+        runCatching {
+            val info = param.applicationInfo
+            listOfNotNull(info.dataDir, info.deviceProtectedDataDir)
+                .filter { it.isNotBlank() }
+                .distinct()
+        }.getOrDefault(emptyList())
 
     /**
      * M6: opens the process-scoped anchor session before any hook resolves a class, feeding it the
-     * report BtRemix persisted for the *same* install fingerprint. A different (or missing) fingerprint
+     * report cached for the *same* install fingerprint. A different (or missing) fingerprint
      * means "Melody was updated or this is the first run", which is exactly when the resolver has to
      * scan with DexKit again.
      */
@@ -119,17 +128,28 @@ class MelodyBridgeEntry : XposedModule() {
         log: MelodyLog,
         param: XposedModuleInterface.PackageLoadedParam,
         host: MelodyAnchorHost,
+        dataDirs: List<String>,
     ) {
         val applicationInfo = runCatching { param.applicationInfo }.getOrNull()
         val computed = MelodyInstallId.of(applicationInfo)
+        val hasOverride = MelodyHostGateOverrides.installId != null
         val installId = MelodyHostGateOverrides.installId ?: computed
         val processName = runCatching { applicationInfo?.processName }.getOrNull()
             ?: runCatching { param.applicationInfo.processName }.getOrNull()
             ?: host.hostPackage
-        val persisted = runCatching { MelodyAnchorReport.decode(modulePref(log, MelodyAnchorPrefs.REPORT)) }
-            .getOrNull()
+        val localCached = if (!hasOverride) {
+            MelodyHostAnchorCache.read(dataDirs, host, processName, installId)
+        } else {
+            null
+        }
+        val persisted = if (localCached == null) {
+            runCatching { MelodyAnchorReport.decode(modulePref(log, MelodyAnchorPrefs.reportKey(host.hostPackage))) }
+                .getOrNull()
+        } else {
+            null
+        }
         val sameInstall = persisted?.takeIf { it.installId == installId && it.hostPackage == host.hostPackage }
-        if (persisted != null && persisted.installId != installId) {
+        if (localCached == null && persisted != null && persisted.installId != installId) {
             log.event(
                 "melody.host.update",
                 "host" to host.hostPackage,
@@ -145,20 +165,24 @@ class MelodyBridgeEntry : XposedModule() {
                 processName = processName,
                 host = host,
                 installId = installId,
-                cached = sameInstall?.process(processName),
+                cached = localCached ?: sameInstall?.process(processName),
                 apkPath = applicationInfo?.sourceDir,
             )
         }.onFailure { log.warn("melody.anchor.session_failed", it) }
     }
 
-    /** M6: closes the session and hands the report to the broadcaster parked on `Application.onCreate`. */
+    /** M6: closes the session, persists host-local cache, and hands the report to the broadcaster. */
     private fun finishAnchorSession(
         module: XposedModule,
         log: MelodyLog,
         host: MelodyAnchorHost,
+        dataDirs: List<String>,
     ) {
         val installId = MelodyAnchorSession.installId ?: MelodyInstallId.of(null)
         val report = runCatching { MelodyAnchorSession.finish() }.getOrNull() ?: return
+        if (MelodyHostGateOverrides.installId == null) {
+            MelodyHostAnchorCache.write(dataDirs, host, installId, report)
+        }
         runCatching {
             MelodyAnchorBroadcaster(
                 module = module,

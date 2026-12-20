@@ -43,8 +43,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -181,6 +186,30 @@ private fun DeviceCenterShell(
         )
     }
 
+    LaunchedEffect(navBarController, currentRoute) {
+        navBarController?.notifyTransition()
+    }
+
+    val backdropScrollConnection = remember(navBarController) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (consumed != Offset.Zero || available != Offset.Zero) {
+                    navBarController?.notifyContentMoved()
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                navBarController?.notifyScrollSettling()
+                return Velocity.Zero
+            }
+        }
+    }
+
     LaunchedEffect(initialRoute) {
         when {
             initialRoute == Routes.MELODY_PAGE -> {
@@ -209,7 +238,7 @@ private fun DeviceCenterShell(
             .background(MaterialTheme.colorScheme.surface),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().nestedScroll(backdropScrollConnection)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 HostUpdateBanner(
                     state = hookState,

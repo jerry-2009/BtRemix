@@ -55,9 +55,15 @@ class SonyAudioPackageTest {
             val parameter = model.actions["anc.setMode"]?.parameters?.single()
             assertEquals(model.id, expected.toSet(), state?.effectiveEnumValues(model.enums).orEmpty().keys)
             assertEquals(model.id, expected.toSet(), parameter?.effectiveEnumValues(model.enums).orEmpty().keys)
-            val modes = MelodyProviderMerge.ancOf(project(model))?.modes.orEmpty()
+            val anc = MelodyProviderMerge.ancOf(project(model))
+            val modes = anc?.modes.orEmpty()
             assertEquals(model.id, expected, modes.map { it.state })
             assertEquals(model.id, expected.map { threeModes.indexOf(it) }, modes.map { it.protocolIndex })
+            if (expected.isNotEmpty()) {
+                assertEquals(model.id, null, anc?.strength)
+                assertEquals(model.id, "anc.setMode", anc?.modeAction)
+                assertEquals(model.id, "mode", anc?.modeParam)
+            }
         }
         assertTrue(noiseCancelling.containsAll(listOf("sony.wf1000xm3", "sony.wh1000xm3")))
         assertEquals(18, noiseCancelling.size)

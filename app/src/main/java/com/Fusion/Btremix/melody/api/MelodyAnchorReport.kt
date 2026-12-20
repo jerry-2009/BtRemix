@@ -187,6 +187,7 @@ data class MelodyAnchorReport(
 object MelodyAnchorBroadcast {
 
     const val ACTION: String = "com.Fusion.Btremix.melody.HOST_ANCHORS"
+    const val ACTION_CLEAR_CACHE: String = "com.Fusion.Btremix.melody.CLEAR_ANCHOR_CACHE"
     const val EXTRA_PROTOCOL: String = "protocol"
     const val EXTRA_INSTALL_ID: String = "install_id"
     const val EXTRA_HOST_PACKAGE: String = "host_package"

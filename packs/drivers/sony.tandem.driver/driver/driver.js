@@ -72,7 +72,9 @@
             const item = s.reads.find(r => r.get[0] + 3 === p[0] &&
                 (r.get[1] === p[1] || (r.name === "battery" && s.version === 2 &&
                     (r.get[1] ^ 8) === p[1])));
-            if (item) publish(s, item, p);
+            if (item && publish(s, item, p)) {
+                s.ntfyCount[item.name] = (s.ntfyCount[item.name] || 0) + 1;
+            }
         }
     }
 
@@ -147,7 +149,7 @@
     function encodeAnc(s, changes) {
         const p = s.ancFrame, type = p[1];
         const mode = changes.ancMode ?? "ambient";
-        const focus = Number(changes["anc.voiceFocus"] ?? s.values["anc.voiceFocus"]);
+        const focus = Number(Boolean(changes["anc.voiceFocus"] ?? s.values["anc.voiceFocus"]));
         const level = changes.ancLevel ?? s.values.ancLevel ?? 10;
         const on = Number(mode !== "off"), ambient = Number(mode === "ambient");
         if (mode === "wind" && (!config.wind || (s.version === 1 ? p[3] !== 2 : type !== 0x15))) {
@@ -259,13 +261,13 @@
         return values;
     }
 
-    async function read(s, item) {
-        const p = await request(s, item.get);
+    async function read(s, item, timeout = 700) {
+        const p = await request(s, item.get, false, timeout);
         if (session !== s) return null;
         let values = p && publish(s, item, p);
         if (!values && item.alternate !== undefined && !s.confirmed.has(item.name)) {
             const other = [item.get[0], item.alternate];
-            const reply = await request(s, other);
+            const reply = await request(s, other, false, timeout);
             if (session !== s) return null;
             values = reply && publish(s, item, reply);
             if (values) item.get = other;
@@ -311,7 +313,7 @@
     }
 
     transport.onConnected(() => {
-        const s = { seq: 0, reads: [], values: {}, confirmed: new Set() };
+        const s = { seq: 0, reads: [], values: {}, confirmed: new Set(), ntfyCount: {} };
         session = s;
         initialize(s).catch(e => {
             if (s === session) runtime.failInit("tandem.init", String(e));
@@ -347,10 +349,17 @@
             if (!packet.every(b => Number.isInteger(b) && b >= 0 && b <= 255)) {
                 throw new Error("参数无效");
             }
+            const beforeNtfy = s.ntfyCount[group] || 0;
             if (!await request(s, packet, true, 1200)) throw new Error("设备未确认接收");
-            const actual = await read(s, item);
-            if (!actual || !Object.keys(target).every(k => actual[k] === target[k])) {
-                throw new Error("设备回读未确认更改");
+            const actual = await read(s, item, 1500);
+            if (actual) {
+                if (!Object.keys(target).every(k => actual[k] === target[k])) {
+                    throw new Error("设备回读未确认更改");
+                }
+            } else {
+                const confirmedByNtfy = (s.ntfyCount[group] || 0) > beforeNtfy &&
+                    Object.keys(target).every(k => s.values[k] === target[k]);
+                if (!confirmedByNtfy) throw new Error("设备回读未确认更改");
             }
         });
     }

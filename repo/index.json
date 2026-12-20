@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T05:49:28Z",
+  "updatedAt": "2026-12-20T07:13:57Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -21,12 +21,12 @@
     {
       "id": "sony.tandem.driver",
       "displayName": "Sony Tandem V1 / V2",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
       "description": "索尼经典蓝牙通用协议驱动。自动识别 Tandem 版本，按设备配置和实际应答开放控制。",
-      "url": "drivers/sony.tandem.driver/sony.tandem.driver-1.0.0.drpkg",
-      "sha256": "466c1013c0805c0a7189312d295cfc1fda50c5629c08f0a9d05b0d43f74abddb",
-      "sizeBytes": 6394,
+      "url": "drivers/sony.tandem.driver/sony.tandem.driver-1.0.1.drpkg",
+      "sha256": "18669e73f99eb66f02b6da9351efb22adaca091f6aca1df930e5374534841732",
+      "sizeBytes": 6503,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -74,7 +74,7 @@
     {
       "id": "sony.audio",
       "displayName": "Sony 耳机与音响合集",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "FusionBT",
       "description": "收录 63 款设备，需安装 Sony Tandem 通用驱动。22 款按型号配置控制项，其他型号仅在支持 Tandem 时读取电量与固件。",
       "deviceType": null,
@@ -525,9 +525,9 @@
           "capabilities": ["battery", "anc", "eq", "spatial"]
         }
       ],
-      "url": "devices/sony.audio/sony.audio-1.0.1.dcpkg",
-      "sha256": "d1f7b7264496a85740ce817e9446427e3285bdf70c5898362f2754f69f1505c3",
-      "sizeBytes": 1857549,
+      "url": "devices/sony.audio/sony.audio-1.0.2.dcpkg",
+      "sha256": "4a7829c78809e5afa5508688db3f8f2e56bce33d9fb30848dfb2eee353462fcd",
+      "sizeBytes": 1857210,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

@@ -22,7 +22,7 @@ internal object MelodyInstallId {
         if (info == null) return UNKNOWN
         val paths = buildList {
             info.sourceDir?.let { add(it) }
-            info.splitSourceDirs?.forEach { add(it) }
+            info.splitSourceDirs?.sorted()?.forEach { add(it) }
         }
         if (paths.isEmpty()) return UNKNOWN
         return runCatching {

@@ -214,7 +214,7 @@ object MelodyCapabilityMap {
             UiNodeGateEvaluator.isVisible(mode.visibleWhen, definition, snapshotValues)
         }
         val state = ancStateOf(definition, bindings)
-        val strength = declared?.strength ?: deriveAncStrength(definition, bindings, baseModes)
+        val strength = if (declaredModes.isNotEmpty()) declared?.strength else deriveAncStrength(definition, bindings, baseModes)
         val modeAction = bindings?.anc?.modeAction
             ?: state?.key?.let { key -> uiNodeForState(definition.effectiveUi, key) }?.let(::actionOf)
         return MelodyAncPlan(

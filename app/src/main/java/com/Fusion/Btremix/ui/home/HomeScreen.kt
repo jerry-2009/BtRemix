@@ -393,17 +393,20 @@ private fun ModuleStatusHeroCard(
     }
 
     val morphShape = rememberExpressiveMorphShape(emblemKind)
-    val spinTransition = rememberInfiniteTransition(label = "hero-emblem-spin")
-    val ambientAngle by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "hero-emblem-angle",
-    )
-    val badgeRotation = if (status.status == ModuleStatus.RUNNING) ambientAngle else 0f
+    val ambientAngleState = if (status.status == ModuleStatus.RUNNING) {
+        val spinTransition = rememberInfiniteTransition(label = "hero-emblem-spin")
+        spinTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 18_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "hero-emblem-angle",
+        )
+    } else {
+        null
+    }
 
     DcCard(
         onClick = onOpenDetail,
@@ -422,7 +425,7 @@ private fun ModuleStatusHeroCard(
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .graphicsLayer { rotationZ = badgeRotation }
+                            .graphicsLayer { rotationZ = ambientAngleState?.value ?: 0f }
                             .clip(morphShape)
                             .background(accentColor.copy(alpha = 0.22f)),
                     )
@@ -756,7 +759,7 @@ private fun ActivityRow(
                     horizontalArrangement = Arrangement.spacedBy(DcSpacing.xs),
                 ) {
                     if (entry.kind == ActivityKind.CONNECTION) {
-                        DcStatusDot(color = accent, pulsing = true)
+                        DcStatusDot(color = accent, pulsing = false)
                     }
                     Text(
                         entry.title,
@@ -847,20 +850,20 @@ private fun ExpressiveEntrance(
         }
     }
     val offsetPx = with(LocalDensity.current) { 20.dp.toPx() }
-    val alpha by animateFloatAsState(
+    val alphaState = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = DcMotion.defaultEffects,
         label = "entrance-alpha-$index",
     )
-    val translationY by animateFloatAsState(
+    val translationYState = animateFloatAsState(
         targetValue = if (visible) 0f else offsetPx,
         animationSpec = DcMotion.defaultSpatial,
         label = "entrance-y-$index",
     )
     Box(
         modifier = Modifier.graphicsLayer {
-            this.alpha = alpha
-            this.translationY = translationY
+            alpha = alphaState.value
+            translationY = translationYState.value
         },
     ) {
         content()

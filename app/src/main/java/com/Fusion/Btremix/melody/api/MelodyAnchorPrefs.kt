@@ -37,4 +37,11 @@ object MelodyAnchorPrefs {
      * host APK.
      */
     const val INSTALL_OVERRIDE: String = "host_install_id_override"
+
+    /** Monotonic epoch bumped whenever the user requests a Dex anchor rescan. */
+    const val RESCAN_EPOCH: String = "host_rescan_epoch_v1"
+
+    /** Per-host report key so `com.oplus.wirelesssettings` never clobbers `com.oplus.melody`'s report. */
+    fun reportKey(hostPackage: String): String =
+        if (hostPackage == "com.oplus.melody") REPORT else "${REPORT}_$hostPackage"
 }

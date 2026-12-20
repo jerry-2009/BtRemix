@@ -1,8 +1,11 @@
 package com.Fusion.Btremix.melody.hook.bridge
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.DeadObjectException
 import android.os.Handler
 import android.os.IBinder
@@ -15,6 +18,7 @@ import com.Fusion.Btremix.melody.api.MelodyBridgeResult
 import com.Fusion.Btremix.melody.api.MelodyBundleCodec
 import com.Fusion.Btremix.melody.api.MelodyAncStates
 import com.Fusion.Btremix.melody.api.MelodyAncPolicy
+import com.Fusion.Btremix.melody.api.MelodyAnchorBroadcast
 import com.Fusion.Btremix.melody.api.MelodyBindingsPolicy
 import com.Fusion.Btremix.melody.api.MelodyControlQueryPolicy
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoIdentity
@@ -35,6 +39,7 @@ import com.Fusion.Btremix.melody.api.MelodyWhitelistIdentity
 import com.Fusion.Btremix.melody.api.WireValue
 import com.Fusion.Btremix.melody.bridge.IMelodyBridge
 import com.Fusion.Btremix.melody.bridge.IMelodyBridgeListener
+import com.Fusion.Btremix.melody.hook.MelodyHostAnchorCache
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyHostGate
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
@@ -238,6 +243,8 @@ internal class MelodyBridgeClient(
         onDoorbell(binder, generation, protocol, sender)
     }
 
+    private var clearCacheReceiver: BroadcastReceiver? = null
+
     private val deathRecipient = IBinder.DeathRecipient { onLinkLost("binder_died") }
 
     init {
@@ -327,10 +334,42 @@ internal class MelodyBridgeClient(
         if (started) return
         started = true
         receiver.register(context)
+        registerClearCacheReceiver()
         log.event("melody.bridge.client_started", "side" to SIDE)
         // M5.4b: our process just came up, but the binder can only arrive with the next doorbell - and
         // the sender may be deep in its 30 s keepalive by now. Ask BtRemix for one immediately.
         requestLink("process_start")
+    }
+
+    private fun registerClearCacheReceiver() {
+        if (clearCacheReceiver != null) return
+        val impl = object : BroadcastReceiver() {
+            override fun onReceive(source: Context?, intent: Intent?) {
+                if (intent?.action != MelodyAnchorBroadcast.ACTION_CLEAR_CACHE) return
+                if (!MelodyAnchorBroadcast.isCompatible(intent.getIntExtra(MelodyAnchorBroadcast.EXTRA_PROTOCOL, 0))) {
+                    return
+                }
+                if (Build.VERSION.SDK_INT >= 34) {
+                    val uid = runCatching { sentFromUid }.getOrDefault(-1)
+                    if (uid > 0) {
+                        val pkgs = runCatching { context.packageManager.getPackagesForUid(uid) }.getOrNull()
+                        if (pkgs != null && !pkgs.contains(MelodyDoorbellProtocol.MODULE_PACKAGE)) return
+                    }
+                }
+                val info = context.applicationInfo
+                val dirs = listOfNotNull(info.dataDir, info.deviceProtectedDataDir).distinct()
+                MelodyHostAnchorCache.clearAll(dirs)
+                log.event("melody.anchor.cache_cleared", "host" to context.packageName)
+            }
+        }
+        val registered = runCatching {
+            context.registerReceiver(
+                impl,
+                IntentFilter(MelodyAnchorBroadcast.ACTION_CLEAR_CACHE),
+                Context.RECEIVER_EXPORTED,
+            )
+        }.isSuccess
+        if (registered) clearCacheReceiver = impl
     }
 
     /**
@@ -364,6 +403,8 @@ internal class MelodyBridgeClient(
     fun stop() {
         started = false
         receiver.unregister()
+        clearCacheReceiver?.let { runCatching { context.unregisterReceiver(it) } }
+        clearCacheReceiver = null
         unlinkCurrent()
         synchronized(lock) {
             service = null
@@ -903,7 +944,7 @@ internal class MelodyBridgeClient(
 
     fun execute(mac: String, actionId: String, args: Map<String, StateValue> = emptyMap()): Int {
         val key = MelodyMac.normalize(mac)
-        val code = call("execute") { bridge ->
+        val code = call("execute", EXECUTE_CALL_TIMEOUT_MS) { bridge ->
             bridge.execute(key, actionId, MelodyBundleCodec.encodeArgs(args))
         } ?: MelodyBridgeResult.ERROR_SESSION_UNAVAILABLE
         log.event(
@@ -1124,6 +1165,9 @@ internal class MelodyBridgeClient(
 
         /** Plan §6: `execute`/`snapshot` answer within ~2s or degrade; the panel must never block on us. */
         const val CALL_TIMEOUT_MS = 2_000L
+
+        /** RFCOMM SET ACK + post-write GET readback can exceed 2s on real Bluetooth links. */
+        const val EXECUTE_CALL_TIMEOUT_MS = 5_000L
 
         /**
          * Provider path budget (Spec §5.5 "短超时 IPC（< 50 ms）"): the provider runs on a host thread the

@@ -99,7 +99,7 @@ fun DcCard(
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
         val pressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
+        val scale = animateFloatAsState(
             targetValue = if (pressed) 0.975f else 1f,
             animationSpec = DcMotion.fastSpatial,
             label = "dc-card-scale",
@@ -112,8 +112,8 @@ fun DcCard(
         Surface(
             onClick = onClick,
             modifier = modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scale.value
+                scaleY = scale.value
             },
             shape = RoundedCornerShape(corner),
             color = animatedColor,
@@ -227,7 +227,7 @@ fun DcStatTile(
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
         val pressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
+        val scale = animateFloatAsState(
             targetValue = if (pressed) 0.95f else 1f,
             animationSpec = DcMotion.fastSpatial,
             label = "dc-stat-scale",
@@ -240,8 +240,8 @@ fun DcStatTile(
         Surface(
             onClick = onClick,
             modifier = modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scale.value
+                scaleY = scale.value
             },
             shape = RoundedCornerShape(corner),
             color = animatedContainer,
@@ -277,7 +277,7 @@ fun DcStatusDot(
         ) {
             if (pulsing) {
                 val pulse = rememberInfiniteTransition(label = "dc-status-pulse")
-                val haloScale by pulse.animateFloat(
+                val haloScale = pulse.animateFloat(
                     initialValue = 0.65f,
                     targetValue = 1.9f,
                     animationSpec = infiniteRepeatable(
@@ -286,7 +286,7 @@ fun DcStatusDot(
                     ),
                     label = "dc-status-pulse-scale",
                 )
-                val haloAlpha by pulse.animateFloat(
+                val haloAlpha = pulse.animateFloat(
                     initialValue = 0.5f,
                     targetValue = 0f,
                     animationSpec = infiniteRepeatable(
@@ -299,9 +299,9 @@ fun DcStatusDot(
                     Modifier
                         .size(8.dp)
                         .graphicsLayer {
-                            scaleX = haloScale
-                            scaleY = haloScale
-                            alpha = haloAlpha
+                            scaleX = haloScale.value
+                            scaleY = haloScale.value
+                            alpha = haloAlpha.value
                         }
                         .clip(CircleShape)
                         .background(animatedColor),

@@ -3,7 +3,8 @@ package com.Fusion.Btremix.melody.hook.injection
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.Fusion.Btremix.melody.api.MelodyControlQueryPolicy
+import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
+import com.Fusion.Btremix.melody.api.MelodyEarphoneProjection
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyAnchorSession
@@ -62,8 +63,11 @@ internal class MelodyAncRefreshInjection(
     @Volatile
     private var listenerRegistered = false
 
-    /** Last projected index per MAC: a push that does not change it is not worth any UI work. */
-    private val lastIndexByMac = ConcurrentHashMap<String, Int>()
+    /** Last projected state fingerprint per MAC: re-emit on connection, battery, or ANC changes. */
+    private val lastProjectionByMac = ConcurrentHashMap<String, String>()
+
+    /** Last projected ANC index per MAC: only re-render detail/OneSpace VOs when the mode index moves. */
+    private val lastAncIndexByMac = ConcurrentHashMap<String, Int>()
 
     /** Resolved `LiveData` setters per concrete class (`emptyList` = looked up, nothing matched). */
     private val cachedSetters = ConcurrentHashMap<Class<*>, List<Method>>()
@@ -180,9 +184,21 @@ internal class MelodyAncRefreshInjection(
      * once armed nothing else in this class depends on a UI surface existing.
      */
     private fun arm() {
-        val client = MelodyBridgeClients.existing()
+        val client = MelodyBridgeClients.existing() ?: run {
+            val app = runCatching {
+                Class.forName("android.app.ActivityThread")
+                    .getMethod("currentApplication")
+                    .invoke(null) as? android.app.Application
+            }.getOrNull()
+            if (app != null) {
+                runCatching { MelodyBridgeClients.getOrCreate(app, log) }.getOrNull()
+            } else {
+                null
+            }
+        }
         if (client != null) {
             ensureListener(client)
+            scheduleRefresh()
             return
         }
         if (armAttempts >= MAX_ARM_ATTEMPTS) return
@@ -224,41 +240,62 @@ internal class MelodyAncRefreshInjection(
         val managedSet = managed.map(MelodyMac::normalize).toSet()
         var activeReposted = false
         for (mac in managedSet) {
-            if (!MelodyControlQueryPolicy.isOnline(client.lifecycleFast(mac))) {
-                lastIndexByMac.remove(mac)
-                continue
+            val projection = client.earphoneFast(mac) ?: run {
+                val previous = lastProjectionByMac[mac] ?: continue
+                if (!previous.startsWith("${MelodyDeviceInfoProjection.STATE_CONNECTED}|")) continue
+                MelodyEarphoneProjection(
+                    connectionState = MelodyDeviceInfoProjection.STATE_DISCONNECTED,
+                    headsetState = MelodyDeviceInfoProjection.STATE_DISCONNECTED,
+                    aclState = MelodyDeviceInfoProjection.STATE_DISCONNECTED,
+                    a2dpState = MelodyDeviceInfoProjection.STATE_DISCONNECTED,
+                    capabilityReady = null,
+                    battery = null,
+                    noiseModeIndex = null,
+                )
             }
-            val index = client.currentAncIndexFast(mac) ?: continue
-            if (lastIndexByMac.put(mac, index) == index) continue
+            val fingerprint = melodyProjectionFingerprint(projection)
+            if (lastProjectionByMac.put(mac, fingerprint) == fingerprint) continue
             // The main process has no ANC preference of its own, but the card model maps this DTO
             // LiveData, so the re-emit must happen there too - not only where a page is resumed.
-            val perMac = reemitEarphoneLiveData(mac, index)
+            val perMac = reemitEarphoneLiveData(mac, projection)
             // The desktop card (`MelodyCardDataSender` -> `n7/f`) and the health modules observe the
             // *active earphone* LiveData `p()`, which is not keyed by MAC and therefore has no
             // `A/L/x(mac)` counterpart. Re-post it once per pass, on the first MAC that moved.
             val active = if (activeReposted) {
                 0
             } else {
-                reemitActiveEarphoneLiveData(mac, index).also { if (it > 0) activeReposted = true }
+                reemitActiveEarphoneLiveData(mac, projection).also { if (it > 0) activeReposted = true }
             }
             var changed = 0
-            for (reference in snapshot(detailItems)) {
-                val item = reference.get() ?: continue
-                if (macFor(item, managedSet) != mac) continue
-                if (refreshDetailItem(item, index)) changed++
+            val index = projection.noiseModeIndex
+            val ancChanged = if (projection.connected && index != null) {
+                lastAncIndexByMac.put(mac, index) != index
+            } else {
+                if (!projection.connected) lastAncIndexByMac.remove(mac)
+                false
             }
-            for (reference in snapshot(oneSpaceFragments)) {
-                val fragment = reference.get() ?: continue
-                if (macFor(fragment, managedSet) != mac) continue
-                if (refreshOneSpace(fragment, mac, index)) changed++
+            if (ancChanged && index != null) {
+                for (reference in snapshot(detailItems)) {
+                    val item = reference.get() ?: continue
+                    if (macFor(item, managedSet) != mac) continue
+                    if (refreshDetailItem(item, index)) changed++
+                }
+                for (reference in snapshot(oneSpaceFragments)) {
+                    val fragment = reference.get() ?: continue
+                    if (macFor(fragment, managedSet) != mac) continue
+                    if (refreshOneSpace(fragment, mac, index)) changed++
+                }
             }
             // The device-centre card's row is stored in the SDK repository; replay the host's own
-            // "restore + publish" path so it carries the projected index instead of the empty one.
-            runCatching { onProjectionChanged?.invoke(mac) }
+            // "restore + publish" path whenever the connected device projects an ANC index.
+            if (projection.connected && index != null) {
+                runCatching { onProjectionChanged?.invoke(mac) }
+            }
             log.event(
                 "melody.anc.refreshed",
                 "mac" to mac,
-                "index" to index,
+                "state" to projection.connectionState,
+                "index" to (index ?: -1),
                 "changed" to changed,
                 // Which LiveData actually accepted a re-post. `postValue`/`setValue` are *protected*
                 // on `LiveData`, so a `Class.getMethod` lookup on them always misses; when both are
@@ -272,14 +309,7 @@ internal class MelodyAncRefreshInjection(
         }
     }
 
-    /**
-     * Re-posts the repository's per-MAC `EarphoneDTO` LiveData so the host's own observers rebuild every
-     * derived view-model (`Ba/z` for the detail page and OneSpace, and whatever the card model maps from
-     * the DTO). That is the host's normal "device data changed" path - the piece M3.4/M5 removed by
-     * suppressing the official session. The value re-posted is the host's own current object, so the
-     * only thing that changes is that our hooked getters are read again.
-     */
-    private fun reemitEarphoneLiveData(mac: String, index: Int): Int {
+    private fun reemitEarphoneLiveData(mac: String, projection: MelodyEarphoneProjection): Int {
         val repoClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.EARPHONE_REPOSITORY, loader) ?: return 0
         val repo = repoInstance(repoClass) ?: return 0
         val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
@@ -290,17 +320,12 @@ internal class MelodyAncRefreshInjection(
                 method.isAccessible = true
                 method.invoke(repo, mac)
             }.getOrNull() ?: continue
-            if (repost(live, seen, mac, index)) posted++
+            if (repost(live, seen, mac, projection)) posted++
         }
         return posted
     }
 
-    /**
-     * Re-posts the repository's **active earphone** LiveData (`p()`): the desktop card's data sender and
-     * several health modules observe it instead of a per-MAC getter, so without this re-post the card
-     * keeps the DTO it received before the redirected write.
-     */
-    private fun reemitActiveEarphoneLiveData(mac: String, index: Int): Int {
+    private fun reemitActiveEarphoneLiveData(mac: String, projection: MelodyEarphoneProjection): Int {
         val repoClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.EARPHONE_REPOSITORY, loader) ?: return 0
         val repo = repoInstance(repoClass) ?: return 0
         val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
@@ -311,28 +336,15 @@ internal class MelodyAncRefreshInjection(
                 method.isAccessible = true
                 method.invoke(repo)
             }.getOrNull() ?: continue
-            if (repost(live, seen, mac, index)) posted++
+            if (repost(live, seen, mac, projection)) posted++
         }
         return posted
     }
 
-    /**
-     * Puts the LiveData's own current value back through its setter, so every observer re-runs its map
-     * and re-reads our hooked DTO getters. Returns whether the post was issued.
-     *
-     * The host's `androidx.lifecycle` is R8-processed, so **no name survives**: on 17.6.3
-     * `LiveData.getValue` is `d()`, `setValue` is `l()` and `postValue` is `j()`. Name lookups (and
-     * `Class.getMethod`, which also misses protected methods) therefore always fail, which is what made
-     * the first two versions of this re-emit silently post nothing (`melody.anc.refreshed reemit=0`).
-     * Everything here is resolved by shape instead: the value by the most-derived no-arg `()Object`
-     * method, the two setters by the fingerprint of the obfuscated `LiveData` class itself (exactly two
-     * `(Object) -> void` methods declared next to a `() -> Object` getter). Reflection-only: the module
-     * cannot compile against `androidx.lifecycle`.
-     */
-    private fun repost(live: Any, seen: MutableSet<Any>, mac: String, index: Int): Boolean {
+    private fun repost(live: Any, seen: MutableSet<Any>, mac: String, projection: MelodyEarphoneProjection): Boolean {
         if (!seen.add(live)) return false
         val value = currentValue(live) ?: return false
-        val emitted = projectedCopy(value, mac, index) ?: value
+        val emitted = projectedCopy(value, mac, projection) ?: value
         val setters = settersOf(live.javaClass) ?: return false
         var posted = false
         for (setter in setters) {
@@ -342,21 +354,7 @@ internal class MelodyAncRefreshInjection(
         return posted
     }
 
-    /**
-     * A **copy** of [value] whose real `noiseReductionModeIndex` field carries [index].
-     *
-     * Re-posting the LiveData's own current object is not enough: the host guards its streams against
-     * duplicates (`r7/e.b` = `Transformations.distinctUntilChanged`, and `y8/k.m(T)` returns `false`
-     * when the new value is the same instance), and `EarphoneDTO.equals` is a field-hash compare
-     * (`common.data.a` / BaseBean). With identical fields the emission is swallowed and no observer
-     * rebuilds, which is exactly the "`reemit=1` but nothing repaints" symptom.
-     *
-     * `noiseReductionModeIndex` is the same value our hooked getter already projects, so stamping it
-     * keeps the object self-consistent (and any host code that reads the field directly sees the same
-     * answer as the getter). The copy is only made for the MAC that actually moved; fail-open returns
-     * `null` and the caller posts the original instance.
-     */
-    private fun projectedCopy(value: Any?, mac: String, index: Int): Any? {
+    private fun projectedCopy(value: Any?, mac: String, projection: MelodyEarphoneProjection): Any? {
         if (value == null) return null
         val cls = dtoClass ?: return null
         if (!cls.isInstance(value)) return null
@@ -364,12 +362,45 @@ internal class MelodyAncRefreshInjection(
         if (valueMac != mac) return null
         val copy = Reflect.call(value, "clone") ?: return null
         if (copy === value) return null
-        if (!Reflect.writeField(copy, arrayOf(FIELD_NOISE_INDEX), index)) {
+        var stamped = false
+        stamped = stampInt(copy, "setConnectionState", "connectionState", projection.connectionState) || stamped
+        stamped = stampInt(copy, "setHeadsetConnectionState", "headsetConnectionState", projection.headsetState) || stamped
+        stamped = stampInt(copy, "setAclConnectionState", "aclConnectionState", projection.aclState) || stamped
+        stamped = stampInt(copy, "setA2dpConnectionState", "a2dpConnectionState", projection.a2dpState) || stamped
+        projection.battery?.let { battery ->
+            battery.left?.let { left ->
+                stamped = stampInt(copy, "setLeftBattery", "leftBattery", left) || stamped
+                stamped = stampInt(copy, "setHeadsetLeftBattery", "headsetLeftBattery", left) || stamped
+            }
+            battery.right?.let { right ->
+                stamped = stampInt(copy, "setRightBattery", "rightBattery", right) || stamped
+                stamped = stampInt(copy, "setHeadsetRightBattery", "headsetRightBattery", right) || stamped
+            }
+            battery.box?.let { box ->
+                stamped = stampInt(copy, "setBoxBattery", "boxBattery", box) || stamped
+                stamped = stampInt(copy, "setHeadsetBoxBattery", "headsetBoxBattery", box) || stamped
+            }
+            stamped = stampBoolean(copy, "setBatteryInfoReceived", "batteryInfoReceived", true) || stamped
+        }
+        projection.capabilityReady?.let { ready ->
+            stamped = stampBoolean(copy, "setCapabilityReady", "capabilityReady", ready) || stamped
+            stamped = stampBoolean(copy, "setCapabilityReady", "isCapabilityReady", ready) || stamped
+        }
+        projection.noiseModeIndex?.let { index ->
+            stamped = Reflect.writeField(copy, arrayOf(FIELD_NOISE_INDEX), index) || stamped
+        }
+        if (!stamped) {
             noteCopySkip(mac, "field")
             return null
         }
         return copy
     }
+
+    private fun stampInt(target: Any, setter: String, field: String, value: Int): Boolean =
+        Reflect.invokeSingleArg(target, setter, value) || Reflect.writeField(target, arrayOf(field), value)
+
+    private fun stampBoolean(target: Any, setter: String, field: String, value: Boolean): Boolean =
+        Reflect.invokeSingleArg(target, setter, value) || Reflect.writeField(target, arrayOf(field), value)
 
     /** One line per MAC when a stamped copy could not be built, so a silent fallback is visible. */
     private fun noteCopySkip(mac: String, reason: String) {
@@ -570,3 +601,6 @@ internal class MelodyAncRefreshInjection(
         const val MAX_ARM_ATTEMPTS = 80
     }
 }
+
+internal fun melodyProjectionFingerprint(projection: MelodyEarphoneProjection): String =
+    "${projection.connectionState}|${projection.battery?.left}/${projection.battery?.right}/${projection.battery?.box}|${projection.noiseModeIndex}"

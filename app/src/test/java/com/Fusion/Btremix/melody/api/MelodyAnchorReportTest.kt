@@ -122,4 +122,12 @@ class MelodyAnchorReportTest {
         assertFalse(MelodyAnchorBroadcast.isRelocatableHostClass("java.util.UUID"))
         assertFalse(MelodyAnchorBroadcast.isRelocatableHostClass("com.google.gson.Gson"))
     }
+
+    @Test
+    fun reportKey_isolatesMelodyFromWirelessSettings() {
+        assertEquals(MelodyAnchorPrefs.REPORT, MelodyAnchorPrefs.reportKey("com.oplus.melody"))
+        val settingsKey = MelodyAnchorPrefs.reportKey("com.oplus.wirelesssettings")
+        assertTrue(settingsKey != MelodyAnchorPrefs.REPORT)
+        assertTrue(settingsKey.contains("com.oplus.wirelesssettings"))
+    }
 }

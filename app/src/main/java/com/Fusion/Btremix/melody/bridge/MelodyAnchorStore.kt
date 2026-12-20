@@ -15,9 +15,9 @@ import com.Fusion.Btremix.melody.api.MelodyAnchorReport
  */
 object MelodyAnchorStore {
 
-    fun read(context: Context): MelodyAnchorReport? {
+    fun read(context: Context, hostPackage: String = "com.oplus.melody"): MelodyAnchorReport? {
         val prefs = context.getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
-        return MelodyAnchorReport.decode(prefs.getString(MelodyAnchorPrefs.REPORT, null))
+        return MelodyAnchorReport.decode(prefs.getString(MelodyAnchorPrefs.reportKey(hostPackage), null))
     }
 
     /** Merges one process report into the persisted report and returns the merged value. */
@@ -29,7 +29,8 @@ object MelodyAnchorStore {
         processReport: MelodyAnchorProcessReport,
     ): MelodyAnchorReport {
         val prefs = context.getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
-        val existing = MelodyAnchorReport.decode(prefs.getString(MelodyAnchorPrefs.REPORT, null))
+        val key = MelodyAnchorPrefs.reportKey(hostPackage)
+        val existing = MelodyAnchorReport.decode(prefs.getString(key, null))
         val merged = MelodyAnchorReport.merge(
             existing = existing,
             installId = installId,
@@ -37,7 +38,7 @@ object MelodyAnchorStore {
             version = version,
             processReport = processReport,
         )
-        prefs.edit().putString(MelodyAnchorPrefs.REPORT, MelodyAnchorReport.encode(merged)).apply()
+        prefs.edit().putString(key, MelodyAnchorReport.encode(merged)).apply()
         return merged
     }
 
@@ -46,9 +47,16 @@ object MelodyAnchorStore {
      * again). Used by the "重新扫描锚点" action; an update prompt is raised again because the tracker's
      * seen fingerprint is cleared by [MelodyHostUpdateTracker.requestRescan].
      */
-    fun clear(context: Context) {
-        context.getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
-            .edit().remove(MelodyAnchorPrefs.REPORT).apply()
+    fun clear(context: Context, hostPackage: String? = null) {
+        val editor = context.getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE).edit()
+        if (hostPackage == null) {
+            MelodyAnchorBroadcast.TRUSTED_HOSTS.forEach { host ->
+                editor.remove(MelodyAnchorPrefs.reportKey(host))
+            }
+        } else {
+            editor.remove(MelodyAnchorPrefs.reportKey(hostPackage))
+        }
+        editor.apply()
     }
 
     /** The anchor ids that failed to resolve in [report] for the given process, if any. */

@@ -175,8 +175,21 @@ internal class MelodyAncCardMenuInjection(
      *
      * Fail-open: any missing anchor or null row simply returns.
      */
+    private fun resolveApplication(): Application? {
+        application?.let { return it }
+        val current = runCatching {
+            val activityThread = Class.forName("android.app.ActivityThread")
+            activityThread.getMethod("currentApplication").invoke(null) as? Application
+        }.getOrNull()
+        if (current != null) {
+            application = current
+            log.event("melody.anc.card.application", "class" to current.javaClass.name, "source" to "thread")
+        }
+        return current
+    }
+
     fun republish(mac: String) {
-        val app = application ?: return noteSkip(mac, "app")
+        val app = resolveApplication() ?: return noteSkip(mac, "app")
         val row = runCatching { findRow(mac) }.getOrNull() ?: return noteSkip(mac, "row")
         val restore = runCatching { restoreMethod(row) }.getOrNull() ?: return noteSkip(mac, "restore")
         // `i9/c.d` is `void`: `invoke` returns null even on success, so the result must be judged by

@@ -47,7 +47,7 @@ internal object MelodyAnchorSession {
         val hostPackage: String,
         val installId: String,
         val lookup: DexAnchorLookup,
-        val cached: Map<String, MelodyAnchorEntry>,
+        val cached: Map<String, List<MelodyAnchorEntry>>,
         val specs: Map<String, MelodyAnchorSpec>,
     ) {
         /** Class names already resolved this process, per anchor id. */
@@ -116,7 +116,7 @@ internal object MelodyAnchorSession {
         apkPath: String?,
         lookupFactory: (String) -> DexAnchorLookup = { DexKitAnchorLookup(it) },
     ) {
-        val cachedSameInstall = cached?.anchors?.associateBy { it.id }.orEmpty()
+        val cachedSameInstall = cached?.anchors?.groupBy { it.id }.orEmpty()
         val lookup: DexAnchorLookup = if (apkPath.isNullOrBlank()) {
             NoDexAnchorLookup
         } else {
@@ -175,6 +175,20 @@ internal object MelodyAnchorSession {
         lookup: DexAnchorLookup,
         cached: Map<String, MelodyAnchorEntry> = emptyMap(),
         log: MelodyLog = MelodyLog(null),
+    ) = beginForTestMulti(
+        specs = specs,
+        loader = loader,
+        lookup = lookup,
+        cached = cached.mapValues { listOf(it.value) },
+        log = log,
+    )
+
+    internal fun beginForTestMulti(
+        specs: List<MelodyAnchorSpec>,
+        loader: ClassLoader,
+        lookup: DexAnchorLookup,
+        cached: Map<String, List<MelodyAnchorEntry>> = emptyMap(),
+        log: MelodyLog = MelodyLog(null),
     ) {
         state = State(
             log = log,
@@ -214,7 +228,7 @@ internal object MelodyAnchorSession {
         val names = resolve(spec, current, loader) ?: return emptyList()
         return names.mapNotNull { name ->
             val cls = loadCandidate(name, loader) ?: return@mapNotNull null
-            val method = methodOf(cls, spec, cachedMethodName(current, spec.id), loader, 0) ?: return@mapNotNull null
+            val method = methodOf(cls, spec, cachedMethodName(current, spec.id, name), loader, 0) ?: return@mapNotNull null
             Anchor(cls, method)
         }
     }
@@ -236,14 +250,36 @@ internal object MelodyAnchorSession {
         }
 
         // 1. persisted cache for the same install fingerprint.
-        val cached = current.cached[spec.id]
-        if (cached != null && !cached.missing) {
-            val cls = cached.className?.let { loadCandidate(it, loader) }
-            if (cls != null &&
-                (!spec.methodAnchor || methodOf(cls, spec, cached.methodName, loader, 0) != null) &&
-                (spec.methodAnchor || matchesShape(cls, spec, loader))
-            ) {
-                return record(current, spec, listOf(cls.name), MelodyAnchorLevel.Cache, listOf(cached.methodName))
+        val cachedEntries = current.cached[spec.id]
+        if (!cachedEntries.isNullOrEmpty()) {
+            if (cachedEntries.all { it.missing }) {
+                current.resolved[spec.id] = emptyList()
+                current.entries += MelodyAnchorEntry(spec.id, null, null, MelodyAnchorLevel.Missing)
+                current.log.event(
+                    "melody.anchor.hit",
+                    "hook" to spec.id,
+                    "level" to MelodyAnchorLevel.Cache.wire,
+                    "class" to "-",
+                    "method" to "-",
+                )
+                return null
+            }
+            val validNames = ArrayList<String>()
+            val validMethods = ArrayList<String?>()
+            for (entry in cachedEntries) {
+                if (entry.missing) continue
+                val cls = entry.className?.let { loadCandidate(it, loader) } ?: continue
+                if (spec.methodAnchor) {
+                    val method = methodOf(cls, spec, entry.methodName, loader, 0) ?: continue
+                    validNames += cls.name
+                    validMethods += method.name
+                } else if (matchesShape(cls, spec, loader)) {
+                    validNames += cls.name
+                    validMethods += entry.methodName
+                }
+            }
+            if (validNames.isNotEmpty() && (spec.allowMultiple || validNames.size == 1)) {
+                return record(current, spec, validNames, MelodyAnchorLevel.Cache, validMethods)
             }
         }
 
@@ -440,7 +476,11 @@ internal object MelodyAnchorSession {
         return false
     }
 
-    private fun cachedMethodName(current: State?, id: String): String? = current?.cached?.get(id)?.methodName
+    private fun cachedMethodName(current: State?, id: String, className: String): String? {
+        val entries = current?.cached?.get(id) ?: return null
+        return entries.firstOrNull { it.className == className }?.methodName
+            ?: entries.firstOrNull()?.methodName
+    }
 
     /** Baseline names are our own constants; no prefix filter applies. */
     private fun loadBaseline(name: String, loader: ClassLoader): Class<*>? =

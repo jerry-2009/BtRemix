@@ -58,12 +58,15 @@ class MelodyHostAnchorsReceiver : BroadcastReceiver() {
                 version = version,
                 processReport = processReport,
             )
-            if (version != null) {
-                context.applicationContext
+            if (hostPackage == "com.oplus.melody" && version != null) {
+                val prefs = context.applicationContext
                     .getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(MelodyAnchorPrefs.REPORT_VERSION, version)
-                    .apply()
+                val editor = prefs.edit().putString(MelodyAnchorPrefs.REPORT_VERSION, version)
+                if (prefs.getString(MelodyAnchorPrefs.SEEN_INSTALL, null) == "") {
+                    editor.remove(MelodyAnchorPrefs.SEEN_INSTALL)
+                        .putString(MelodyAnchorPrefs.SEEN_VERSION, version)
+                }
+                editor.apply()
             }
         }.onFailure {
             log.warn("melody.host.anchors_store_failed", it)

@@ -1,6 +1,5 @@
 package com.Fusion.Btremix.melody.hook.injection
 
-import android.os.SystemClock
 import com.Fusion.Btremix.melody.api.MelodyAncNoiseIndex
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyAnchorSession
@@ -42,10 +41,6 @@ internal class MelodyAncNoiseInfoInjection(
     @Volatile
     private var lastAmbiguous = -1
 
-    /** Short-lived resolution cache: the getter is read while the card is built, in bursts. */
-    @Volatile
-    private var cached: Pair<Long, MelodyAncNoiseIndex.Target?>? = null
-
     fun install() {
         val cls = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.BTSDK_NOISE_INFO, loader)
         if (cls == null) {
@@ -71,14 +66,11 @@ internal class MelodyAncNoiseInfoInjection(
 
     /** The projected index for the managed device, or `null` when the host's own value must stand. */
     private fun target(): MelodyAncNoiseIndex.Target? {
-        val now = SystemClock.elapsedRealtime()
-        cached?.let { (stamp, value) -> if (now - stamp <= RESOLVE_TTL_MS) return value }
         val client = MelodyBridgeClients.existing() ?: return null
         val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList())
         val resolved = MelodyAncNoiseIndex.resolve(managed) { mac ->
             runCatching { client.currentAncIndexFast(mac) }.getOrNull()
         }
-        cached = now to resolved
         if (resolved == null) {
             noteAmbiguous(managed.map { it.trim() }.distinct().size)
             return null
@@ -110,8 +102,5 @@ internal class MelodyAncNoiseInfoInjection(
         const val HOOK = "inject.anc_noiseinfo"
         const val INFO_CLASS = "com.oplus.melody.btsdk.api.data.CurrentNoiseModeInfo"
         const val GETTER = "getCurrentNoiseReductionModeIndex"
-
-        /** Same short window the other hot-projection hooks use; a card build is a burst of reads. */
-        const val RESOLVE_TTL_MS = 1_000L
     }
 }

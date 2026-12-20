@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.ui.theme
 
 import android.graphics.Matrix
+import android.graphics.Path
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,24 +82,61 @@ private val polygonCache: Map<ExpressiveShapeKind, RoundedPolygon> =
     ExpressiveShapeKind.entries.associateWith(::buildPolygon)
 
 /**
- * Compose [Shape] that draws a frame of a [Morph] between two normalized [RoundedPolygon]s.
+ * Cached resting [Shape] for one [ExpressiveShapeKind], skipping path generation across recompositions.
  */
-class MorphPolygonShape(
-    private val morph: Morph,
-    private val percentage: Float,
+data class StaticPolygonShape(
+    private val kind: ExpressiveShapeKind,
 ) : Shape {
     private val matrix = Matrix()
+    private val cachedPath = Path()
+    private var lastWidth = -1f
+    private var lastHeight = -1f
 
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val path = morph.toPath(progress = percentage)
-        matrix.reset()
-        matrix.setScale(size.width, size.height)
-        path.transform(matrix)
-        return Outline.Generic(path.asComposePath())
+        if (size.width != lastWidth || size.height != lastHeight) {
+            lastWidth = size.width
+            lastHeight = size.height
+            polygonCache.getValue(kind).toPath(cachedPath)
+            matrix.reset()
+            matrix.setScale(size.width, size.height)
+            cachedPath.transform(matrix)
+        }
+        return Outline.Generic(cachedPath.asComposePath())
+    }
+}
+
+/**
+ * Compose [Shape] that draws a frame of a [Morph] between two normalized [RoundedPolygon]s.
+ */
+data class MorphPolygonShape(
+    private val morph: Morph,
+    private val percentage: Float,
+) : Shape {
+    private val matrix = Matrix()
+    private val cachedPath = Path()
+    private var lastWidth = -1f
+    private var lastHeight = -1f
+    private var lastPercentage = Float.NaN
+
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        if (size.width != lastWidth || size.height != lastHeight || percentage != lastPercentage) {
+            lastWidth = size.width
+            lastHeight = size.height
+            lastPercentage = percentage
+            morph.toPath(progress = percentage, path = cachedPath)
+            matrix.reset()
+            matrix.setScale(size.width, size.height)
+            cachedPath.transform(matrix)
+        }
+        return Outline.Generic(cachedPath.asComposePath())
     }
 }
 
@@ -124,5 +162,10 @@ fun rememberExpressiveMorphShape(target: ExpressiveShapeKind): Shape {
         }
     }
 
-    return MorphPolygonShape(morph = morph, percentage = progress.value)
+    return if (previous == target && !progress.isRunning) {
+        remember(target) { StaticPolygonShape(target) }
+    } else {
+        val percentage = progress.value
+        remember(morph, percentage) { MorphPolygonShape(morph = morph, percentage = percentage) }
+    }
 }

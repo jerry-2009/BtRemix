@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.Fusion.Btremix.MainActivity
 import com.Fusion.Btremix.R
+import com.Fusion.Btremix.melody.api.MelodyAnchorBroadcast
 import com.Fusion.Btremix.melody.api.MelodyAnchorPrefs
 import com.Fusion.Btremix.melody.api.MelodyAnchorReport
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,12 @@ object MelodyHostUpdateTracker {
         cancelNotification(app)
     }
 
+    /** Monotonic epoch bumped whenever the user requests a Dex anchor rescan. */
+    fun rescanEpoch(context: Context): Long =
+        context.applicationContext
+            .getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
+            .getLong(MelodyAnchorPrefs.RESCAN_EPOCH, 0L)
+
     /**
      * Drops the persisted anchor report and the seen version so the next host start re-scans with DexKit.
      * The prompt returns to the "waiting for the host" state.
@@ -108,9 +115,20 @@ object MelodyHostUpdateTracker {
         app.getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
             .edit()
             .putString(MelodyAnchorPrefs.SEEN_INSTALL, RESCAN_PENDING)
+            .putLong(MelodyAnchorPrefs.RESCAN_EPOCH, System.currentTimeMillis())
             .remove(MelodyAnchorPrefs.REPORT_VERSION)
             .remove(MelodyAnchorPrefs.NOTIFIED_VERSION)
             .apply()
+        MelodyAnchorBroadcast.TRUSTED_HOSTS.forEach { hostPackage ->
+            runCatching {
+                app.sendBroadcast(
+                    Intent(MelodyAnchorBroadcast.ACTION_CLEAR_CACHE)
+                        .setPackage(hostPackage)
+                        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        .putExtra(MelodyAnchorBroadcast.EXTRA_PROTOCOL, MelodyAnchorBroadcast.PROTOCOL),
+                )
+            }
+        }
         refresh(app)
     }
 

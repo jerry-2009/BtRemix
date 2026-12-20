@@ -292,4 +292,43 @@ class MelodyAnchorSessionTest {
         assertEquals(1, lookup.calls)
         MelodyAnchorSession.finish()
     }
+
+    @Test
+    fun cachedMissingForSameInstall_skipsDexKit() {
+        val lookup = FakeLookup(mapOf("a" to listOf("com.oplus.test.AlphaTarget")))
+        MelodyAnchorSession.beginForTest(
+            specs = listOf(spec("a", listOf("com.oplus.gone.Nope"))),
+            loader = javaClass.classLoader,
+            lookup = lookup,
+            cached = mapOf("a" to MelodyAnchorEntry("a", null, null, MelodyAnchorLevel.Missing)),
+        )
+
+        assertTrue(MelodyAnchorSession.classes("a").isEmpty())
+        assertEquals(0, lookup.calls)
+        val report = requireNotNull(MelodyAnchorSession.finish())
+        assertEquals(MelodyAnchorLevel.Missing, report.anchors.single().level)
+    }
+
+    @Test
+    fun cachedAllowMultiple_reusesAllEntriesWithoutDexKit() {
+        val lookup = FakeLookup(emptyMap())
+        MelodyAnchorSession.beginForTestMulti(
+            specs = listOf(spec("a", listOf("com.oplus.gone.Nope"), allowMultiple = true)),
+            loader = javaClass.classLoader,
+            lookup = lookup,
+            cached = mapOf(
+                "a" to listOf(
+                    MelodyAnchorEntry("a", "com.oplus.test.AlphaTarget", null, MelodyAnchorLevel.Dexkit),
+                    MelodyAnchorEntry("a", "com.oplus.test.BetaTarget", null, MelodyAnchorLevel.Dexkit),
+                ),
+            ),
+        )
+
+        val names = MelodyAnchorSession.classes("a").map { it.name }
+        assertEquals(listOf("com.oplus.test.AlphaTarget", "com.oplus.test.BetaTarget"), names)
+        assertEquals(0, lookup.calls)
+        val report = requireNotNull(MelodyAnchorSession.finish())
+        assertEquals(2, report.anchors.size)
+        assertTrue(report.anchors.all { it.level == MelodyAnchorLevel.Cache })
+    }
 }
