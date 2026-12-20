@@ -1,0 +1,21 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc.btdsl.json5"
+    ],
+    "$params": {
+        "id": "iqoo.tws.1",
+        "brand": "iQOO",
+        "model": "iQOO TWS 1",
+        "profile": "family",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^iQOO[ _-]*TWS[ _-]*1$",
+                "priority": 140
+            }
+        ]
+    }
+}

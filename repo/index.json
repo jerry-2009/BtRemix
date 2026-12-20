@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T15:05:30Z",
+  "updatedAt": "2026-12-20T16:40:35Z",
   "drivers": [
     {
       "id": "cleer.v5.driver",
@@ -39,6 +39,18 @@
       "url": "drivers/sony.tandem.driver/sony.tandem.driver-1.0.1.drpkg",
       "sha256": "18669e73f99eb66f02b6da9351efb22adaca091f6aca1df930e5374534841732",
       "sizeBytes": 6503,
+      "driverFormat": 1,
+      "minRuntime": null
+    },
+    {
+      "id": "vivo.gaia.driver",
+      "displayName": "vivo / iQOO TWS GAIA",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "RFCOMM GAIA 001B 电量和三态降噪，支持 v3 与 v4 配置。",
+      "url": "drivers/vivo.gaia.driver/vivo.gaia.driver-1.0.0.drpkg",
+      "sha256": "0af040f1a0ddf61022ce072112cab61acc67cb784d656d1f92797755f637dff2",
+      "sizeBytes": 2124,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -581,6 +593,159 @@
       "url": "devices/sony.audio/sony.audio-1.0.2.dcpkg",
       "sha256": "4a7829c78809e5afa5508688db3f8f2e56bce33d9fb30848dfb2eee353462fcd",
       "sizeBytes": 1857210,
+      "packageFormat": 3,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
+    {
+      "id": "vivo.tws.family",
+      "displayName": "vivo / iQOO TWS 合集",
+      "version": "1.0.0",
+      "author": "FusionBT",
+      "description": "19 款零售型号，需 vivo.gaia.driver。按响应读取电量和开放降噪。Air3 Pro 与 3e 各用独立配置，其余为 v4 兼容性尝试，待真机验证。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "anc", "spatial"],
+      "driverRef": "vivo.gaia.driver",
+      "driverRefs": ["vivo.gaia.driver"],
+      "deviceCount": 19,
+      "devices": [
+        {
+          "id": "vivo.tws.air3.pro",
+          "displayName": "vivo TWS Air3 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.3e",
+          "displayName": "vivo TWS 3e",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.air2",
+          "displayName": "vivo TWS Air2",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.5e",
+          "displayName": "vivo TWS 5e",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.3.pro",
+          "displayName": "vivo TWS 3 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.3",
+          "displayName": "vivo TWS 3",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.2e",
+          "displayName": "vivo TWS 2e",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.2",
+          "displayName": "vivo TWS 2",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.1",
+          "displayName": "vivo TWS 1",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.a1.pro",
+          "displayName": "vivo TWS A1 Pro",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.a1",
+          "displayName": "vivo TWS A1",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.air.pro",
+          "displayName": "vivo TWS Air Pro",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.air",
+          "displayName": "vivo TWS Air",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.neo",
+          "displayName": "vivo TWS Neo",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws.x1",
+          "displayName": "vivo TWS X1",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "vivo.tws",
+          "displayName": "vivo TWS",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "iqoo.tws.air.pro",
+          "displayName": "iQOO TWS Air Pro",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "iqoo.tws.air",
+          "displayName": "iQOO TWS Air",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        },
+        {
+          "id": "iqoo.tws.1",
+          "displayName": "iQOO TWS 1",
+          "deviceType": "earbuds",
+          "driverRef": "vivo.gaia.driver",
+          "capabilities": ["battery", "anc", "spatial"]
+        }
+      ],
+      "url": "devices/vivo.tws.family/vivo.tws.family-1.0.0.dcpkg",
+      "sha256": "ebea5bc99504117fb8d24e6b3bbbe551221013e7dfbfc0db7e9fcca210447584",
+      "sizeBytes": 31587,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

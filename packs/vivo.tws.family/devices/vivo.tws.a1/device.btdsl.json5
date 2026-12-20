@@ -1,0 +1,21 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc.btdsl.json5"
+    ],
+    "$params": {
+        "id": "vivo.tws.a1",
+        "brand": "vivo",
+        "model": "vivo TWS A1",
+        "profile": "family",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^vivo[ _-]*TWS[ _-]*A1$",
+                "priority": 140
+            }
+        ]
+    }
+}

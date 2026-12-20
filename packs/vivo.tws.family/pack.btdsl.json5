@@ -1,0 +1,66 @@
+{
+    "id": "vivo.tws.family",
+    "version": "1.0.0",
+    "displayName": "vivo / iQOO TWS 合集",
+    "author": "FusionBT",
+    "description": "19 款零售型号，需 vivo.gaia.driver。按响应读取电量和开放降噪。Air3 Pro 与 3e 各用独立配置，其余为 v4 兼容性尝试，待真机验证。",
+    "devices": [
+        {
+            "source": "devices/vivo.tws.air3.pro/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.3e/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.air2/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.5e/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.3.pro/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.3/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.2e/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.2/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.1/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.a1.pro/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.a1/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.air.pro/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.air/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.neo/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws.x1/device.btdsl.json5"
+        },
+        {
+            "source": "devices/vivo.tws/device.btdsl.json5"
+        },
+        {
+            "source": "devices/iqoo.tws.air.pro/device.btdsl.json5"
+        },
+        {
+            "source": "devices/iqoo.tws.air/device.btdsl.json5"
+        },
+        {
+            "source": "devices/iqoo.tws.1/device.btdsl.json5"
+        }
+    ]
+}

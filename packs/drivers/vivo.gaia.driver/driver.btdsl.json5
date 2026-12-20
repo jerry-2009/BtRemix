@@ -1,0 +1,12 @@
+{
+  driverFormat: 1,
+  id: "vivo.gaia.driver",
+  version: "1.0.0",
+  displayName: "vivo / iQOO TWS GAIA",
+  author: "FusionBT",
+  description: "RFCOMM GAIA 001B 电量和三态降噪，支持 v3 与 v4 配置。",
+  driver: {
+    runtime: "quickjs-v1",
+    entry: "driver/driver.js",
+  },
+}

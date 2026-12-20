@@ -1,0 +1,197 @@
+{
+    "name": "vivo.tws.air3.pro",
+    "transport": "rfcomm",
+    "deviceName": "vivo TWS Air3 Pro",
+    "cases": [
+        {
+            "name": "air3",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 04 00 00 00 0A 03 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 03 00 00 00 1B 02 30"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 04 00 00 00 1B 02 07"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "AA FF 03",
+                        "00 04 00 0A 83 00 00 03 03 01 FF 03 00 05 00 1B 82 07 00 53 52 5F 00"
+                    ]
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 83
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 82
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 95
+                },
+                {
+                    "op": "assertState",
+                    "key": "available.anc",
+                    "equals": false
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "FF 03 00 04 00 1B 82 30 00 01 04 00"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 03 00 03 00 1B 01 30 00 04 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "FF 03 00 04 00 1B 81 30 00 00 04 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "ambient"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 03 00 03 00 1B 01 30 02 04 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "FF 03 00 04 00 1B 81 30 00 02 04 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "ambient"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "off"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 03 00 03 00 1B 01 30 01 04 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "FF 03 00 04 00 1B 81 30 00 01 04 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 03 00 03 00 1B 01 30 00 04 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "FF 03 00 01 00 1B 81 30 01"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 03 00 03 00 1B 01 30 00 04 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                }
+            ]
+        }
+    ]
+}

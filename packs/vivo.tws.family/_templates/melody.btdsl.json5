@@ -1,0 +1,35 @@
+{
+    "melody": {
+        "support": {
+            "mode": "bridge",
+            "brand": "$brand",
+            "name": "$model",
+            "productType": 1,
+            "uuid": "00000837-d102-11e1-9b23-00025b00a5a5",
+            "supportSpp": false,
+            "suppressMelodyTransport": true
+        },
+        "panel": {
+            "sectionTitle": "高级功能",
+            "hideSections": [
+                "devices",
+                "control",
+                "other",
+                "earphone",
+                "about",
+                "my",
+                "guide"
+            ]
+        },
+        "bindings": {
+            "battery": {
+                "left": "battery.left",
+                "leftCharging": "battery.leftCharging",
+                "right": "battery.right",
+                "rightCharging": "battery.rightCharging",
+                "case": "battery.case",
+                "caseCharging": "battery.caseCharging"
+            }
+        }
+    }
+}
