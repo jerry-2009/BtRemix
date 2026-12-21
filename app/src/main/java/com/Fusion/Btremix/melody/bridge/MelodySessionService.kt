@@ -160,6 +160,7 @@ class MelodySessionService : Service() {
             sessions = sessions(),
             registry = app.melodySupport,
             projection = app.melodyProjection,
+            diagnosticsEnabled = app.hookGateway.diagnosticsEnabled,
             // M7: the host paints its detail / OneSpace placeholder from the same `assets/icon.png`
             // the Devices page uses, so both front-ends show the same picture (D-UI-5).
             iconBytes = { packageId -> app.artwork.iconBytes(packageId) },

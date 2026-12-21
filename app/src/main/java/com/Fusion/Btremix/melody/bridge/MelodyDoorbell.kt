@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.melody.bridge
 
+import android.app.BroadcastOptions
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -103,7 +104,11 @@ internal class MelodyDoorbellSender(
         }
         val generation = base + revision
         val attached = runCatching { clientAttached() }.getOrDefault(false)
-        val sent = runCatching { context.sendBroadcast(intent(binder, generation)) }
+        val sent = runCatching {
+            // Let the host authenticate the diagnostics callback without package visibility.
+            val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true)
+            context.sendBroadcast(intent(binder, generation), null, options.toBundle())
+        }
         if (sent.isSuccess) {
             log.event(
                 "melody.bridge.doorbell_sent",

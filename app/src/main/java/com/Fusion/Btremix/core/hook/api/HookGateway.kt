@@ -56,6 +56,6 @@ interface HookGateway {
      */
     fun requestDexRescan()
 
-    /** Writes the module's diagnostics switch; the host reads it at its next process start. */
+    /** Writes the module's diagnostics switch; connected hosts receive changes through the bridge. */
     fun setDiagnosticsEnabled(enabled: Boolean)
 }

@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.bridge
 
 import com.Fusion.Btremix.melody.api.MelodyDiagnosticPolicy
+import com.Fusion.Btremix.melody.hook.MelodyDiagnosticRelay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,6 +19,39 @@ class MelodyDiagnosticStoreTest {
     @After
     fun tearDown() {
         MelodyDiagnosticStore.clear()
+    }
+
+    @Test
+    fun counts_updateOnReceiptOverflowAndClearWithoutExport() {
+        val counts = MelodyDiagnosticStore.counts
+        MelodyDiagnosticStore.record("melody.diag.connected", emptyList())
+        assertEquals(MelodyDiagnosticStore.Counts(1, 0), counts.value)
+
+        repeat(MelodyDiagnosticPolicy.MAX_EVENTS) { MelodyDiagnosticStore.record("melody.anchor.hit", emptyList()) }
+        assertEquals(MelodyDiagnosticStore.Counts(MelodyDiagnosticPolicy.MAX_EVENTS, 1), counts.value)
+
+        MelodyDiagnosticStore.clear()
+        assertEquals(MelodyDiagnosticStore.Counts(), counts.value)
+    }
+
+    @Test
+    fun hostRelay_connectsStartupAndLiveEventsToCountAndExport() {
+        val host = MelodyDiagnosticRelay()
+        host.forward("melody.anchor.hit", arrayOf("hook" to "panel"))
+        assertEquals(0, MelodyDiagnosticStore.counts.value.buffered)
+
+        host.configure(MelodyDiagnosticStore::record)
+        host.forward("melody.redirect.anc", arrayOf("index" to 2))
+        host.configure(null)
+        host.forward("melody.redirect.anc", arrayOf("index" to 3))
+
+        assertEquals(2, MelodyDiagnosticStore.counts.value.buffered)
+        val export = MelodyDiagnosticStore.render(emptyMap())
+        assertTrue(export.contains("# events: 2"))
+        assertEquals(
+            listOf("evt=melody.anchor.hit hook=panel", "evt=melody.redirect.anc index=2"),
+            export.lines().filter { it.startsWith("evt=") },
+        )
     }
 
     @Test

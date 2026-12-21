@@ -1,3 +1,5 @@
+![MelodyLinkNeo · BtRemix 蓝牙音频设备中心](assets/melodylink-banner.png)
+
 # BtRemix (`MelodyLinkNeo`)
 
 <p align="center">
@@ -13,6 +15,12 @@
 </p>
 
 BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`）是一个基于 **包驱动架构** 的跨品牌蓝牙音频设备控制中心。它通过独立进程隔离的协议沙箱与声明式设备定义，在不向核心代码硬编码任何厂商逻辑的前提下，将第三方耳机与音响的电量、降噪、均衡器、空间音频等功能原生投影到 **ColorOS Melody** 系统控制面板与音量条面板中。
+
+<img align="left" width="68" alt="MelodyLinkNeo 五条声波应用图标" src="assets/melodylink-icon.png" />
+
+**桌面图标**采用深蓝底色，五根圆角声波条从青蓝过渡到浅蓝和蓝紫。启动器可将图标裁切为圆形或圆角方形，开启 Android 主题图标后，声波轮廓会跟随系统配色。
+
+<br clear="left" />
 
 ---
 

@@ -3,6 +3,8 @@ package com.Fusion.Btremix.melody.bridge
 import com.Fusion.Btremix.melody.api.MelodyDiagnosticPolicy
 import com.Fusion.Btremix.melody.api.MelodyEventFormat
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * BtRemix-side ring buffer for the host events forwarded by `IMelodyBridge.reportDiagnostics`
@@ -14,15 +16,14 @@ import java.io.File
  */
 object MelodyDiagnosticStore {
 
+    data class Counts(val buffered: Int = 0, val dropped: Int = 0)
+
     private val lock = Any()
     private val events = ArrayDeque<String>()
-    private var droppedCount = 0
+    private val mutableCounts = MutableStateFlow(Counts())
+    val counts = mutableCounts.asStateFlow()
 
-    /**
-     * Mirrors `melody_bridge.diagnostics_enabled` for the UI. The host reads the real preference at
-     * process start; this copy only drives the switch's own state and the export header. Defaults to
-     * off, matching the module default (M5.4 D-29 revised).
-     */
+    /** App-side copy for the export header, initialized by the gateway. */
     @Volatile
     var diagnosticsEnabled: Boolean = false
 
@@ -30,24 +31,26 @@ object MelodyDiagnosticStore {
         val line = MelodyEventFormat.line(name, fields)
         synchronized(lock) {
             events.addLast(line)
-            while (events.size > MelodyDiagnosticPolicy.MAX_EVENTS) {
+            var lost = dropped()
+            if (events.size > MelodyDiagnosticPolicy.MAX_EVENTS) {
                 events.removeFirst()
-                droppedCount += 1
+                lost++
             }
+            mutableCounts.value = Counts(events.size, lost)
         }
     }
 
     fun snapshot(): List<String> = synchronized(lock) { events.toList() }
 
-    fun size(): Int = synchronized(lock) { events.size }
+    fun size(): Int = counts.value.buffered
 
     /** Events that fell off the front of the ring buffer since the last [clear]. */
-    fun dropped(): Int = synchronized(lock) { droppedCount }
+    fun dropped(): Int = counts.value.dropped
 
     fun clear() {
         synchronized(lock) {
             events.clear()
-            droppedCount = 0
+            mutableCounts.value = Counts()
         }
     }
 
@@ -57,10 +60,11 @@ object MelodyDiagnosticStore {
         for ((key, value) in header) {
             append("# ").append(key).append(": ").append(value ?: "?").appendLine()
         }
-        append("# events: ").append(size()).appendLine()
-        append("# dropped: ").append(dropped()).appendLine()
+        val (lines, lost) = synchronized(lock) { events.toList() to dropped() }
+        append("# events: ").append(lines.size).appendLine()
+        append("# dropped: ").append(lost).appendLine()
         appendLine()
-        synchronized(lock) { events.toList() }.forEach { appendLine(it) }
+        lines.forEach { appendLine(it) }
     }
 
     /** Best-effort dump to [file]; returns the file when it was written. */

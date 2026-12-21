@@ -66,10 +66,10 @@ class MelodyBridgeEntry : XposedModule() {
         MelodyHostGateOverrides.range = modulePref(log, KEY_HOST_VERSIONS_OVERRIDE)
         MelodyHostGateOverrides.version = modulePref(log, KEY_HOST_VERSION_OVERRIDE)
         beginAnchorSession(log, param, MelodyAnchorHost.Melody, anchorDataDirs)
-        // M5.4 D-29 (2026-10-05 revised): the diagnostics switch defaults OFF - the M5.5 matrix turns
-        // it on explicitly, and normal use pays nothing for the forwarding or M1 observation hooks.
-        val diagnostics = diagnosticsEnabled(log)
-        log.diagnosticsEnabled = diagnostics
+        // This framework preference gates load-time observation only. The app controls
+        // structured event forwarding independently through IMelodyBridgeListener.
+        val diagnostics = startupObservationEnabled(log)
+        if (diagnostics) log.enableStartupObservation()
         if (!diagnostics || !observationEnabled(log)) {
             log.event(
                 "melody.observation.disabled",
@@ -237,7 +237,7 @@ class MelodyBridgeEntry : XposedModule() {
     }
 
     /** M5.4 D-29; defaults off, so collecting evidence in M5.5 is an explicit opt-in. */
-    private fun diagnosticsEnabled(log: MelodyLog): Boolean = runCatching {
+    private fun startupObservationEnabled(log: MelodyLog): Boolean = runCatching {
         getRemotePreferences(MODULE_PREFS).getBoolean(KEY_DIAGNOSTICS_ENABLED, false)
     }.getOrElse {
         log.warn("melody.diag.prefs_unavailable", it)
@@ -270,7 +270,7 @@ class MelodyBridgeEntry : XposedModule() {
         const val KEY_HOST_VERSIONS_OVERRIDE: String = "host_versions_override"
         const val KEY_HOST_VERSION_OVERRIDE: String = "host_version_override"
 
-        /** M5.4 D-29 diagnostics switch; written by the BtRemix "Melody 诊断" screen. */
+        /** Optional framework override for early observation hooks. */
         const val KEY_DIAGNOSTICS_ENABLED: String = "diagnostics_enabled"
     }
 }

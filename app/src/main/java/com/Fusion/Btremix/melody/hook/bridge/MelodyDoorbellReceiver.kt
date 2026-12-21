@@ -21,7 +21,7 @@ import com.Fusion.Btremix.melody.hook.MelodyLog
  */
 internal class MelodyDoorbellReceiver(
     private val log: MelodyLog,
-    private val onDoorbell: (binder: IBinder, generation: Int, protocol: Int, sender: String?) -> Unit,
+    private val onDoorbell: (binder: IBinder, generation: Int, protocol: Int, sender: String?, moduleUid: Int?) -> Unit,
 ) {
 
     private val filter = IntentFilter(MelodyDoorbellProtocol.ACTION)
@@ -32,7 +32,11 @@ internal class MelodyDoorbellReceiver(
     fun register(context: Context) {
         if (receiver != null) return
         val impl = object : BroadcastReceiver() {
-            override fun onReceive(source: Context?, intent: Intent?) = deliver(intent)
+            override fun onReceive(source: Context?, intent: Intent?) {
+                // Only the OS-provided identity can authorize diagnostics. The sender extra is for logs.
+                val moduleUid = if (sentFromPackage == MelodyDoorbellProtocol.MODULE_PACKAGE) sentFromUid else null
+                deliver(intent, moduleUid)
+            }
         }
         val registered = runCatching {
             // RECEIVER_EXPORTED is required on API 33+: the sender lives in another app, and without the
@@ -61,7 +65,7 @@ internal class MelodyDoorbellReceiver(
         log.event("melody.bridge.receiver_unregistered", "side" to SIDE)
     }
 
-    private fun deliver(intent: Intent?) {
+    private fun deliver(intent: Intent?, moduleUid: Int?) {
         if (intent == null || intent.action != MelodyDoorbellProtocol.ACTION) return
         val extras = intent.extras ?: return
         val binder = extras.getBinder(MelodyDoorbellProtocol.EXTRA_BRIDGE)
@@ -89,7 +93,7 @@ internal class MelodyDoorbellReceiver(
             )
             return
         }
-        runCatching { onDoorbell(binder, generation, protocol, sender) }
+        runCatching { onDoorbell(binder, generation, protocol, sender, moduleUid) }
             .onFailure { log.warn("melody.bridge.doorbell_failed", it) }
     }
 

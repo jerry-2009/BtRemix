@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -53,6 +54,7 @@ internal class MelodyBridgeBinder(
     private val sessions: SessionRegistry,
     private val registry: MelodySupportRegistry,
     private val projection: MelodyProjectionBuilder,
+    private val diagnosticsEnabled: StateFlow<Boolean>,
     /**
      * Fixed `assets/icon.png` reader, keyed by **Definition id**. The host asks for it by MAC when it is
      * about to draw the device's placeholder picture on the detail / OneSpace header.
@@ -107,6 +109,12 @@ internal class MelodyBridgeBinder(
 
     @Volatile
     private var closed = false
+
+    private val diagnosticsJob = scope.launch {
+        diagnosticsEnabled.collect {
+            if (!closed) broadcast { it.onDiagnosticsChanged(diagnosticsEnabled.value) }
+        }
+    }
 
     /** M5.4 D-31: last `requestDoorbell` accepted, so a looping caller cannot spam broadcasts. */
     private var lastDoorbellRequestMs = 0L
@@ -255,7 +263,12 @@ internal class MelodyBridgeBinder(
     override fun register(listener: IMelodyBridgeListener?) {
         if (!authorize("register")) return
         if (listener == null) return
-        listeners.register(listener)
+        // Serialize the initial value with switch changes so a stale registration cannot win.
+        synchronized(broadcastLock) {
+            listeners.register(listener)
+            runCatching { listener.onDiagnosticsChanged(diagnosticsEnabled.value) }
+                .onFailure { log.warn("melody.bridge.diagnostics_push_failed", it) }
+        }
         log.event("melody.bridge.register", "caller_uid" to Binder.getCallingUid(), "listeners" to listeners.registeredCallbackCount)
         // A panel that has just attached is owed the current values, not only future changes. These go
         // straight to the new listener: the other host process already has them, and a broadcast here would
@@ -274,7 +287,7 @@ internal class MelodyBridgeBinder(
      * appends to the ring buffer; the whitelist keeps a mis-scoped client from filling it.
      */
     override fun reportDiagnostics(name: String?, fields: Bundle?) {
-        if (!authorize("reportDiagnostics")) return
+        if (!diagnosticsEnabled.value || !authorize("reportDiagnostics")) return
         val event = name ?: return
         if (!MelodyDiagnosticPolicy.forwardsToBridge(event)) return
         val pairs = ArrayList<Pair<String, Any?>>(fields?.size() ?: 0)
@@ -312,6 +325,7 @@ internal class MelodyBridgeBinder(
         closed = true
         watchJob.cancel()
         definitionJob.cancel()
+        diagnosticsJob.cancel()
         watchers.values.forEach(Job::cancel)
         watchers.clear()
         gatingDebounceJobs.values.forEach(Job::cancel)

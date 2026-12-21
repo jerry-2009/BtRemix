@@ -1,10 +1,12 @@
 package com.Fusion.Btremix.melody.hook.bridge
 
+import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.os.Binder
 import android.os.Build
 import android.os.DeadObjectException
 import android.os.Handler
@@ -239,9 +241,7 @@ internal class MelodyBridgeClient(
         Thread(runnable, "BtRemixMelodyArtwork").apply { isDaemon = true }
     }
 
-    private val receiver = MelodyDoorbellReceiver(log) { binder, generation, protocol, sender ->
-        onDoorbell(binder, generation, protocol, sender)
-    }
+    private val receiver = MelodyDoorbellReceiver(log, ::onDoorbell)
 
     private var clearCacheReceiver: BroadcastReceiver? = null
 
@@ -263,6 +263,9 @@ internal class MelodyBridgeClient(
     private var service: IMelodyBridge? = null
 
     @Volatile
+    private var diagnosticsUid: Int? = null
+
+    @Volatile
     private var generation: Int = 0
 
     @Volatile
@@ -272,6 +275,24 @@ internal class MelodyBridgeClient(
     private var latch = CountDownLatch(1)
 
     private val listener = object : IMelodyBridgeListener.Stub() {
+        override fun onDiagnosticsChanged(enabled: Boolean) {
+            val bridge = service ?: return
+            if (Binder.getCallingUid() != diagnosticsUid) return
+            link.execute {
+                if (service !== bridge) return@execute
+                if (!enabled) {
+                    log.configureDiagnostics(null)
+                    return@execute
+                }
+                val started = log.configureDiagnostics { name, fields ->
+                    if (service === bridge) reportDiagnostics(bridge, name, fields)
+                }
+                if (started) {
+                    log.event("melody.diag.connected", "process" to Application.getProcessName())
+                }
+            }
+        }
+
         override fun onSnapshot(mac: String?, snapshot: MelodySnapshot?) {
             if (snapshot == null) return
             val key = MelodyMac.normalize(mac ?: snapshot.mac)
@@ -963,8 +984,7 @@ internal class MelodyBridgeClient(
      * through the timed [calls] worker - it is fire-and-forget and a dead link simply drops the event
      * (the logcat line is still there).
      */
-    fun reportDiagnostics(name: String, fields: List<Pair<String, Any?>>) {
-        val bridge = service ?: return
+    private fun reportDiagnostics(bridge: IMelodyBridge, name: String, fields: List<Pair<String, Any?>>) {
         val bundle = Bundle().apply {
             for ((key, value) in fields) putString(key, value?.toString())
         }
@@ -1024,7 +1044,13 @@ internal class MelodyBridgeClient(
      * Takes a doorbell. Runs on the host's main thread (broadcast callback), so it only does bookkeeping
      * and hands the binder traffic to [calls].
      */
-    private fun onDoorbell(binder: IBinder, incomingGeneration: Int, protocol: Int, sender: String?) {
+    private fun onDoorbell(
+        binder: IBinder,
+        incomingGeneration: Int,
+        protocol: Int,
+        sender: String?,
+        moduleUid: Int?,
+    ) {
         if (!MelodyDoorbellProtocol.accepts(incomingGeneration, generation, service != null)) {
             log.event(
                 "melody.bridge.doorbell_duplicate",
@@ -1041,6 +1067,7 @@ internal class MelodyBridgeClient(
         unlinkCurrent()
         val linkedToDeath = runCatching { binder.linkToDeath(deathRecipient, 0) }.isSuccess
         synchronized(lock) {
+            diagnosticsUid = moduleUid
             service = iface
             generation = incomingGeneration
             latch.countDown()
@@ -1093,6 +1120,7 @@ internal class MelodyBridgeClient(
             service = null
             latch = CountDownLatch(1)
         }
+        log.configureDiagnostics(null)
         log.event("melody.bridge.link_lost", "side" to SIDE, "reason" to reason)
     }
 
@@ -1105,6 +1133,7 @@ internal class MelodyBridgeClient(
             current
         }
         if (previous == null) return
+        log.configureDiagnostics(null)
         runCatching { previous.asBinder().unlinkToDeath(deathRecipient, 0) }
         runCatching { previous.unregister(listener) }
     }

@@ -66,9 +66,7 @@ fun MelodyDiagnosticsScreen(modifier: Modifier = Modifier) {
     val app = context.applicationContext as? BtRemixApplication
     var tab by remember { mutableStateOf(DiagTab.HOST_UPDATE) }
     var message by remember { mutableStateOf<String?>(null) }
-    // Re-read after every action; the store is a plain in-memory ring, so the count is cheap.
-    var buffered by remember { mutableStateOf(MelodyDiagnosticStore.size()) }
-    var dropped by remember { mutableStateOf(MelodyDiagnosticStore.dropped()) }
+    val counts by MelodyDiagnosticStore.counts.collectAsState()
     val managedMacs = app?.melodySupport?.managedMacsFlow?.collectAsState()?.value ?: emptyList()
     val diagnosticsEnabled = app?.moduleStatus?.diagnosticsEnabled?.collectAsState()?.value ?: false
     val hostUpdate by MelodyHostUpdateTracker.state.collectAsState()
@@ -108,21 +106,17 @@ fun MelodyDiagnosticsScreen(modifier: Modifier = Modifier) {
                 DiagTab.LOG -> LogPage(
                     diagnosticsEnabled = diagnosticsEnabled,
                     onToggleDiagnostics = { app?.moduleStatus?.setDiagnosticsEnabled(it) },
-                    buffered = buffered,
-                    dropped = dropped,
+                    buffered = counts.buffered,
+                    dropped = counts.dropped,
                     message = message,
                     onExport = {
                         val content = buildExport(context, managedMacs)
-                        MelodyDiagnosticStore.write(File(context.filesDir, DUMP_FILE_NAME), content)
+                        val file = MelodyDiagnosticStore.write(File(context.filesDir, DUMP_FILE_NAME), content)
                         share(context, content)
-                        buffered = MelodyDiagnosticStore.size()
-                        dropped = MelodyDiagnosticStore.dropped()
-                        message = "已生成 ${buffered} 条事件；文件：${DUMP_FILE_NAME}"
+                        message = if (file != null) "已生成诊断文件：$DUMP_FILE_NAME" else "诊断文件保存失败"
                     },
                     onClear = {
                         MelodyDiagnosticStore.clear()
-                        buffered = 0
-                        dropped = 0
                         message = "已清空缓冲"
                     },
                 )
@@ -164,15 +158,15 @@ private fun LogPage(
     DcListGroup {
         DcListItem(
             title = "诊断采集",
-            subtitle = "记录宿主回传的结构化事件；宿主进程下次启动生效",
+            subtitle = "已连接的宿主会同步开关，未连接时将在下次连接时同步",
             trailing = { Switch(checked = diagnosticsEnabled, onCheckedChange = onToggleDiagnostics) },
         )
     }
 
     DcSectionHeader(title = "事件缓冲")
     Text(
-        "从 com.oplus.melody 进程回传的结构化事件（重定向 / 锚点 / 版本门控）。" +
-            "需先打开“诊断采集”才会采集，开关在宿主进程下次启动时生效。",
+        "开启后记录 Melody 宿主回传的连接、重定向、锚点和版本检查事件。" +
+            "若一直为 0，请确认模块已在 Melody 生效，并连接受管理的设备后打开耳机面板。",
         style = MaterialTheme.typography.bodySmall,
     )
     KeyValue("缓冲事件", "$buffered 条（已丢弃 $dropped 条）")
@@ -186,7 +180,7 @@ private fun LogPage(
         style = MaterialTheme.typography.bodySmall,
     )
     Text(
-        "注意：未开启“诊断采集”时宿主不产生这些事件，导出只会包含空缓冲与版本信息。",
+        "关闭采集会保留已有事件。缓冲仅保存在内存中，重启本应用前请先导出。",
         style = MaterialTheme.typography.bodySmall,
     )
 }

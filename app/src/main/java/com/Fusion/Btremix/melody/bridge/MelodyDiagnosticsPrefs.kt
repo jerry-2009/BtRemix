@@ -2,13 +2,7 @@ package com.Fusion.Btremix.melody.bridge
 
 import android.content.Context
 
-/**
- * The module's own `melody_bridge.diagnostics_enabled` switch (M5.4 D-29).
- *
- * The injected host reads the real preference at its next process start; the app-side copy exists so
- * the Settings → 开发者 switch and the export header agree. File/key names mirror
- * `MelodyBridgeEntry.MODULE_PREFS` / `KEY_DIAGNOSTICS_ENABLED` on the hook side.
- */
+/** App-local source of truth. The bridge pushes the gateway's value to registered hosts. */
 object MelodyDiagnosticsPrefs {
     const val FILE: String = "melody_bridge"
     const val KEY_ENABLED: String = "diagnostics_enabled"
