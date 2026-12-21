@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-20T17:11:49Z",
+  "updatedAt": "2026-12-21T16:00:44Z",
   "drivers": [
     {
       "id": "apple.aap.driver",
@@ -975,7 +975,7 @@
     {
       "id": "sony.audio",
       "displayName": "Sony 耳机与音响合集",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "author": "FusionBT",
       "description": "收录 63 款设备，需安装 Sony Tandem 通用驱动。22 款按型号配置控制项，其他型号仅在支持 Tandem 时读取电量与固件。",
       "deviceType": null,
@@ -1426,9 +1426,9 @@
           "capabilities": ["battery", "anc", "eq", "spatial"]
         }
       ],
-      "url": "devices/sony.audio/sony.audio-1.0.3.dcpkg",
-      "sha256": "51f6715b60eb6c713ae2f65ade1b9c09705c8b38710d06cd396f18290be1b5f1",
-      "sizeBytes": 1857277,
+      "url": "devices/sony.audio/sony.audio-1.0.4.dcpkg",
+      "sha256": "0663785b849f8e2fdcbcfa999ec522f95325194d8137d4bc9a0c16aca6984598",
+      "sizeBytes": 1858005,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

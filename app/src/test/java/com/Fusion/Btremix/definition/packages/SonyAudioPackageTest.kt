@@ -5,13 +5,19 @@ import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
 import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
+import com.Fusion.Btremix.device.runtime.StateEntry
+import com.Fusion.Btremix.device.runtime.StateSource
+import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.melody.api.MelodyPanelRowKind
 import com.Fusion.Btremix.melody.api.MelodyProviderMerge
 import com.Fusion.Btremix.melody.config.MelodyManagedDevice
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
 import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
 import com.Fusion.Btremix.tools.btxc.BundlePackCompiler
+import com.Fusion.Btremix.ui.devices.visibleSection
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,11 +75,38 @@ class SonyAudioPackageTest {
         assertEquals(18, noiseCancelling.size)
     }
 
-    private fun project(model: LoadedDeviceDefinition): String {
+    @Test
+    fun ambientLevel_routesToOneVisibleSheetInsteadOfAHostSlider() {
+        val values = mapOf("available.anc" to StateValue.BooleanValue(true))
+        val ready = values.mapValues { StateEntry(it.value, Instant.EPOCH, StateSource.NOTIFICATION) }
+        assertEquals(18, models.count { "ancLevel" in it.states })
+        for (model in models) {
+            val before = MelodyProviderMerge.panelOf(project(model), model.id).groups.flatMap { it.rows }
+            assertFalse(model.id, before.any { it.target == "device" })
+            val rows = MelodyProviderMerge.panelOf(project(model, ready), model.id).groups.flatMap { it.rows }
+            assertFalse(model.id, rows.any { it.state == "ancLevel" || it.action == "anc.setLevel" })
+            val links = rows.filter { it.kind == MelodyPanelRowKind.LINK && it.target == "device" }
+            if ("ancLevel" !in model.states) {
+                assertTrue(model.id, links.isEmpty())
+                continue
+            }
+            assertEquals(model.id, 1, links.size)
+            val link = links.single()
+            assertFalse(model.id, link.unavailable)
+            val section = requireNotNull(model.visibleSection(requireNotNull(link.target), values)) { model.id }
+            assertEquals(model.id, section.title, link.title)
+            val slider = section.children.filterIsInstance<UiNode.Slider>().single()
+            assertEquals(model.id, "ancLevel", slider.state)
+            assertEquals(model.id, "anc.setLevel", slider.action)
+            assertTrue(model.id, section.children.filterIsInstance<UiNode.Switch>().any { it.action == "anc.setFocusOnVoice" })
+        }
+    }
+
+    private fun project(model: LoadedDeviceDefinition, liveState: Map<String, StateEntry> = emptyMap()): String {
         val device = MelodyManagedDevice(
             "00:11:22:33:44:55", model.manifest.displayName, model, requireNotNull(model.effectiveMelody),
         )
-        return builder.build(device)
+        return builder.build(device, liveState = liveState)
     }
 
     companion object {
