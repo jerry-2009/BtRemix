@@ -96,6 +96,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
      * Without `BLUETOOTH_CONNECT` the setting is not persisted - the switch stays off ("回弹") and
      * the shell is asked to run the runtime permission dialog first.
      */
+    fun setFluidCloudCapsule(value: Boolean) = update { app.settings.setFluidCloudCapsule(value) }
+
     fun setAutoSessionOnBluetoothConnect(value: Boolean) = update {
         if (!value) {
             app.settings.setAutoSessionOnBluetoothConnect(false)

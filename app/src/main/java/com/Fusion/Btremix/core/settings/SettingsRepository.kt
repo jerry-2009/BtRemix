@@ -40,6 +40,7 @@ data class AppSettings(
     val logLevel: LogLevel = LogLevel.VERBOSE,
     val logRetention: LogRetention = LogRetention.DAYS_7,
     val startOnBoot: Boolean = true,
+    val fluidCloudCapsule: Boolean = true,
     val autoSessionOnBluetoothConnect: Boolean = false,
     /** D-UI-3 exception: while on, leaving a device session keeps the connection alive. */
     val excludeFromRecents: Boolean = false,
@@ -60,6 +61,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setLogLevel(value: LogLevel) = putString(Keys.LOG_LEVEL, value.name)
     suspend fun setLogRetention(value: LogRetention) = putInt(Keys.LOG_RETENTION_DAYS, value.days)
     suspend fun setStartOnBoot(value: Boolean) = putBoolean(Keys.START_ON_BOOT, value)
+    suspend fun setFluidCloudCapsule(value: Boolean) = putBoolean(Keys.FLUID_CLOUD_CAPSULE, value)
     suspend fun setAutoSessionOnBluetoothConnect(value: Boolean) =
         putBoolean(Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT, value)
     suspend fun setExcludeFromRecents(value: Boolean) = putBoolean(Keys.EXCLUDE_FROM_RECENTS, value)
@@ -83,6 +85,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         logLevel = prefs[Keys.LOG_LEVEL]?.let { name -> LogLevel.entries.firstOrNull { it.name == name } } ?: LogLevel.VERBOSE,
         logRetention = prefs[Keys.LOG_RETENTION_DAYS]?.let { days -> LogRetention.entries.firstOrNull { it.days == days } } ?: LogRetention.DAYS_7,
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: true,
+        fluidCloudCapsule = prefs[Keys.FLUID_CLOUD_CAPSULE] ?: true,
         autoSessionOnBluetoothConnect = prefs[Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT] ?: false,
         excludeFromRecents = prefs[Keys.EXCLUDE_FROM_RECENTS] ?: false,
         backgroundRun = prefs[Keys.BACKGROUND_RUN] ?: false,
@@ -98,6 +101,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LOG_RETENTION_DAYS = intPreferencesKey("log_retention_days")
         val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
         // Historical key name kept on purpose: renaming it would drop the user's stored value.
+        val FLUID_CLOUD_CAPSULE = booleanPreferencesKey("fluid_cloud_capsule")
         val AUTO_SESSION_ON_BLUETOOTH_CONNECT = booleanPreferencesKey("auto_restore_session")
         val EXCLUDE_FROM_RECENTS = booleanPreferencesKey("exclude_from_recents")
         val BACKGROUND_RUN = booleanPreferencesKey("background_run")

@@ -35,6 +35,7 @@ fun SettingsScreen(
     onAppDetails: () -> Unit,
     ignoringBatteryOptimizations: Boolean,
     onStartOnBoot: (Boolean) -> Unit,
+    onFluidCloudCapsule: (Boolean) -> Unit,
     onAutoSessionOnBluetoothConnect: (Boolean) -> Unit,
     onBackgroundRun: (Boolean) -> Unit,
     onRequestBatteryOptimization: () -> Unit,
@@ -54,6 +55,13 @@ fun SettingsScreen(
         ) {
             DcSectionHeader(title = "模块行为")
             DcListGroup {
+                SwitchRow(
+                    "流体云状态胶囊",
+                    settings.fluidCloudCapsule,
+                    onFluidCloudCapsule,
+                    "协议连接成功后通过设备服务弹出电量胶囊（需在 LSPosed 勾选设备服务）",
+                )
+                DcDivider()
                 SwitchRow("开机启动", settings.startOnBoot, onStartOnBoot)
                 DcDivider()
                 SwitchRow(
@@ -156,8 +164,13 @@ private fun ThemeModeRow(current: ThemeMode, onThemeMode: (ThemeMode) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchRow(title, checked, onChange, null)
+
+@Composable
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String?) {
     DcListItem(
+        subtitle = subtitle,
         title = title,
         trailing = { Switch(checked = checked, onCheckedChange = onChange) },
     )

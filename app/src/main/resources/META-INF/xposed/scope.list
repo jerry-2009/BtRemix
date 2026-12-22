@@ -2,3 +2,5 @@ com.oplus.melody
 # M3.4c: the Bluetooth device detail page (and its "耳机功能" row) is rendered by the settings app.
 com.oplus.wirelesssettings
 com.android.bluetooth
+# Single-process ColorOS Fluid Cloud capsule (triggers AirpodsCapsuleHelper directly).
+com.heytap.mydevices

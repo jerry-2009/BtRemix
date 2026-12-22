@@ -40,6 +40,10 @@ class SessionRegistry(
     /** One registry slot: the session plus how many front-ends currently hold it. */
     private class Entry(val session: ProtocolSession, var refCount: Int)
 
+    // A replacement can leave the MAC list unchanged, even across a rapid remove/register.
+    private val revision = MutableStateFlow(0L)
+    internal val sessionRevision = revision.asStateFlow()
+
     private val managedFlow = MutableStateFlow<List<String>>(emptyList())
 
     /**
@@ -60,6 +64,7 @@ class SessionRegistry(
     /** Republication of the key set; call after any mutation of [entries]. */
     private fun refreshManaged() {
         managedFlow.value = entries.keys.sorted()
+        revision.value++
     }
 
     /** The session currently owning [mac], or `null` when the MAC is not managed. */

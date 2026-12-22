@@ -6,6 +6,7 @@ object ScopeRestarter {
     val DEFAULT_SCOPES: List<String> = listOf(
         "com.oplus.melody",
         "com.oplus.wirelesssettings",
+        "com.heytap.mydevices",
     )
 
     private val PACKAGE_PATTERN = Regex("^[A-Za-z0-9_.]+$")

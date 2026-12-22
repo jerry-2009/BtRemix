@@ -41,6 +41,12 @@ class MelodyBridgeEntry : XposedModule() {
 
     override fun onPackageLoaded(param: XposedModuleInterface.PackageLoadedParam) {
         val packageName = runCatching { param.packageName }.getOrNull()
+        if (packageName == MYDEVICES_PACKAGE) {
+            if (!(actualProcess ?: param.applicationInfo.processName).orEmpty().contains(':')) {
+                runCatching { com.Fusion.Btremix.melody.hook.fluidcloud.MyDevicesFluidCloudHook(this).install() }
+            }
+            return
+        }
         if (packageName in com.Fusion.Btremix.keepalive.BluetoothKeepAliveProtocol.BLUETOOTH_PACKAGES) {
             runCatching {
                 val processName = actualProcess ?: param.applicationInfo.processName
@@ -289,3 +295,5 @@ class MelodyBridgeEntry : XposedModule() {
         const val KEY_DIAGNOSTICS_ENABLED: String = "diagnostics_enabled"
     }
 }
+
+private const val MYDEVICES_PACKAGE = com.Fusion.Btremix.fluidcloud.FluidCloudProtocol.TARGET_PACKAGE

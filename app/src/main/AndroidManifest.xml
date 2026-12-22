@@ -22,6 +22,7 @@
     <!-- The bridge talks to com.oplus.melody; package visibility is required on API 30+. -->
     <queries>
         <package android:name="com.oplus.melody" />
+        <package android:name="com.heytap.mydevices" />
         <package android:name="com.android.bluetooth" />
         <package android:name="com.google.android.bluetooth" />
     </queries>

@@ -337,6 +337,7 @@ class BtRemixApplication : Application() {
         }
         scope.launch { packageRepository.packages.collect { artwork.invalidate() } }
         melodySupport.start()
+        com.Fusion.Btremix.fluidcloud.FluidCloudCapsuleController(this).start(scope)
         watchSessionsForMelodyBridge()
         // The switches are persisted, so a process that starts has to sync the boot receiver and
         // bring the auto-session foreground service back up (HANDOFF_AUTO_SESSION.md §6 step 4).

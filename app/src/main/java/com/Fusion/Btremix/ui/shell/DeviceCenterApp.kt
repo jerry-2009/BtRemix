@@ -546,6 +546,7 @@ private fun DeviceCenterShell(
                                 onAppDetails = { BatteryOptimizationHelper.openAppDetails(context) },
                                 ignoringBatteryOptimizations = ignoringBatteryOptimizations,
                                 onStartOnBoot = settingsViewModel::setStartOnBoot,
+                                onFluidCloudCapsule = settingsViewModel::setFluidCloudCapsule,
                                 onAutoSessionOnBluetoothConnect =
                                     settingsViewModel::setAutoSessionOnBluetoothConnect,
                                 onBackgroundRun = settingsViewModel::setBackgroundRun,
