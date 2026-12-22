@@ -30,6 +30,9 @@ import com.Fusion.Btremix.ui.theme.statusColors
 fun SettingsScreen(
     settings: AppSettings,
     version: String,
+    keepAliveBound: Boolean,
+    onExcludeFromRecents: (Boolean) -> Unit,
+    onAppDetails: () -> Unit,
     ignoringBatteryOptimizations: Boolean,
     onStartOnBoot: (Boolean) -> Unit,
     onAutoSessionOnBluetoothConnect: (Boolean) -> Unit,
@@ -58,6 +61,15 @@ fun SettingsScreen(
                     settings.autoSessionOnBluetoothConnect,
                     onAutoSessionOnBluetoothConnect,
                 )
+                DcDivider()
+                SwitchRow("在最近任务中隐藏", settings.excludeFromRecents, onExcludeFromRecents)
+                DcDivider()
+                DcListItem(
+                    title = "蓝牙进程绑定保活 · " + if (keepAliveBound) "已绑定" else "未绑定",
+                    subtitle = "在 LSPosed 中勾选系统蓝牙并重连耳机后生效",
+                )
+                DcDivider()
+                NavRow("系统自启动 / 后台运行设置", "打开系统应用详情", onAppDetails)
                 DcDivider()
                 SwitchRow("后台运行", settings.backgroundRun, onBackgroundRun)
                 DcDivider()

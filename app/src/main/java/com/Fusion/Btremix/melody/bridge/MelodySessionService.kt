@@ -1,5 +1,7 @@
 package com.Fusion.Btremix.melody.bridge
 
+import com.Fusion.Btremix.keepalive.BluetoothKeepAliveService
+import com.Fusion.Btremix.keepalive.ServiceForegroundPolicy
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -63,7 +65,6 @@ class MelodySessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         current = this
-        ensureForeground()
         watchSessions()
         startDoorbell()
     }
@@ -74,6 +75,16 @@ class MelodySessionService : Service() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForeground()
+        val requested = intent?.getBooleanExtra(ServiceForegroundPolicy.EXTRA_FOREGROUND_REQUESTED, true) ?: false
+        val decision = ServiceForegroundPolicy.decide(requested, foregroundStarted, BluetoothKeepAliveService.isBound())
+        if (decision != ServiceForegroundPolicy.Decision.CONTINUE) {
+            stopSelf()
+            if (decision == ServiceForegroundPolicy.Decision.STOP_AND_RESTART) {
+                val app = application as BtRemixApplication
+                android.os.Handler(mainLooper).post { app.startLocalService(javaClass, ordinary = true) }
+            }
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -239,14 +250,6 @@ class MelodySessionService : Service() {
         foregroundStarted = result.isSuccess
         val failure = result.exceptionOrNull() ?: return
         log.warn("melody.bridge.foreground_unavailable", failure)
-        // A service started with startForegroundService() must reach the foreground within ~5s or the system
-        // tears this process down (the connectedDevice type needs BLUETOOTH_CONNECT to be usable *now*, which
-        // is not true when the start is not user-driven). With nothing to serve, stop instead of dying on
-        // that timeout; a live session means the user connected a device, so the retry below is the real path.
-        if (boundClients == 0 && sessions().managedMacs().isEmpty() && melodyRegistry().managedMacs().isEmpty()) {
-            log.event("melody.bridge.service_stop_no_foreground")
-            handler.post { stopSelf() }
-        }
     }
 
     private fun createChannel() {

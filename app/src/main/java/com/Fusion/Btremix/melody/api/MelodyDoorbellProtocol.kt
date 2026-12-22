@@ -16,6 +16,9 @@ package com.Fusion.Btremix.melody.api
  */
 object MelodyDoorbellProtocol {
 
+    fun reconnectDelays(reason: String): List<Long> =
+        if (reason == "binder_died" || reason == "dead_object") listOf(500L, 3_500L) else emptyList()
+
     /** Broadcast action. The host manifest has no entry for it; delivery relies on the dynamic receiver. */
     const val ACTION: String = "com.Fusion.Btremix.melody.BRIDGE_DOORBELL"
 

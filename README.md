@@ -78,9 +78,10 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 2. 在 **LSPosed** 中启用模块 `BtRemix Melody Bridge`，作用域包含：
    - `com.oplus.melody`
    - `com.oplus.wirelesssettings`
-3. 重启作用域（或重启宿主应用），打开 **MelodyLinkNeo** 并在首页确认模块状态与锚点覆盖率。
+   - `com.android.bluetooth`（推荐，仅做轻量 `bindService` 保活，不注入协议栈）
+3. 首次勾选 `com.android.bluetooth` 后请**重启手机**生效（切勿强停系统蓝牙；其余两个宿主作用域可在首页快速重启），随后打开 **MelodyLinkNeo** 确认模块状态与锚点覆盖率。
 4. 前往 **定义 → 右上角云下载图标**，同步官方源并安装所需的设备包（缺少的驱动会自动安装）。
-5. 授予蓝牙相关权限；如需在连接耳机时自动接入系统面板，请在 **设置 → 蓝牙连接时自动建立会话** 中开启开关。
+5. 授予蓝牙相关权限；如需在连接耳机时自动接入系统面板，请在 **设置 → 蓝牙连接时自动建立会话** 中开启开关，并可按需开启 **在最近任务中隐藏** 与忽略电池优化。
 
 > 设备适配、测试与发布流程请参阅 [`doc/AI_DEVICE_ADAPTATION_SOP.md`](doc/AI_DEVICE_ADAPTATION_SOP.md)。
 

@@ -1,5 +1,7 @@
 package com.Fusion.Btremix.device.session
 
+import com.Fusion.Btremix.keepalive.BluetoothKeepAliveService
+import com.Fusion.Btremix.keepalive.ServiceForegroundPolicy
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -45,13 +47,13 @@ class AutoSessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        ensureForeground()
         val app = application as BtRemixApplication
         val monitor = app.classicConnections
         this.monitor = monitor
         // onCreate runs on the main thread, which is where a dynamic receiver belongs.
         monitor.start(scope)
         scope.launch {
+            app.awaitBootstrapReady()
             val settings = runCatching { app.settings.settings.first() }.getOrNull()
             if (settings?.autoSessionOnBluetoothConnect != true) {
                 Log.i(TAG, "auto.session.service_stopped_disabled")
@@ -66,6 +68,11 @@ class AutoSessionService : Service() {
             val connector = app.createAutoSessionConnector(scope, monitor, enabled)
             this@AutoSessionService.connector = connector
             connector.start()
+            launch {
+                for (macs in seeds) {
+                    connector.seed(macs.map { com.Fusion.Btremix.core.classic.api.ClassicDevice(it) })
+                }
+            }
             // Catch up on links that were already up, then keep doing so on a slow timer. The timer
             // is the safety net for a broadcast we never received (for example a whole-adapter
             // power cycle); the link events remain the primary, immediate trigger.
@@ -95,6 +102,16 @@ class AutoSessionService : Service() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForeground()
+        val requested = intent?.getBooleanExtra(ServiceForegroundPolicy.EXTRA_FOREGROUND_REQUESTED, true) ?: false
+        val decision = ServiceForegroundPolicy.decide(requested, foregroundStarted, BluetoothKeepAliveService.isBound())
+        if (decision != ServiceForegroundPolicy.Decision.CONTINUE) {
+            stopSelf()
+            if (decision == ServiceForegroundPolicy.Decision.STOP_AND_RESTART) {
+                val app = application as BtRemixApplication
+                android.os.Handler(mainLooper).post { app.startLocalService(javaClass, ordinary = true) }
+            }
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -126,10 +143,6 @@ class AutoSessionService : Service() {
         foregroundStarted = result.isSuccess
         if (result.isFailure) {
             Log.w(TAG, "auto.session.foreground_unavailable: ${result.exceptionOrNull()?.message}", result.exceptionOrNull())
-            // A service started with startForegroundService() must reach the foreground within ~5s.
-            // Without the notification there is nothing user-visible to keep running, so stop rather
-            // than be killed by the timeout; the switch stays on and the next app start retries.
-            stopSelf()
         }
     }
 
@@ -165,6 +178,12 @@ class AutoSessionService : Service() {
 
         @Volatile
         private var running: Boolean = false
+
+        private val seeds = kotlinx.coroutines.channels.Channel<List<String>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+        fun requestReconcileNow(seedMacs: List<String>) {
+            seeds.trySend(seedMacs)
+        }
 
         fun isRunning(): Boolean = running
     }

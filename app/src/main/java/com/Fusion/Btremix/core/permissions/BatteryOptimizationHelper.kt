@@ -14,6 +14,11 @@ import android.provider.Settings
  * qualifies the app for Android's official background foreground-service start exemption.
  */
 object BatteryOptimizationHelper {
+    fun openAppDetails(context: Context) = runCatching {
+        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean = runCatching {
         context.getSystemService(PowerManager::class.java)

@@ -42,6 +42,7 @@ data class AppSettings(
     val startOnBoot: Boolean = true,
     val autoSessionOnBluetoothConnect: Boolean = false,
     /** D-UI-3 exception: while on, leaving a device session keeps the connection alive. */
+    val excludeFromRecents: Boolean = false,
     val backgroundRun: Boolean = false,
     val developerMode: Boolean = false,
     val reduceTransparency: Boolean = false,
@@ -61,6 +62,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setStartOnBoot(value: Boolean) = putBoolean(Keys.START_ON_BOOT, value)
     suspend fun setAutoSessionOnBluetoothConnect(value: Boolean) =
         putBoolean(Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT, value)
+    suspend fun setExcludeFromRecents(value: Boolean) = putBoolean(Keys.EXCLUDE_FROM_RECENTS, value)
     suspend fun setBackgroundRun(value: Boolean) = putBoolean(Keys.BACKGROUND_RUN, value)
     suspend fun setDeveloperMode(value: Boolean) = putBoolean(Keys.DEVELOPER_MODE, value)
     suspend fun setReduceTransparency(value: Boolean) = putBoolean(Keys.REDUCE_TRANSPARENCY, value)
@@ -82,6 +84,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         logRetention = prefs[Keys.LOG_RETENTION_DAYS]?.let { days -> LogRetention.entries.firstOrNull { it.days == days } } ?: LogRetention.DAYS_7,
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: true,
         autoSessionOnBluetoothConnect = prefs[Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT] ?: false,
+        excludeFromRecents = prefs[Keys.EXCLUDE_FROM_RECENTS] ?: false,
         backgroundRun = prefs[Keys.BACKGROUND_RUN] ?: false,
         developerMode = prefs[Keys.DEVELOPER_MODE] ?: false,
         reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
@@ -96,6 +99,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
         // Historical key name kept on purpose: renaming it would drop the user's stored value.
         val AUTO_SESSION_ON_BLUETOOTH_CONNECT = booleanPreferencesKey("auto_restore_session")
+        val EXCLUDE_FROM_RECENTS = booleanPreferencesKey("exclude_from_recents")
         val BACKGROUND_RUN = booleanPreferencesKey("background_run")
         val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
         val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")

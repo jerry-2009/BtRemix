@@ -541,6 +541,9 @@ private fun DeviceCenterShell(
                             SettingsScreen(
                                 settings = current,
                                 version = com.Fusion.Btremix.BuildConfig.VERSION_NAME,
+                                keepAliveBound = settingsViewModel.keepAliveStatus.collectAsState().value.bound,
+                                onExcludeFromRecents = settingsViewModel::setExcludeFromRecents,
+                                onAppDetails = { BatteryOptimizationHelper.openAppDetails(context) },
                                 ignoringBatteryOptimizations = ignoringBatteryOptimizations,
                                 onStartOnBoot = settingsViewModel::setStartOnBoot,
                                 onAutoSessionOnBluetoothConnect =

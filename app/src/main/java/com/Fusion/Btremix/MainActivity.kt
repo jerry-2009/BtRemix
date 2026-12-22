@@ -1,5 +1,7 @@
 package com.Fusion.Btremix
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Bundle
 import android.view.ViewGroup
@@ -31,6 +33,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            (application as BtRemixApplication).settings.settings.collect { settings ->
+                runCatching {
+                    getSystemService(android.app.ActivityManager::class.java)?.appTasks?.forEach {
+                        it.setExcludeFromRecents(settings.excludeFromRecents)
+                    }
+                }
+            }
+        }
         if (savedInstanceState == null) requestedPage.value = resolveRouteFromIntent(intent)
 
         val root = FrameLayout(this)

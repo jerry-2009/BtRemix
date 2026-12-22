@@ -66,6 +66,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         mutableIgnoringBatteryOptimizations.value = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(app)
     }
 
+    val keepAliveStatus = com.Fusion.Btremix.keepalive.BluetoothKeepAliveService.status
+
+    fun setExcludeFromRecents(value: Boolean) = update { app.settings.setExcludeFromRecents(value) }
+
     fun setDynamicColor(value: Boolean) = update { app.settings.setDynamicColor(value) }
 
     fun setThemeMode(value: ThemeMode) = update { app.settings.setThemeMode(value) }

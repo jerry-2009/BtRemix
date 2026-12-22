@@ -25,7 +25,11 @@ import io.github.libxposed.api.XposedModuleInterface
  */
 class MelodyBridgeEntry : XposedModule() {
 
+    private var actualProcess: String? = null
+
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
+        actualProcess = runCatching { param.processName }.getOrNull()
+        if (actualProcess?.substringBefore(':') in com.Fusion.Btremix.keepalive.BluetoothKeepAliveProtocol.BLUETOOTH_PACKAGES) return
         val log = MelodyLog(this)
         log.event(
             "melody.scope.loaded",
@@ -36,8 +40,19 @@ class MelodyBridgeEntry : XposedModule() {
     }
 
     override fun onPackageLoaded(param: XposedModuleInterface.PackageLoadedParam) {
-        val log = MelodyLog(this)
         val packageName = runCatching { param.packageName }.getOrNull()
+        if (packageName in com.Fusion.Btremix.keepalive.BluetoothKeepAliveProtocol.BLUETOOTH_PACKAGES) {
+            runCatching {
+                val processName = actualProcess ?: param.applicationInfo.processName
+                if (!processName.orEmpty().contains(':')) {
+                    com.Fusion.Btremix.melody.hook.bluetooth.BluetoothKeepAliveInstaller(
+                        module = this, log = MelodyLog(this), processName = processName,
+                    ).install()
+                }
+            }
+            return
+        }
+        val log = MelodyLog(this)
         // The scope is a fixed list (scope.list); anything else - an over-broad scope, or the module
         // being enabled for a system package - must not install a branch by accident.
         if (packageName != HOST_PACKAGE && packageName != SETTINGS_PACKAGE) {

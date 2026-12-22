@@ -35,6 +35,7 @@ object MelodyDiagnosticPolicy {
      * detail-page/panel-side evidence and stay behind the switch.
      */
     val ALWAYS_PREFIXES: List<String> = listOf(
+        "bt.keepalive.",
         "melody.scope.",
         "melody.injection.",
         "melody.inject.",

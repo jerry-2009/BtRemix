@@ -1,5 +1,7 @@
 package com.Fusion.Btremix
 
+import com.Fusion.Btremix.keepalive.BluetoothKeepAliveService
+import com.Fusion.Btremix.keepalive.ServiceForegroundPolicy
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
@@ -423,13 +425,55 @@ class BtRemixApplication : Application() {
     }
 
     /** Starts the auto-session foreground service; called from the Settings switch and app start. */
-    fun startAutoSessionService() {
-        val result = runCatching { startForegroundService(Intent(this, AutoSessionService::class.java)) }
-        if (result.isSuccess) {
-            bridgeLog.event("auto.session.service_start_requested")
-        } else {
-            bridgeLog.warn("auto.session.service_start_denied", result.exceptionOrNull())
+    fun startAutoSessionService() = startLocalService(AutoSessionService::class.java)
+
+    suspend fun awaitBootstrapReady() = bootstrapReady.await()
+
+    suspend fun handleBluetoothWakeBroadcast(connectedMacs: List<String>, reason: String) {
+        handleBluetoothKeepAliveSync(connectedMacs, reason)
+    }
+
+    suspend fun handleBluetoothKeepAliveSync(connectedMacs: List<String>, reason: String): Int {
+        awaitBootstrapReady()
+        melodySupport.refresh()
+        deviceRegistry.refresh()
+        val keys = connectedMacs.map { it.trim().uppercase() }.toSet()
+        val managed = sessions.managedMacs().isNotEmpty() ||
+            melodySupport.managedMacs().any { it.uppercase() in keys } ||
+            withTimeoutOrNull(750L) {
+                deviceRegistry.devices.first { entries -> entries.any { it.key in keys } }
+            } != null
+        bridgeLog.event("bt.keepalive.match", "reason" to reason, "managed" to managed)
+        if (!managed) return com.Fusion.Btremix.keepalive.BluetoothKeepAliveProtocol.RESULT_UNNEEDED
+        if (!MelodySessionService.isRunning()) startMelodyBridgeService(keys.size)
+        MelodySessionService.requestDoorbellFromHost()
+        if (settings.settings.first().autoSessionOnBluetoothConnect) {
+            if (!AutoSessionService.isRunning()) startAutoSessionService()
+            AutoSessionService.requestReconcileNow(keys.toList())
         }
+        return com.Fusion.Btremix.keepalive.BluetoothKeepAliveProtocol.RESULT_KEEP_BOUND
+    }
+
+    private fun hasConnectedDeviceFgsPermission(): Boolean =
+        checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+
+    fun startLocalService(type: Class<out android.app.Service>, ordinary: Boolean = false) {
+        val intent = Intent(this, type)
+        val extra = ServiceForegroundPolicy.EXTRA_FOREGROUND_REQUESTED
+        if (!ordinary) {
+            if (hasConnectedDeviceFgsPermission()) {
+                val attempt = runCatching { checkNotNull(startForegroundService(intent.putExtra(extra, true))) }
+                if (attempt.isSuccess) return
+                bridgeLog.warn("bt.keepalive.foreground_denied", attempt.exceptionOrNull())
+            } else {
+                bridgeLog.event("bt.keepalive.foreground_permission_missing", "service" to type.simpleName)
+            }
+            if (!BluetoothKeepAliveService.isBound()) return
+        }
+        runCatching { checkNotNull(startService(intent.putExtra(extra, false))) }
+            .onSuccess { bridgeLog.event("bt.keepalive.service_fallback", "service" to type.simpleName) }
+            .onFailure { bridgeLog.warn("bt.keepalive.service_denied", it) }
     }
 
     /** Stops the service; its `onDestroy` releases every auto hold. */
@@ -527,14 +571,7 @@ class BtRemixApplication : Application() {
             )
             return
         }
-        val result = runCatching {
-            startForegroundService(Intent(this, MelodySessionService::class.java))
-        }
-        if (result.isSuccess) {
-            bridgeLog.event("melody.bridge.service_start_requested", "devices" to deviceCount)
-        } else {
-            bridgeLog.warn("melody.bridge.service_start_failed", result.exceptionOrNull())
-        }
+        startLocalService(MelodySessionService::class.java)
     }
 
     /** The bridge is only useful when ColorOS Melody is installed; the `<queries>` entry makes this lookup legal. */

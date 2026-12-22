@@ -22,6 +22,8 @@
     <!-- The bridge talks to com.oplus.melody; package visibility is required on API 30+. -->
     <queries>
         <package android:name="com.oplus.melody" />
+        <package android:name="com.android.bluetooth" />
+        <package android:name="com.google.android.bluetooth" />
     </queries>
 
     <application
@@ -143,6 +145,15 @@
             android:authorities="com.Fusion.Btremix.melody.artwork"
             android:exported="true"
             android:grantUriPermissions="false" />
+        <service android:name=".keepalive.BluetoothKeepAliveService" android:exported="true" />
+        <receiver android:name=".keepalive.BluetoothLinkWakeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.Fusion.Btremix.keepalive.BLUETOOTH_WAKE" />
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
+                <action android:name="android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

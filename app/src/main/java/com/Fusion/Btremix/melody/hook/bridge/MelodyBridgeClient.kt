@@ -401,8 +401,9 @@ internal class MelodyBridgeClient(
      * on the receiving side. A linked process stays quiet: it already holds the binder, and its own
      * `requestDoorbell` covers the sibling process.
      */
+    @Synchronized
     fun requestLink(reason: String) {
-        if (service != null) return
+        if (service != null && reason != "execute_timeout") return
         val now = SystemClock.elapsedRealtime()
         if (!MelodyDoorbellProtocol.shouldGreet(hasLink = false, elapsedSinceLastHelloMs = now - lastHelloMs)) return
         lastHelloMs = now
@@ -410,6 +411,7 @@ internal class MelodyBridgeClient(
             context.sendBroadcast(
                 Intent(MelodyDoorbellProtocol.HELLO_ACTION)
                     .setPackage(MelodyDoorbellProtocol.MODULE_PACKAGE)
+                    .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                     .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                     .putExtra(MelodyDoorbellProtocol.EXTRA_PROTOCOL, MelodyDoorbellProtocol.VERSION),
             )
@@ -965,6 +967,10 @@ internal class MelodyBridgeClient(
 
     fun execute(mac: String, actionId: String, args: Map<String, StateValue> = emptyMap()): Int {
         val key = MelodyMac.normalize(mac)
+        if (service == null) {
+            requestLink("execute_reconnect")
+            if (!awaitConnected(1_500L)) return MelodyBridgeResult.ERROR_SESSION_UNAVAILABLE
+        }
         val code = call("execute", EXECUTE_CALL_TIMEOUT_MS) { bridge ->
             bridge.execute(key, actionId, MelodyBundleCodec.encodeArgs(args))
         } ?: MelodyBridgeResult.ERROR_SESSION_UNAVAILABLE
@@ -1121,6 +1127,9 @@ internal class MelodyBridgeClient(
             latch = CountDownLatch(1)
         }
         log.configureDiagnostics(null)
+        for (delay in MelodyDoorbellProtocol.reconnectDelays(reason)) {
+            mainHandler.postDelayed({ if (started) requestLink("link_lost:$reason") }, delay)
+        }
         log.event("melody.bridge.link_lost", "side" to SIDE, "reason" to reason)
     }
 
@@ -1152,6 +1161,7 @@ internal class MelodyBridgeClient(
         return try {
             on.submit(Callable { block(bridge) }).get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
+            if (name == "execute") mainHandler.post { if (started) requestLink("execute_timeout") }
             log.event(
                 "melody.bridge.call_timeout",
                 "side" to SIDE,
