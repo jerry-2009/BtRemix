@@ -64,10 +64,13 @@ class MelodyArtworkProvider : ContentProvider() {
         val app = ctx.applicationContext as? BtRemixApplication
             ?: throw FileNotFoundException("Application unavailable")
 
+        if (app.overrides.state.value[mac]?.mode == com.Fusion.Btremix.device.registry.OverrideMode.EXCLUDED) {
+            throw FileNotFoundException("Unmanaged device")
+        }
         val packageId = app.melodySupport.support(mac)?.definition?.manifest?.id
             ?: (app.sessions.find(mac) as? DefinitionBoundSession)?.definition?.manifest?.id
             ?: throw FileNotFoundException("Unmanaged device")
-        val bytes = app.artwork.iconBytes(packageId)
+        val bytes = app.artwork.iconBytes(mac, packageId)
         if (!MelodyArtworkContract.isValidPng(bytes) || bytes == null) {
             throw FileNotFoundException("Artwork unavailable or invalid")
         }

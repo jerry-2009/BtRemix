@@ -1,0 +1,17 @@
+-keep class **.MelodyBridgeEntry { *; }
+-keep class **.melody.hook.** { *; }
+-keep class ** implements android.os.IInterface { *; }
+-keep interface ** extends android.os.IInterface { *; }
+-keep class ** extends android.os.Binder { *; }
+-keep class ** implements android.os.Parcelable { *; }
+-keep class org.luckypray.dexkit.** { *; }
+-keep class com.Fusion.Btremix.driver.** { *; }
+-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
+-keep class com.Fusion.Btremix.** extends android.app.Activity { *; }
+-keep class com.Fusion.Btremix.** extends android.app.Service { *; }
+-keep class com.Fusion.Btremix.** extends android.content.BroadcastReceiver { *; }
+-keep class com.Fusion.Btremix.** extends android.content.ContentProvider { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
+-keepnames class io.github.suqi8.coui.**
+-keepnames class **.liquidglass.**

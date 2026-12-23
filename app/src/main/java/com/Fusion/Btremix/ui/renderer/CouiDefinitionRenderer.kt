@@ -189,6 +189,7 @@ private class CouiRenderer(
                 enabled = gate.enabled,
                 onCheckedChange = { dispatch(node.action, StateValue.BooleanValue(it)) },
             )
+            is UiNode.Equalizer -> GraphicEq(node, definition, values, gate.enabled, true, onAction)
             is UiNode.Slider -> SliderRow(node, gate.enabled, generated)
             is UiNode.Link -> ArrowPreference(
                 title = node.title,

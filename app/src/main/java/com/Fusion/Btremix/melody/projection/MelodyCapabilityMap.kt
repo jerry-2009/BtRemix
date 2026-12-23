@@ -249,6 +249,9 @@ object MelodyCapabilityMap {
             }
         }
         collect(schema.children)
+        nodes.filterIsInstance<UiNode.Equalizer>().flatMap { it.bands }.find { it.state == state }?.let {
+            return UiNode.Slider(it.state, it.action)
+        }
         val matches = nodes.filter { stateOf(it) == state }
         return matches.firstOrNull { it is UiNode.Segmented }
             ?: matches.firstOrNull { it is UiNode.Slider }

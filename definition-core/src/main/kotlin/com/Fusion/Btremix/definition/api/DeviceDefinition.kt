@@ -209,7 +209,18 @@ enum class MelodySectionPresentation {
     HIDDEN,
 }
 
+data class EqBandNode(val state: String, val action: String, val label: String? = null)
+
 sealed interface UiNode {
+    data class Equalizer(
+        val bands: List<EqBandNode>,
+        val showCurve: Boolean = true,
+        val resetAction: String? = null,
+        override val id: String? = null,
+        override val visibleWhen: ScriptExpression? = null,
+        override val enabledWhen: ScriptExpression? = null,
+    ) : UiNode
+
     val id: String?
     val visibleWhen: ScriptExpression?
     val enabledWhen: ScriptExpression?

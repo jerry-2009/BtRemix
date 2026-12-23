@@ -2532,6 +2532,28 @@ object DefinitionValidator {
                 is UiNode.Text -> node.state?.let(::checkState)
                 is UiNode.Value -> checkState(node.state)
                 is UiNode.Switch -> { checkState(node.state); checkAction(node.action) }
+                is UiNode.Equalizer -> {
+                    if (node.bands.size !in 2..32 || node.bands.distinctBy { it.state }.size != node.bands.size) {
+                        errors += DefinitionValidationError("$nodePath.bands", "expected 2 to 32 distinct bands")
+                    }
+                    val numeric = setOf(StateDefinitionType.INTEGER, StateDefinitionType.NUMBER)
+                    node.bands.forEachIndexed { i, band ->
+                        checkState(band.state)
+                        checkAction(band.action)
+                        val state = definition.states[band.state]
+                        val param = definition.actions[band.action]?.parameters?.singleOrNull()
+                        if (state?.type !in numeric || param?.type !in numeric ||
+                            (state?.min ?: 0.0) >= (state?.max ?: 0.0) || state?.min == null || state.max == null) {
+                            errors += DefinitionValidationError("$nodePath.bands[$i]", "expected numeric range and one numeric argument")
+                        }
+                    }
+                    node.resetAction?.let { action ->
+                        checkAction(action)
+                        if (!definition.actions[action]?.parameters.isNullOrEmpty()) {
+                            errors += DefinitionValidationError("$nodePath.resetAction", "reset action must take no arguments")
+                        }
+                    }
+                }
                 is UiNode.Slider -> { checkState(node.state); checkAction(node.action) }
                 is UiNode.Button -> {
                     checkAction(node.action)

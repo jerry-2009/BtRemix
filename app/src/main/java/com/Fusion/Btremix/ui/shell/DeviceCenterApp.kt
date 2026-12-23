@@ -145,6 +145,17 @@ private fun DeviceCenterShell(
     val navController = rememberNavController()
     val stateHolder = rememberSaveableStateHolder()
     val actionScope = rememberCoroutineScope()
+    val restartDialog = remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (restartDialog.value) {
+        RestartDialog({ restartDialog.value = false }) { selected ->
+            restartDialog.value = false
+            actionScope.launch {
+                val ok = withContext(Dispatchers.IO) { ScopeRestarter.restart(selected) }
+                Toast.makeText(context, if (ok) "作用域已重启" else "重启失败，请检查 root 权限", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    ConfigurationNotice(app) { restartDialog.value = true }
     val hookState by app.hookGateway.state.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -347,16 +358,7 @@ private fun DeviceCenterShell(
                             HomeScreen(
                                 state = homeState,
                                 onRefresh = homeViewModel::refresh,
-                                onQuickRestartScope = {
-                                    actionScope.launch {
-                                        val ok = withContext(Dispatchers.IO) { ScopeRestarter.restart() }
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "作用域已重启" else "重启失败：需要 root 权限",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                },
+                                onQuickRestartScope = { restartDialog.value = true },
                                 onDexAdapt = {
                                     app.moduleStatus.requestDexRescan()
                                     Toast.makeText(

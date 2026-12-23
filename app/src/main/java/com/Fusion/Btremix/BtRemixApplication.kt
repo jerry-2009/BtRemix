@@ -251,8 +251,11 @@ class BtRemixApplication : Application() {
     }
 
     /** `DevicePackage × discovered instance → DeviceEntry` for the Devices page. */
+    val overrides by lazy { com.Fusion.Btremix.device.registry.DeviceOverrideStore(filesDir) }
+
     val deviceRegistry: DeviceRegistry by lazy {
         DeviceRegistry(
+            overrides = overrides.state,
             enabledDevices = packageRepository.enabledDevices,
             discovery = deviceDiscovery,
             sessions = sessionManager.snapshots,
@@ -264,6 +267,7 @@ class BtRemixApplication : Application() {
     /** Device artwork reader with monogram fallback handled by the UI (D-UI-5). */
     val artwork: AndroidDeviceArtworkProvider by lazy {
         AndroidDeviceArtworkProvider(
+            overrides = overrides,
             assets = assets,
             packageDirectory = packageDirectory(),
             registry = packageRegistry,
@@ -280,6 +284,7 @@ class BtRemixApplication : Application() {
      */
     val melodySupport: MelodySupportRegistry by lazy {
         MelodySupportRegistry(
+            overrides = overrides.state,
             // Only enabled packages project into Melody: disabling a package must stop the panel
             // from offering it without restarting either process (§3.5C).
             enabledDevices = packageRepository.enabledDevices,
@@ -298,6 +303,7 @@ class BtRemixApplication : Application() {
         MelodyProjectionBuilder(
             templates = AndroidMelodyTemplateSource(assets),
             capabilityOverrides = melodyCapabilityDebug,
+            hasCustomIcon = { overrides.bytes(it) != null },
             hasPackageIcon = { packageId -> artwork.hasIcon(packageId) },
         )
     }

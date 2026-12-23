@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.ui.definitions
 
+import androidx.compose.runtime.collectAsState
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,7 +109,11 @@ fun DefinitionsScreen(
             subtitle = "设备包、协议驱动与匹配规则",
             actions = {
                 IconButton(onClick = onOpenRepo) {
-                    Icon(Icons.Rounded.CloudDownload, contentDescription = "打开包仓库")
+                    val repo = androidx.lifecycle.viewmodel.compose.viewModel<PackageRepoViewModel>()
+                    val count = repo.state.collectAsState().value.updates.size
+                    androidx.compose.material3.BadgedBox(badge = {
+                        if (count > 0) androidx.compose.material3.Badge { androidx.compose.material3.Text(count.toString()) }
+                    }) { Icon(Icons.Rounded.CloudDownload, contentDescription = "打开包仓库") }
                 }
             },
         )

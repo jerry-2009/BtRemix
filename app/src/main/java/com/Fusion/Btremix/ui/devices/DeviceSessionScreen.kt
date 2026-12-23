@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.ui.devices
 
+import androidx.compose.runtime.collectAsState
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,8 @@ fun DeviceSessionScreen(
     val scroll = rememberScrollState()
     val requester = remember { BringIntoViewRequester() }
     val context = LocalContext.current
+    val app = context.applicationContext as? com.Fusion.Btremix.BtRemixApplication
+    val nickname = app?.overrides?.state?.collectAsState()?.value?.get(state.mac.uppercase())?.customName
     val target = remember(pendingTab, state.definition, state.state) {
         if (pendingTab == null || pendingTab == DevicePanelDeepLink.DEFAULT_TAB) null
         else state.definition?.visibleSection(pendingTab, state.state.mapValues { it.value.value })
@@ -76,7 +79,7 @@ fun DeviceSessionScreen(
         onTabRequest(null)
     }
     Column(modifier.fillMaxWidth()) {
-        DcTopBar(title = state.name ?: state.packageDisplayName ?: "设备会话", onBack = onBack)
+        DcTopBar(title = nickname ?: state.name ?: state.packageDisplayName ?: "设备会话", onBack = onBack, actions = { OverrideButton(state.mac) })
         when {
             state.opening -> DcLoadingState(rows = 3)
             state.error != null -> Column(Modifier.padding(DcSpacing.screenPadding)) {
@@ -221,7 +224,7 @@ internal fun LoadedDeviceDefinition.visibleSection(
             if (!UiNodeGateEvaluator.isVisible(node.visibleWhen, this, values)) continue
             when (node) {
                 is UiNode.Section -> {
-                    if (node.linkTarget == tab) return node
+                    if (node.linkTarget == tab || (tab == "eq" && node.children.any { it is UiNode.Equalizer })) return node
                     find(node.children)?.let { return it }
                 }
                 is UiNode.Column -> find(node.children)?.let { return it }

@@ -290,6 +290,7 @@ class SamplePackageTest {
         is UiNode.Text -> "text"
         is UiNode.Value -> "value"
         is UiNode.Switch -> "switch"
+        is UiNode.Equalizer -> "equalizer"
         is UiNode.Slider -> "slider"
         is UiNode.Button -> "button"
         is UiNode.Segmented -> "segmented"

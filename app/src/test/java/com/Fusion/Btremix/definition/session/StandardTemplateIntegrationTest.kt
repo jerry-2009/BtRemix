@@ -80,8 +80,10 @@ class StandardTemplateIntegrationTest {
                     payload.map { it.toByte() }.toByteArray()
 
             simulator.injectNotification(target, frame(0x90, 0xd2, 80, 0xff) + frame(0x41, 2))
-            simulator.injectNotification(target, frame(0x42, 4) + frame(0x43, 1, 1, 0))
             withTimeout(3000) {
+                // The simulator replays one emission while the session attaches its collector.
+                session.state.entries.first { it["battery.left"]?.value == StateValue.IntValue(82) }
+                simulator.injectNotification(target, frame(0x42, 4) + frame(0x43, 1, 1, 0))
                 session.state.entries.first {
                     it["wear.both"]?.value == StateValue.BooleanValue(true) &&
                         it["ancMode"]?.value == StateValue.StringValue("ambient") &&

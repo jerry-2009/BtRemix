@@ -247,6 +247,19 @@ class PackageRepoManagerTest {
     }
 
     @Test
+    fun existingDriverUpgradesAcrossSourcesAndNeverDowngrades() = runBlocking {
+        val entry = device()
+        files["/main/index.json"] = index(driver("main"), entry)
+        manager.refreshAll()
+        manager.installDevice(source.id, entry)
+        files["/other/index.json"] = index(driver("other", "1.3.0"))
+        manager.addCustomSource("$base/other")
+        val updated = manager.installDevice(source.id, entry)
+        assertEquals("1.3.0", updated.installedDrivers.single().driverInstalled.version)
+        assertTrue(manager.installDevice(source.id, entry).installedDrivers.isEmpty())
+    }
+
+    @Test
     fun sameSourceTakesPriorityEvenWhenListedLast() = runBlocking {
         files["/main/index.json"] = index(driver("main"))
         manager.refreshAll()

@@ -17,7 +17,7 @@ android {
         }
     }
     defaultConfig {
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+
         applicationId = "com.Fusion.Btremix"
         minSdk = 35
         targetSdk = 37
@@ -28,10 +28,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
         release {
-            optimization {
-                enable = false
-            }
+            ndk { abiFilters += "arm64-v8a" }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {

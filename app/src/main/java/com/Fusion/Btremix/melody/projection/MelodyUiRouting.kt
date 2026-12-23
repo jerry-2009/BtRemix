@@ -165,6 +165,7 @@ object MelodyUiRouting {
             options = allowedOptions,
             extraUnavailable = !nodeEnabled,
         )
+        is UiNode.Equalizer -> linkRow("均衡器", null, "eq", node.id, unavailable = !nodeEnabled)
         is UiNode.Slider -> rowOf(definition, MelodyPanelRowKind.SLIDER, node.id, node.state, node.action, extraUnavailable = !nodeEnabled)
         is UiNode.Value -> rowOf(definition, MelodyPanelRowKind.VALUE, node.id, node.state, action = null, extraUnavailable = !nodeEnabled)
         is UiNode.Text -> rowOf(

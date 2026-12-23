@@ -1,5 +1,8 @@
 package com.Fusion.Btremix.melody.config
 
+import com.Fusion.Btremix.device.registry.DeviceOverride
+import com.Fusion.Btremix.device.registry.OverrideMode
+import kotlinx.coroutines.flow.drop
 import com.Fusion.Btremix.core.classic.api.ClassicDevice
 import com.Fusion.Btremix.core.classic.api.RfcommManager
 import com.Fusion.Btremix.definition.api.DeviceMatchInput
@@ -35,6 +38,7 @@ data class MelodyManagedDevice(
     val melody: MelodySectionDefinition,
     val packageId: String = definition.id,
     val packageVersion: String = definition.manifest.version,
+    val customName: String? = null,
 ) {
     val definitionId: String get() = definition.id
 }
@@ -62,6 +66,7 @@ class MelodySupportRegistry(
     private val identityCache: DeviceIdentityCache? = null,
     private val packageVersionOf: (String) -> String? = { null },
     /** Called after the managed set changes; the app wires this to the structured bridge log. */
+    private val overrides: StateFlow<Map<String, DeviceOverride>> = MutableStateFlow(emptyMap()),
     private val onManagedChanged: (List<String>) -> Unit = {},
 ) {
     private val lock = Mutex()
@@ -96,6 +101,12 @@ class MelodySupportRegistry(
     fun start(refreshIntervalMs: Long = DEFAULT_REFRESH_INTERVAL_MS) {
         if (jobs.isNotEmpty()) return
         jobs += scope.launch { enabledDevices.collect { refresh() } }
+        jobs += scope.launch {
+            overrides.drop(1).collect {
+                refresh()
+                definitionChangesFlow.tryEmit(Unit)
+            }
+        }
         if (refreshIntervalMs > 0) {
             jobs += scope.launch {
                 while (isActive) {
@@ -136,18 +147,25 @@ class MelodySupportRegistry(
         val next = LinkedHashMap<String, MelodyManagedDevice>()
         bonded.filter { it.bonded }.forEach { rawDevice ->
             val device = identityCache?.enrich(rawDevice) ?: rawDevice
-            val matched = definitions.asSequence()
+            val config = overrides.value[MelodyMac.normalize(device.address)]
+            val matched = when (config?.mode) {
+                OverrideMode.EXCLUDED -> null
+                OverrideMode.MANUAL -> definitions.find {
+                    it.packageId == config.packageId && it.definitionId == config.definitionId
+                }
+                else -> definitions.asSequence()
                 .mapNotNull { definition ->
                     DefinitionMatcher.rank(definition.definition, DeviceMatchInput.Classic(device))
                         ?.let { definition to it.priority }
                 }
                 .maxByOrNull { it.second }
                 ?.first
-                ?: return@forEach
+            } ?: return@forEach
             val mac = MelodyMac.normalize(device.address)
             next[mac] = MelodyManagedDevice(
                 mac = mac,
-                name = device.name,
+                name = config?.customName ?: device.name,
+                customName = config?.customName,
                 definition = matched.definition,
                 packageId = matched.packageId,
                 packageVersion = packageVersionOf(matched.packageId) ?: matched.packageVersion,

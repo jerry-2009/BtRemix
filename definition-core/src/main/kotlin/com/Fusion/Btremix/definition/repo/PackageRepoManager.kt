@@ -167,11 +167,15 @@ class PackageRepoManager(
     ): RepoDeviceInstallResult = withContext(Dispatchers.IO) {
         installs.withLock {
             val snapshot = active(sourceId)
-            val dependencies = entry.effectiveDriverRefs.distinct().filter { driverRepository.find(it) == null }.map { id ->
+            val dependencies = entry.effectiveDriverRefs.distinct().mapNotNull { id ->
+                val local = driverRepository.find(id)
+                if (local?.isBuiltIn == true) return@mapNotNull null
                 val candidates = snapshots.value.filter { it.source.enabled }.sortedBy { it.source.id != sourceId }
-                val (owner, dependency) = candidates.firstNotNullOfOrNull { state ->
+                val (owner, dependency) = candidates.mapNotNull { state ->
                     state.index?.drivers?.find { it.id == id }?.let { state to it }
-                } ?: throw RepoError.MissingDriver(id)
+                }.maxWithOrNull { a, b -> RepoSemVer.compare(a.second.version, b.second.version) }
+                    ?: if (local == null) throw RepoError.MissingDriver(id) else return@mapNotNull null
+                if (local != null && RepoSemVer.compare(dependency.version, local.version) <= 0) return@mapNotNull null
                 owner to dependency
             }
             val bytes = download(snapshot, entry, PackageLimits().maxArchiveBytes)
@@ -183,7 +187,7 @@ class PackageRepoManager(
                 (entry.devices.isNotEmpty() && entry.devices.map { it.id } != candidate.devices.map { it.definitionId })
             ) throw RepoError.PackageMismatch()
             val drivers = dependencies.mapNotNull { (owner, dependency) ->
-                installDriverPackage(owner, dependency, replace = false) as? DriverInstallResult.Installed
+                installDriverPackage(owner, dependency, replace = true) as? DriverInstallResult.Installed
             }
             val result = deviceRepository.install(bytes, name, replace, updateSource = snapshot.source.url)
             RepoDeviceInstallResult(result, drivers)

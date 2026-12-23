@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.ui.devices
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -57,10 +58,13 @@ fun DevicesScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.Fusion.Btremix.BtRemixApplication
+        val configs = app?.overrides?.state?.collectAsState()?.value
         DcTopBar(
             title = "设备",
             subtitle = "已安装设备包匹配到的附近与已配对设备",
             actions = {
+                OverrideButton()
                 DcRefreshButton(onClick = onRefresh)
             },
         )
@@ -106,7 +110,10 @@ fun DevicesScreen(
                 items(state.devices, key = { it.key }) { entry ->
                     DeviceCard(
                         entry = entry,
-                        artwork = rememberArtwork(artworkFor, entry.definitionId, entry.packageVersion),
+                        artwork = rememberArtwork(
+                            { app?.artwork?.artworkFor(entry.mac, entry.definitionId) ?: artworkFor(entry.definitionId) },
+                            entry.mac + "|" + entry.definitionId, entry.packageVersion + configs?.get(entry.key)?.revision,
+                        ),
                         onClick = { onConnect(entry) },
                     )
                 }
@@ -178,6 +185,7 @@ private fun DeviceCard(entry: DeviceEntry, artwork: ImageBitmap?, onClick: () ->
                 }
             }
             Column(Modifier.padding(DcSpacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OverrideButton(entry.mac)
                 Text(
                     entry.name ?: entry.packageDisplayName,
                     style = MaterialTheme.typography.titleSmall,

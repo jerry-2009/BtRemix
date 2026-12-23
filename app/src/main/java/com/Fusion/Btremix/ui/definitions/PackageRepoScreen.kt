@@ -95,6 +95,13 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
     }
     val tabs = listOf(RepoPackageKind.DEVICE, RepoPackageKind.DRIVER)
     val rows = matches[tabs[tab]].orEmpty()
+    val bonded by viewModel.bonded.collectAsState()
+    val progress by viewModel.progress.collectAsState()
+    val recommended = rows.filter { row ->
+        val entry = row.entry as? com.Fusion.Btremix.definition.repo.RepoDeviceEntry ?: return@filter false
+        row.canInstall && (listOf(entry.displayName, entry.id) + entry.devices.flatMap { listOf(it.displayName, it.id) })
+            .any { label -> bonded.any { matchesBonded(it, label) } }
+    }
     val list = rememberLazyListState()
     LaunchedEffect(selected, tab, query) { list.scrollToItem(0) }
     val loading = active.any { it.loading }
@@ -131,6 +138,8 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (progress != null) Text(progress.orEmpty())
+        else if (state.updates.isNotEmpty()) Button(viewModel::updateAll) { Text("一键更新全部 (${state.updates.size})") }
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
@@ -150,8 +159,15 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                     })
                 }
             }
+            if (recommended.isNotEmpty()) {
+                item { Text("匹配你已配对设备的推荐") }
+                items(recommended, key = { "recommended:" + it.key }) { row ->
+                    PackageCard(row, labels.getValue(row.source.id)) { viewModel.install(row) }
+                }
+                if (recommended.size < rows.size) item { Text("其他设备包") }
+            }
             when {
-                rows.isNotEmpty() -> items(rows, key = { it.key }) { row ->
+                rows.isNotEmpty() -> items(rows - recommended.toSet(), key = { it.key }) { row ->
                     PackageCard(row, labels.getValue(row.source.id)) { viewModel.install(row) }
                 }
                 state.error != null -> Unit
@@ -222,7 +238,7 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: () -> Unit) {
             if (row.missing) {
                 Text("启用的源中缺少驱动 " + row.unavailable.joinToString("、"), color = colors.error)
             } else if (row.dependencies.isNotEmpty() && row.canInstall) {
-                Text("将同时安装驱动 " + row.dependencies.joinToString("、"), color = colors.primary)
+                Text("将同步安装或更新驱动 " + row.dependencies.joinToString("、"), color = colors.primary)
             }
             if (row.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             FilledTonalButton(onClick = onInstall, enabled = row.canInstall, modifier = Modifier.align(Alignment.End)) {

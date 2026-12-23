@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.device.registry
 
+import kotlinx.coroutines.flow.map
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.bluetooth.api.BleScanResult
 import com.Fusion.Btremix.core.classic.api.ClassicDevice
@@ -83,16 +84,31 @@ class DeviceRegistry(
     private val discovery: DeviceDiscoverySource,
     private val sessions: StateFlow<List<SessionSnapshot>>,
     scope: CoroutineScope,
+    overrides: StateFlow<Map<String, DeviceOverride>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
     private val batteryOf: (String, SessionSnapshot) -> Int? = { _, _ -> null },
 ) {
+    val paired = discovery.devices
+        .map { devices -> devices.filter { it.bonded }.distinctBy { it.key } }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
     val devices: StateFlow<List<DeviceEntry>> = combine(
         enabledDevices,
         discovery.devices,
         sessions,
-    ) { activeDevices, discovered, snapshots ->
+        overrides,
+    ) { activeDevices, discovered, snapshots, settings ->
         val byMac = snapshots.associateBy { SessionRegistry.normalize(it.mac) }
         discovered
-            .mapNotNull { device -> match(activeDevices, device)?.let { device to it } }
+            .mapNotNull { device ->
+                val config = settings[device.key]
+                val matched = when (config?.mode) {
+                    OverrideMode.EXCLUDED -> null
+                    OverrideMode.MANUAL -> activeDevices.find {
+                        it.packageId == config.packageId && it.definitionId == config.definitionId
+                    }
+                    else -> match(activeDevices, device)
+                }
+                matched?.let { device.copy(name = config?.customName ?: device.name) to it }
+            }
             .map { (device, matched) ->
                 val snapshot = byMac[device.key]
                 matched.toEntry(device, snapshot, snapshot?.let { batteryOf(device.key, it) })

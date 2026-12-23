@@ -69,6 +69,22 @@ internal object RepoIndexBuilder {
         require(json.toByteArray().size <= RepoIndexCodec.MAX_BYTES) { "Repository index exceeds 2 MiB" }
         RepoIndexCodec.parse(json)
         Files.writeString(root.resolve("index.json"), json)
+        if (id == "btremix-official") {
+            val readme = root.resolve("../README.md")
+            val text = Files.readString(readme)
+            val start = "<!-- packages:start -->"
+            val end = "<!-- packages:end -->"
+            require(start in text && end in text.substringAfter(start))
+            val rows = devices.joinToString("\n") { device ->
+                val refs = device.effectiveDriverRefs.joinToString("、") { ref ->
+                    "`$ref` (${drivers.single { it.id == ref }.version})"
+                }
+                "| ${device.displayName.replace("|", "&#124;")} | `${device.id}` | `${device.version}` | $refs | ${device.deviceCount} |"
+            }
+            Files.writeString(readme, text.substringBefore(start) + start +
+                "\n| 设备包 | 包 ID | 当前版本 | 依赖驱动 | 型号数 |\n| --- | --- | --- | --- | --- |\n$rows\n" +
+                end + text.substringAfter(end))
+        }
     }
 
     private fun <T : RepoEntry> scan(

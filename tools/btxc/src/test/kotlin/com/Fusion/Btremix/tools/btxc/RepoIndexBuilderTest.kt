@@ -15,7 +15,7 @@ class RepoIndexBuilderTest {
 
     @Test
     fun cliBuildsIndexFromValidatedArchivesAndSelectsHighestVersion() {
-        val repo = temp.root
+        val repo = temp.newFolder("repo")
         val drivers = repo.resolve("drivers/example.earbuds.driver")
         val devices = repo.resolve("devices/example.overlay-earbuds")
         fun compile(command: String, input: String, out: File) {
@@ -48,6 +48,12 @@ class RepoIndexBuilderTest {
             val sha = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
             assertEquals(sha.joinToString("") { byte -> "%02x".format(byte) }, it.sha256)
         }
+        val readme = temp.root.resolve("README.md")
+        readme.writeText("before<!-- packages:start -->old<!-- packages:end -->after")
+        RepoIndexBuilder.write(repo.toPath(), "btremix-official", "Test", null, null)
+        assertTrue(readme.readText().contains("`${device.id}` | `${device.version}`"))
+        assertTrue(readme.readText().contains("`${driver.id}` (${driver.version})"))
+        output.writeText(RepoIndexCodec.writePretty(index))
         drivers.resolve("bad.drpkg").writeText("invalid")
         assertEquals(1, runCli(args))
         assertEquals(index, RepoIndexCodec.parse(output.readText()))

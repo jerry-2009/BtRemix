@@ -54,17 +54,19 @@ class FluidCloudCapsuleController(private val app: BtRemixApplication) {
                 else -> return@collectLatest
             }
             runCatching {
-                val model = definition?.manifest?.displayName ?: support?.name ?: mac
+                val config = app.overrides.state.value[mac.uppercase()]
+                if (config?.mode == com.Fusion.Btremix.device.registry.OverrideMode.EXCLUDED) return@collectLatest
+                val model = config?.customName ?: definition?.manifest?.displayName ?: support?.name ?: mac
                 val intent = Intent(P.ACTION_CAPSULE).setPackage(P.TARGET_PACKAGE)
                     .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                     .putExtra(P.EXTRA_MAC, mac)
                     .putExtra(P.EXTRA_MODEL, model)
-                    .putExtra(P.EXTRA_NAME, support?.name ?: session.device.name ?: model)
+                    .putExtra(P.EXTRA_NAME, config?.customName ?: support?.name ?: session.device.name ?: model)
                     .putExtra(P.EXTRA_MODE, mode)
                     .putExtra(P.EXTRA_BATTERY, payload!!.battery)
                     .putExtra(P.EXTRA_OVER_EAR, payload.overEar)
                     .putExtra(P.EXTRA_URI, MelodyArtworkContract.buildUriString(mac))
-                runCatching { definition?.id?.let(app.artwork::iconBytes) }.getOrNull()
+                runCatching { definition?.id?.let { app.artwork.iconBytes(mac, it) } }.getOrNull()
                     ?.takeIf { it.size <= P.MAX_INLINE_ICON_BYTES }
                     ?.let { intent.putExtra(P.EXTRA_ICON, it) }
                 val current = session.lifecycle.value

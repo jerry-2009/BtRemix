@@ -128,6 +128,10 @@ object AutoUiDeriver {
                     is UiNode.Value -> states.add(node.state)
                     is UiNode.Button -> actions.add(node.action)
                     is UiNode.Switch -> record(node.state, node.action)
+                    is UiNode.Equalizer -> {
+                        node.bands.forEach { record(it.state, it.action) }
+                        node.resetAction?.let(actions::add)
+                    }
                     is UiNode.Slider -> record(node.state, node.action)
                     is UiNode.Segmented -> record(node.state, node.action)
                 }

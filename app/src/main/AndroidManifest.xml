@@ -21,6 +21,7 @@
 
     <!-- The bridge talks to com.oplus.melody; package visibility is required on API 30+. -->
     <queries>
+        <package android:name="com.oplus.wirelesssettings" />
         <package android:name="com.oplus.melody" />
         <package android:name="com.heytap.mydevices" />
         <package android:name="com.android.bluetooth" />
@@ -155,6 +156,13 @@
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
             </intent-filter>
         </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/diagnostic_paths" />
+        </provider>
     </application>
 
 </manifest>

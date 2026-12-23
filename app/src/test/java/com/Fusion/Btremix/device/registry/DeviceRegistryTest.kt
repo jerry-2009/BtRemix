@@ -34,7 +34,8 @@ class DeviceRegistryTest {
                 ))
                 override fun refresh() = Unit
             }
-            val registry = DeviceRegistry(repo.enabledDevices, discovery, MutableStateFlow(emptyList()), scope)
+            val store = DeviceOverrideStore(temp.root)
+            val registry = DeviceRegistry(repo.enabledDevices, discovery, MutableStateFlow(emptyList()), scope, store.state)
             val models = listOf("Alpha", "Beta").map { name ->
                 val json = definitionJson(name, displayName = name).replace("Vendor", name)
                 BundleDeviceSpec(name, "$name.json", json)
@@ -44,6 +45,15 @@ class DeviceRegistryTest {
             )
             install("1")
             assertEquals(listOf("Alpha", "Beta"), registry.devices.value.map { it.definitionId })
+            val first = "AA:BB:CC:DD:EE:01"
+            store.save(first.lowercase(), DeviceOverride(OverrideMode.MANUAL, "bundle", "Beta", "Desk"))
+            assertEquals("Beta", registry.devices.value.single { it.name == "Desk" }.definitionId)
+            assertEquals(store.state.value, DeviceOverrideStore(temp.root).state.value)
+            store.save(first, DeviceOverride(OverrideMode.EXCLUDED))
+            assertEquals(1, registry.devices.value.size)
+            assertEquals(2, registry.paired.value.size)
+            store.save(first, DeviceOverride())
+            assertTrue(DeviceOverrideStore(temp.root).state.value.isEmpty())
             repo.setDeviceEnabled("bundle", "Alpha", false)
             assertEquals("Beta", registry.devices.value.single().definitionId)
             install("2")

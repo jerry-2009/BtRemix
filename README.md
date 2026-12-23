@@ -43,7 +43,7 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
   - 统一调度 **BLE GATT**、**经典蓝牙 RFCOMM / SPP** 与 **L2CAP CoC** 会话，支持蓝牙连接后自动建立与释放会话。
 - **在线静态包仓库**
   - 内置官方源（优先访问 GitHub Raw，失败自动回退 jsDelivr），也支持添加自建 HTTPS 仓库源。
-  - 安装设备包时自动解析并拉取缺失的独立驱动包，严格校验索引摘要与包大小。
+  - 安装设备包时自动补齐缺失驱动并同步升级依赖，支持按配对名称推荐与一键更新，严格校验索引摘要与包大小。
 - **Material 3 Expressive & Liquid Glass 界面**
   - 支持动态取色（壁纸取色）、浅色/深色/跟随系统主题与折射式液态玻璃底栏（`Liquid-Glass-Android`）。
   - 内置 **开发者工具**（默认收起于「设置 → 开发者」）：**Melody 诊断**、**BLE Explorer**（扫描/GATT 调试/抓包导出骨架）和 **定义 Studio**（编辑/校验/模拟预览）。
@@ -54,11 +54,30 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 
 以下列表来自当前仓库 [`repo/index.json`](repo/index.json)：
 
-| 设备包 | 包 ID | 当前版本 | 依赖驱动 | 说明 |
+<!-- packages:start -->
+| 设备包 | 包 ID | 当前版本 | 依赖驱动 | 型号数 |
 | --- | --- | --- | --- | --- |
-| **Sony 耳机与音响合集** | `sony.audio` | `1.0.2` | `sony.tandem.driver` (`1.0.1`) | 收录 63 款设备（格式 3 合集），22 款按型号配置控制项，其余在支持 Tandem 时读取电量与固件 |
-| **小米 / Redmi 耳机 (MMA)** | `xiaomi.mma` | `3.1.1` | `xiaomi.mma.driver` (`3.0.0`) | 适用于小米、Redmi 与紫米耳机，支持降噪、通透、均衡器、空间音频与查找耳机 |
-| **Cleer ARC 3** | `cleer.arc3` | `2.2.1` | `cleer.v5.driver` (`1.2.0`) | 支持电量、降噪、均衡器、杜比空间音频与 LDAC |
+| Bose QuietComfort / NC 700 | `bose.bmap.pack` | `1.0.0` | `bose.bmap.driver` (1.0.0) | 11 |
+| Cleer ARC 3 | `cleer.arc3` | `2.2.2` | `cleer.v5.driver` (1.2.0) | 1 |
+| DAILING T3 | `dailing.t3.pack` | `1.0.0` | `dailing.t3.driver` (1.0.0) | 1 |
+| EARFREE i5 / StarRing Ultra | `earfree.stream.pack` | `1.0.0` | `earfree.stream.driver` (1.0.0) | 2 |
+| EDIFIER / 花再 BES | `edifier.bes.pack` | `1.0.0` | `edifier.bes.driver` (1.0.0) | 4 |
+| Flo S2 / OpenPro S2 | `flo.s2.pack` | `1.0.0` | `flo.s2.driver` (1.0.0) | 2 |
+| 水月雨 SPP 五款 | `moondrop.direct` | `1.0.0` | `moondrop.gaia.driver` (1.6.0) | 5 |
+| Moondrop 通用合集 | `moondrop.universal` | `0.3.1` | `moondrop.gaia.driver` (1.6.0) | 3 |
+| NiceHCK YuanDao OriG in | `nicehck.orig.pack` | `1.0.0` | `nicehck.orig.driver` (1.0.0) | 1 |
+| QCY Crossky C50S | `qcy.c50s.pack` | `1.0.0` | `qcy.c50s.driver` (1.0.0) | 1 |
+| ROSE BudsFeel / Ceramics Ultra / Furina | `rose.budsfeel.pack` | `1.0.0` | `rose.budsfeel.driver` (1.0.0) | 3 |
+| ROSE Ceramics X | `rose.ceramicsx.pack` | `1.0.0` | `rose.ceramicsx.driver` (1.0.0) | 1 |
+| Samsung Galaxy Buds 合集 | `samsung.buds.pack` | `1.0.0` | `samsung.buds.driver` (1.0.0) | 11 |
+| Sennheiser MOMENTUM 4 / ACCENTUM | `sennheiser.gaia.pack` | `1.0.0` | `sennheiser.gaia.driver` (1.0.0) | 3 |
+| Sony 耳机与音响合集 | `sony.audio` | `1.0.5` | `sony.tandem.driver` (1.0.2) | 63 |
+| 华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro | `spp.tlv5a` | `1.0.0` | `spp.tlv5a.driver` (1.0.0) | 6 |
+| SWARMOO MO3 PRO | `swarmoo.mo3.pack` | `1.0.0` | `swarmoo.mo3.driver` (1.0.0) | 1 |
+| Technics EAH-AZ | `technics.race.pack` | `1.0.0` | `technics.race.driver` (1.0.0) | 5 |
+| vivo / iQOO TWS 合集 | `vivo.tws.family` | `1.0.0` | `vivo.gaia.driver` (1.0.0) | 19 |
+| 小米 / Redmi 耳机合集 (MMA) | `xiaomi.mma` | `4.0.0` | `xiaomi.mma.driver` (3.0.0) | 37 |
+<!-- packages:end -->
 
 > 具体可用功能因耳机型号与固件版本而异。离线安装与自建源格式见 [`repo/README.md`](repo/README.md)。
 
@@ -78,8 +97,9 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 2. 在 **LSPosed** 中启用模块 `BtRemix Melody Bridge`，作用域包含：
    - `com.oplus.melody`
    - `com.oplus.wirelesssettings`
+   - `com.heytap.mydevices`（设备服务 / 流体云胶囊）
    - `com.android.bluetooth`（推荐，仅做轻量 `bindService` 保活，不注入协议栈）
-3. 首次勾选 `com.android.bluetooth` 后请**重启手机**生效（切勿强停系统蓝牙；其余两个宿主作用域可在首页快速重启），随后打开 **MelodyLinkNeo** 确认模块状态与锚点覆盖率。
+3. 首次勾选 `com.android.bluetooth` 后请**重启手机**生效（首页可选择重启作用域，系统蓝牙默认不选，重启会断开所有蓝牙连接），随后打开 **MelodyLinkNeo** 确认模块状态与锚点覆盖率。
 4. 前往 **定义 → 右上角云下载图标**，同步官方源并安装所需的设备包（缺少的驱动会自动安装）。
 5. 授予蓝牙相关权限；如需在连接耳机时自动接入系统面板，请在 **设置 → 蓝牙连接时自动建立会话** 中开启开关，并可按需开启 **在最近任务中隐藏** 与忽略电池优化。
 
@@ -187,3 +207,7 @@ Gradle 的 `:tools:btxc:run` 默认以 `tools/btxc/` 为工作目录，传入相
 <p align="center">
   Built by <strong>FusionBT</strong> · BtRemix / MelodyLinkNeo
 </p>
+
+## 开源许可
+
+本项目采用 [GNU GPL v3.0](LICENSE)。

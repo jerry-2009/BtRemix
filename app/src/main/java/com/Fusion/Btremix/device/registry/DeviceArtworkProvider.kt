@@ -20,6 +20,7 @@ interface DeviceArtworkProvider {
 
 /** Android implementation: APK assets for built-ins, the `.dcpkg` zip for installed packages. */
 class AndroidDeviceArtworkProvider(
+    private val overrides: DeviceOverrideStore? = null,
     private val assets: AssetManager,
     private val packageDirectory: File,
     private val registry: DevicePackageRegistry,
@@ -45,6 +46,12 @@ class AndroidDeviceArtworkProvider(
     override fun iconBytes(definitionId: String): ByteArray? = registry.findDevice(definitionId)?.let(::loadBytes)
 
     @Synchronized
+    fun iconBytes(mac: String, definitionId: String): ByteArray? =
+        overrides?.bytes(mac) ?: iconBytes(definitionId)
+
+    fun artworkFor(mac: String, definitionId: String): ImageBitmap? =
+        overrides?.bytes(mac)?.let(::decode) ?: artworkFor(definitionId)
+
     fun invalidate() {
         bitmaps.clear()
         bytes.clear()

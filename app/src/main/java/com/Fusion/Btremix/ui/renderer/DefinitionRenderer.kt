@@ -161,6 +161,9 @@ private fun DefinitionNode(
                 )
             }
         }
+        is UiNode.Equalizer -> androidx.compose.material3.Card {
+            GraphicEq(node, definition, state.mapValues { it.value.value }, enabled, false, onAction)
+        }
         is UiNode.Slider -> {
             val model = definition.states[node.state]
             val range = (model?.min?.toFloat() ?: 0f)..(model?.max?.toFloat() ?: 100f)

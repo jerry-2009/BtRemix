@@ -102,6 +102,19 @@ class SonyAudioPackageTest {
         }
     }
 
+    @Test
+    fun equalizerSectionsExposeAllBandsWhenReady() {
+        val ready = mapOf("available.eq" to StateValue.BooleanValue(true))
+        val sizes = models.mapNotNull { model ->
+            val section = model.visibleSection("eq", ready) ?: return@mapNotNull null
+            val eq = section.children.filterIsInstance<UiNode.Equalizer>().single()
+            assertTrue(eq.showCurve)
+            assertTrue(eq.bands.all { it.state in model.states && it.action in model.actions })
+            eq.bands.size
+        }
+        assertEquals(setOf(6, 10), sizes.toSet())
+    }
+
     private fun project(model: LoadedDeviceDefinition, liveState: Map<String, StateEntry> = emptyMap()): String {
         val device = MelodyManagedDevice(
             "00:11:22:33:44:55", model.manifest.displayName, model, requireNotNull(model.effectiveMelody),

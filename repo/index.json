@@ -4,20 +4,8 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-21T16:00:44Z",
+  "updatedAt": "2026-12-23T15:02:36Z",
   "drivers": [
-    {
-      "id": "apple.aap.driver",
-      "displayName": "Apple AirPods 协议",
-      "version": "1.0.0",
-      "author": "FusionBT",
-      "description": "实验性经典 L2CAP，需新版客户端及系统允许创建经典套接字。按 SDP 服务匹配，电量与三态控制依设备回报开放。",
-      "url": "drivers/apple.aap.driver/apple.aap.driver-1.0.0.drpkg",
-      "sha256": "4fdbbbbf5419de39694141905f0a4ecbbcf28f6f1e099051ddc9386d16938916",
-      "sizeBytes": 2099,
-      "driverFormat": 1,
-      "minRuntime": null
-    },
     {
       "id": "bose.bmap.driver",
       "displayName": "Bose BMAP",
@@ -111,18 +99,6 @@
       "url": "drivers/nicehck.orig.driver/nicehck.orig.driver-1.0.0.drpkg",
       "sha256": "5f6c1856d604ec65086007ff5633e6ac00f1d173e62bbcf769e153058abbe8e7",
       "sizeBytes": 1926,
-      "driverFormat": 1,
-      "minRuntime": null
-    },
-    {
-      "id": "opo.079a.driver",
-      "displayName": "OPO 079A",
-      "version": "1.0.0",
-      "author": "FusionBT",
-      "description": "Enco 与 OnePlus Buds 经典协议，电量、充电与三态降噪。",
-      "url": "drivers/opo.079a.driver/opo.079a.driver-1.0.0.drpkg",
-      "sha256": "6532ef5598b73fd0cd0f9c5dadfeb2e8803698412e7cfa585aa05c6f00a22732",
-      "sizeBytes": 2296,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -260,33 +236,6 @@
     }
   ],
   "devices": [
-    {
-      "id": "apple.aap.pack",
-      "displayName": "Apple AirPods",
-      "version": "1.0.0",
-      "author": "FusionBT",
-      "description": "实验性经典 L2CAP，需新版客户端及系统允许创建经典套接字。按 SDP 服务匹配，电量与三态控制依设备回报开放。 需 apple.aap.driver。",
-      "deviceType": "earbuds",
-      "capabilities": ["battery", "spatial", "anc"],
-      "driverRef": "apple.aap.driver",
-      "driverRefs": ["apple.aap.driver"],
-      "deviceCount": 1,
-      "devices": [
-        {
-          "id": "apple.aap",
-          "displayName": "Apple AirPods",
-          "deviceType": "earbuds",
-          "driverRef": "apple.aap.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        }
-      ],
-      "url": "devices/apple.aap.pack/apple.aap.pack-1.0.0.dcpkg",
-      "sha256": "ceff9ad5f850f2f614958322eba5d0980d27cb34eb145bc206f3fc95a9400c59",
-      "sizeBytes": 2129,
-      "packageFormat": 3,
-      "schemaVersion": 7,
-      "minRuntime": null
-    },
     {
       "id": "bose.bmap.pack",
       "displayName": "Bose QuietComfort / NC 700",
@@ -678,68 +627,6 @@
       "minRuntime": null
     },
     {
-      "id": "opo.079a.pack",
-      "displayName": "OPPO Enco / OnePlus Buds",
-      "version": "1.0.0",
-      "author": "FusionBT",
-      "description": "Enco 与 OnePlus Buds 经典协议，电量、充电与三态降噪。 需 opo.079a.driver。",
-      "deviceType": "earbuds",
-      "capabilities": ["battery", "spatial", "anc"],
-      "driverRef": "opo.079a.driver",
-      "driverRefs": ["opo.079a.driver"],
-      "deviceCount": 6,
-      "devices": [
-        {
-          "id": "oppo.enco.air2.pro",
-          "displayName": "OPPO Enco Air2 Pro",
-          "deviceType": "earbuds",
-          "driverRef": "opo.079a.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        },
-        {
-          "id": "oppo.enco.free4",
-          "displayName": "OPPO Enco Free4",
-          "deviceType": "earbuds",
-          "driverRef": "opo.079a.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        },
-        {
-          "id": "oppo.enco.x3",
-          "displayName": "OPPO Enco X3",
-          "deviceType": "earbuds",
-          "driverRef": "opo.079a.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        },
-        {
-          "id": "oppo.enco.air5",
-          "displayName": "OPPO Enco Air5",
-          "deviceType": "earbuds",
-          "driverRef": "opo.079a.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        },
-        {
-          "id": "oneplus.buds.4",
-          "displayName": "OnePlus Buds 4",
-          "deviceType": "earbuds",
-          "driverRef": "opo.079a.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        },
-        {
-          "id": "oneplus.buds.pro.3",
-          "displayName": "OnePlus Buds Pro 3",
-          "deviceType": "earbuds",
-          "driverRef": "opo.079a.driver",
-          "capabilities": ["battery", "spatial", "anc"]
-        }
-      ],
-      "url": "devices/opo.079a.pack/opo.079a.pack-1.0.0.dcpkg",
-      "sha256": "743d06ea47898601144fc680e49558e03878dfdcfddc7be98c0ad54fef2d5849",
-      "sizeBytes": 9864,
-      "packageFormat": 3,
-      "schemaVersion": 7,
-      "minRuntime": null
-    },
-    {
       "id": "qcy.c50s.pack",
       "displayName": "QCY Crossky C50S",
       "version": "1.0.0",
@@ -975,7 +862,7 @@
     {
       "id": "sony.audio",
       "displayName": "Sony 耳机与音响合集",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "author": "FusionBT",
       "description": "收录 63 款设备，需安装 Sony Tandem 通用驱动。22 款按型号配置控制项，其他型号仅在支持 Tandem 时读取电量与固件。",
       "deviceType": null,
@@ -1426,9 +1313,9 @@
           "capabilities": ["battery", "anc", "eq", "spatial"]
         }
       ],
-      "url": "devices/sony.audio/sony.audio-1.0.4.dcpkg",
-      "sha256": "0663785b849f8e2fdcbcfa999ec522f95325194d8137d4bc9a0c16aca6984598",
-      "sizeBytes": 1858005,
+      "url": "devices/sony.audio/sony.audio-1.0.5.dcpkg",
+      "sha256": "8fcf2e5bd819de4374806e9842ca3c11d5fabb658421b2fae5c6b1dbf6c4b462",
+      "sizeBytes": 1858524,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

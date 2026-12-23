@@ -1280,6 +1280,7 @@ object DefinitionJsonCodec {
             "section" -> setOf("type", "id", "title", "children", "melodyPresentation", "linkTarget", "visibleWhen", "enabledWhen")
             "text" -> setOf("type", "id", "text", "state", "visibleWhen", "enabledWhen")
             "value", "progress" -> setOf("type", "id", "state", "visibleWhen", "enabledWhen")
+            "equalizer" -> setOf("type", "id", "bands", "showCurve", "resetAction", "visibleWhen", "enabledWhen")
             "switch", "slider" -> setOf("type", "id", "state", "action", "visibleWhen", "enabledWhen")
             "button" -> setOf("type", "id", "label", "text", "action", "args", "visibleWhen", "enabledWhen")
             "segmented" -> setOf("type", "id", "state", "action", "options", "optionFilter", "visibleWhen", "enabledWhen")
@@ -1320,6 +1321,19 @@ object DefinitionJsonCodec {
             "text" -> UiNode.Text(obj.optionalString("text"), obj.optionalString("state"), id, visibleWhen, enabledWhen)
             "value" -> UiNode.Value(state(), id, visibleWhen, enabledWhen)
             "switch" -> UiNode.Switch(state(), action(), id, visibleWhen, enabledWhen)
+            "equalizer" -> UiNode.Equalizer(
+                bands = obj.optionalArray("bands")?.values.orEmpty().mapIndexed { i, raw ->
+                    val bandPath = "$path.bands[$i]"
+                    val band = raw.obj(bandPath)
+                    collectUnknownKeys(band, bandPath, setOf("state", "action", "label"), unknownOut)
+                    com.Fusion.Btremix.definition.api.EqBandNode(
+                        band.requiredString("state"), band.requiredString("action"), band.optionalString("label"),
+                    )
+                },
+                showCurve = obj.optionalBoolean("showCurve") ?: true,
+                resetAction = obj.optionalString("resetAction"),
+                id = id, visibleWhen = visibleWhen, enabledWhen = enabledWhen,
+            )
             "slider" -> UiNode.Slider(state(), action(), id, visibleWhen, enabledWhen)
             "button" -> UiNode.Button(obj.optionalString("label") ?: obj.optionalString("text") ?: action(), action(), parseArgs(obj.values["args"], "$path.args"), id, visibleWhen, enabledWhen)
             "segmented" -> UiNode.Segmented(

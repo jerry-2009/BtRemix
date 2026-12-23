@@ -1,22 +1,30 @@
 package com.Fusion.Btremix.core.hook
 
-/** Quick restart is restricted to UI hosts, even when callers supply explicit targets. */
+data class ScopeTarget(
+    val packageName: String,
+    val title: String,
+    val purpose: String,
+    val defaultSelected: Boolean = true,
+    val warning: String? = null,
+)
+
 object ScopeRestarter {
-    // Never force-stop system Bluetooth: doing so tears down all system audio links.
-    val DEFAULT_SCOPES: List<String> = listOf(
-        "com.oplus.melody",
-        "com.oplus.wirelesssettings",
-        "com.heytap.mydevices",
+    val targets = listOf(
+        ScopeTarget("com.oplus.melody", "无线耳机（Melody）", "耳机详情卡片、系统面板投影与音量条 ANC 联动"),
+        ScopeTarget("com.oplus.wirelesssettings", "无线设置", "蓝牙设备详情页与「耳机功能」入口"),
+        ScopeTarget("com.heytap.mydevices", "设备服务", "设备服务与流体云电量胶囊"),
+        ScopeTarget("com.android.bluetooth", "系统蓝牙", "蓝牙进程轻量保活", false,
+            "重启系统蓝牙会立即断开当前所有蓝牙音频与外设连接"),
     )
+    val DEFAULT_SCOPES = targets.filter { it.defaultSelected }.map { it.packageName }
+    val ALLOWED_SCOPES = targets.map { it.packageName }.toSet()
 
-    private val PACKAGE_PATTERN = Regex("^[A-Za-z0-9_.]+$")
-
-    /** Returns true when root force-stopped every requested package. Never throws. */
-    fun restart(packages: Collection<String> = DEFAULT_SCOPES): Boolean {
-        val targets = packages.map(String::trim).filter { it in DEFAULT_SCOPES && PACKAGE_PATTERN.matches(it) }.distinct()
+    fun restart(packages: Collection<String>): Boolean {
+        val targets = packages.distinct()
+        if (targets.any { it !in ALLOWED_SCOPES }) return false
         if (targets.isEmpty()) return false
         return runCatching {
-            val command = targets.joinToString("; ") { "am force-stop $it" }
+            val command = targets.joinToString(" && ") { "am force-stop $it" }
             ProcessBuilder("su", "-c", command)
                 .redirectErrorStream(true)
                 .start()

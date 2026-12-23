@@ -61,6 +61,10 @@ object UiNodeGateEvaluator {
             return UiGateResult(visible = false, enabled = false, allowedOptions = emptyList())
         }
         return when (node) {
+            is UiNode.Equalizer -> UiGateResult(
+                visible = node.bands.isNotEmpty(),
+                enabled = enabledSelf && node.bands.all { it.state in definition.states && it.action in definition.actions },
+            )
             is UiNode.Segmented -> {
                 val allowed = filterOptions(node, definition, stateValues)
                 UiGateResult(

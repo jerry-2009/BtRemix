@@ -78,10 +78,48 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
         observe()
     }
 
+    internal val progress = MutableStateFlow<String?>(null)
+    internal val bonded = MutableStateFlow<List<String>>(emptyList())
+
+    internal fun updateAll() {
+        val queue = state.value.updates
+        if (queue.isEmpty() || busy.value.isNotEmpty() || state.value.items.any { it.busy }) return
+        busy.value = setOf("*")
+        execute {
+            var success = 0
+            try {
+                queue.forEachIndexed { index, item ->
+                    progress.value = "更新中 ${index + 1}/${queue.size} · ${item.entry.displayName}"
+                    try {
+                        val ok = when (val e = item.entry) {
+                            is RepoDriverEntry -> app.packageRepo.installDriver(item.source.id, e) is DriverInstallResult.Installed
+                            is RepoDeviceEntry -> app.packageRepo.installDevice(item.source.id, e).result is PackageInstallResult.Installed
+                        }
+                        if (ok) success++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Independent packages can still succeed.
+                    }
+                }
+                feedback.send("更新完成，成功 $success，失败 ${queue.size - success}")
+            } finally {
+                progress.value = null
+                busy.value = emptySet()
+            }
+        }
+    }
+
     private fun observe() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val repo = app.packageRepo
+                launch {
+                    app.deviceDiscovery.refresh()
+                    app.deviceDiscovery.devices.collect { devices ->
+                        bonded.value = devices.filter { it.bonded }.mapNotNull { it.name }
+                    }
+                }
                 if (repo.snapshots.value.any { it.source.enabled && !it.loading && it.index == null }) {
                     launch { repo.refreshAll() }
                 }
@@ -96,15 +134,25 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                         (index.devices + index.drivers).map { entry ->
                             val device = localDevices[entry.id]?.takeIf { entry is RepoDeviceEntry }
                             val driver = localDrivers[entry.id]?.takeIf { entry is RepoDriverEntry }
-                            val refs = (entry as? RepoDeviceEntry)?.effectiveDriverRefs.orEmpty().filterNot { it in localDrivers }
+                            val refs = (entry as? RepoDeviceEntry)?.effectiveDriverRefs.orEmpty().filter { id ->
+                                val local = localDrivers[id]
+                                local == null || (!local.isBuiltIn && active.any { src ->
+                                    src.index?.drivers.orEmpty().any { it.id == id && RepoSemVer.compare(it.version, local.version) > 0 }
+                                })
+                            }
                             RepoItem(
                                 source = snapshot.source,
                                 entry = entry,
                                 localVersion = device?.devicePackage?.version ?: driver?.version,
                                 builtIn = device?.isBuiltIn == true || driver?.isBuiltIn == true,
-                                dependencies = refs,
+                                dependencies = refs.map { id ->
+                                    val local = localDrivers[id]
+                                    val latest = active.flatMap { it.index?.drivers.orEmpty() }.filter { it.id == id }
+                                        .maxWithOrNull { a, b -> RepoSemVer.compare(a.version, b.version) }
+                                    if (local != null) "$id (${local.version} → ${latest?.version})" else id
+                                },
                                 unavailable = refs.filterNot { it in available },
-                                busy = "${entry.kind}:${entry.id}" in pending,
+                                busy = "*" in pending || "${entry.kind}:${entry.id}" in pending,
                             )
                         }
                     }
@@ -150,10 +198,10 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
     internal fun install(item: RepoItem) {
         val entry = item.entry
         val key = "${entry.kind}:${entry.id}"
-        if (!item.canInstall || key in busy.value) return
+        if ("*" in busy.value || !item.canInstall || key in busy.value) return
         busy.update { it + key }
         execute {
-            val pending = item.dependencies.filter { app.driverRepository.find(it) == null }
+            val pending = (entry as? RepoDeviceEntry)?.effectiveDriverRefs.orEmpty().filter { app.driverRepository.find(it) == null }
             try {
                 val extra = when (entry) {
                     is RepoDriverEntry -> {
@@ -184,4 +232,20 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
     }
+}
+
+internal val RepoUiState.updates get() = items.filter { it.localVersion != null && it.canInstall }
+    .groupBy { it.entry.kind to it.entry.id }.values
+    .map { group -> group.maxWith { a, b -> RepoSemVer.compare(a.entry.version, b.entry.version) } }
+    .sortedBy { it.entry is RepoDeviceEntry }
+
+internal fun matchesBonded(name: String, candidate: String): Boolean {
+    fun compact(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
+    val a = compact(name)
+    val b = compact(candidate)
+    if (minOf(a.length, b.length) >= 4 && (a in b || b in a)) return true
+    fun tokens(value: String) = value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.length >= 2 }.toSet()
+    val common = tokens(name).intersect(tokens(candidate))
+    return common.size >= 2 || common.any { it.length >= 4 && it.any(Char::isDigit) }
 }

@@ -1,6 +1,9 @@
 package com.Fusion.Btremix.ui.melody
 
-import android.content.Context
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import org.json.JSONObject
+import org.json.JSONArray
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +45,6 @@ import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private enum class DiagTab(val label: String) {
     HOST_UPDATE("宿主更新"),
@@ -66,6 +66,7 @@ fun MelodyDiagnosticsScreen(modifier: Modifier = Modifier) {
     val app = context.applicationContext as? BtRemixApplication
     var tab by remember { mutableStateOf(DiagTab.HOST_UPDATE) }
     var message by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val counts by MelodyDiagnosticStore.counts.collectAsState()
     val managedMacs = app?.melodySupport?.managedMacsFlow?.collectAsState()?.value ?: emptyList()
     val diagnosticsEnabled = app?.moduleStatus?.diagnosticsEnabled?.collectAsState()?.value ?: false
@@ -110,10 +111,21 @@ fun MelodyDiagnosticsScreen(modifier: Modifier = Modifier) {
                     dropped = counts.dropped,
                     message = message,
                     onExport = {
-                        val content = buildExport(context, managedMacs)
-                        val file = MelodyDiagnosticStore.write(File(context.filesDir, DUMP_FILE_NAME), content)
-                        share(context, content)
-                        message = if (file != null) "已生成诊断文件：$DUMP_FILE_NAME" else "诊断文件保存失败"
+                        if (app != null) scope.launch {
+                            try {
+                                val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { exportZip(app) }
+                                val uri = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".diagnostics", file)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/zip"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "分享诊断包"))
+                                message = "已生成脱敏诊断包"
+                            } catch (_: Exception) {
+                                message = "生成或分享诊断包失败"
+                            }
+                        }
                     },
                     onClear = {
                         MelodyDiagnosticStore.clear()
@@ -172,11 +184,11 @@ private fun LogPage(
     KeyValue("缓冲事件", "$buffered 条（已丢弃 $dropped 条）")
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onExport) { Text("导出并分享") }
+        Button(onClick = onExport) { Text("导出诊断包 (.zip)") }
         OutlinedButton(onClick = onClear) { Text("清空") }
     }
     Text(
-        "导出内容与 `adb logcat -s BtRemixMelody` 同格式；同时写入 files/$DUMP_FILE_NAME。",
+        "包含脱敏日志、锚点及包状态，分享前请检查日志内容。",
         style = MaterialTheme.typography.bodySmall,
     )
     Text(
@@ -242,53 +254,58 @@ private fun HostUpdateSection(state: MelodyHostUpdateState?, onRescan: () -> Uni
     }
 }
 
-private fun buildExport(context: Context, managedMacs: List<String>): String {
-    val app = context.applicationContext as? BtRemixApplication
-    val managed = managedMacs.joinToString(" | ") { mac ->
-        val device = app?.melodySupport?.support(mac)
-        val range = device?.melody?.support?.hostVersions ?: "-"
-        "$mac:${device?.definition?.manifest?.id ?: "?"}@${device?.definition?.manifest?.version ?: "?"}:$range"
+internal fun redactMac(text: String): String =
+    Regex("(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])")
+        .replace(text) { match ->
+            match.value.filter { it.isLetterOrDigit() }.take(6).uppercase().chunked(2).joinToString(":") + ":**:**:**"
+        }
+
+private suspend fun exportZip(app: BtRemixApplication): File {
+    val versions = JSONObject()
+    val anchors = JSONObject()
+    com.Fusion.Btremix.core.hook.ScopeRestarter.DEFAULT_SCOPES.forEach { id ->
+        val version = runCatching { app.packageManager.getPackageInfo(id, 0) }.getOrNull()
+        versions.put(id, version?.let { "${it.versionName} (${it.longVersionCode})" } ?: "未安装或不可见")
+        com.Fusion.Btremix.melody.bridge.MelodyAnchorStore.read(app, id)?.let {
+            anchors.put(id, JSONObject(com.Fusion.Btremix.melody.api.MelodyAnchorReport.encode(it)))
+        }
     }
-    return MelodyDiagnosticStore.render(
-        linkedMapOf(
-            "generatedAt" to SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()),
-            "btremix" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-            "hostPackage" to MelodyCallPolicy.HOST_PACKAGE,
-            "hostVersion" to (hostVersion(context) ?: "?"),
-            "anchorReport" to anchorReportSummary(context),
-            "diagnosticsEnabled" to (MelodyDiagnosticStore.diagnosticsEnabled).toString(),
-            "managedDefinitions" to (managed.ifEmpty { "-" }),
-        ),
-    )
+    val hook = app.hookGateway.state.value
+    anchors.put("hits", hook.coverage.hits).put("total", hook.coverage.total)
+        .put("missing", JSONArray(hook.missingAnchorIds))
+    val summary = JSONObject().put("versionName", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
+        .put("android", Build.VERSION.RELEASE).put("model", Build.MODEL).put("systemBuild", Build.DISPLAY)
+        .put("systemVersion", com.Fusion.Btremix.platform.systemVersion())
+        .put("module", app.moduleStatus.status.value.status.name).put("hosts", versions)
+        .put("keepAliveBound", com.Fusion.Btremix.keepalive.BluetoothKeepAliveService.isBound())
+    val packages = JSONObject().put("devices", JSONArray(app.packageRepository.packages.value.map {
+        JSONObject().put("id", it.packageId).put("version", it.devicePackage.version).put("enabled", it.enabled)
+            .put("disabledModels", JSONArray(it.disabledDeviceIds))
+    })).put("drivers", JSONArray(app.driverRepository.drivers.value.map {
+        JSONObject().put("id", it.driverId).put("version", it.version).put("enabled", true)
+    })).put("overrides", JSONArray(app.overrides.state.value.map { (mac, item) ->
+        JSONObject().put("mac", mac).put("mode", item.mode.name).put("definitionId", item.definitionId)
+            .put("hasIcon", item.customIconPath != null).put("hasName", item.customName != null)
+    }))
+    val dir = File(app.cacheDir, "diagnostics").apply { mkdirs() }
+    dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000 }?.forEach { it.delete() }
+    val file = File.createTempFile("diagnostics-", ".zip", dir)
+    writeDiagnostics(file, mapOf(
+        "summary.json" to summary.toString(2),
+        "anchors.json" to anchors.toString(2),
+        "packages.json" to packages.toString(2),
+        "melody_events.log" to MelodyDiagnosticStore.snapshot().joinToString("\n"),
+        "app_logs.log" to app.logger.entries.first().joinToString("\n"),
+    ))
+    return file
 }
 
-/** One-line summary of the persisted M6 anchor report, e.g. `inst=ab12 hits=26/28 miss=panel.model`. */
-private fun anchorReportSummary(context: Context): String {
-    val report = com.Fusion.Btremix.melody.bridge.MelodyAnchorStore.read(context) ?: return "none"
-    val hits = report.processes.sumOf { it.hits }
-    val total = report.processes.sumOf { it.total }
-    val misses = report.processes.flatMap { process -> process.misses.map { it.id } }.distinct()
-    return "inst=${report.installId} hits=$hits/$total" + if (misses.isEmpty()) "" else " miss=${misses.joinToString(",")}"
-}
-
-private fun share(context: Context, content: String) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "BtRemix Melody 诊断")
-        // A chooser forwards the extra over Binder; keep it well under the 1 MB transaction limit.
-        putExtra(Intent.EXTRA_TEXT, content.take(MAX_SHARE_CHARS))
-    }
-    runCatching {
-        context.startActivity(
-            Intent.createChooser(intent, "导出 Melody 诊断").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+internal fun writeDiagnostics(file: File, entries: Map<String, String>) {
+    java.util.zip.ZipOutputStream(file.outputStream().buffered()).use { zip ->
+        entries.forEach { (name, content) ->
+            zip.putNextEntry(java.util.zip.ZipEntry(name))
+            zip.write(redactMac(content).toByteArray())
+            zip.closeEntry()
+        }
     }
 }
-
-private fun hostVersion(context: Context): String? = runCatching {
-    context.packageManager.getPackageInfo(MelodyCallPolicy.HOST_PACKAGE, 0).versionName
-}.getOrNull()
-
-const val DUMP_FILE_NAME: String = "melody-diagnostics.jsonl"
-private const val MAX_SHARE_CHARS = 200_000

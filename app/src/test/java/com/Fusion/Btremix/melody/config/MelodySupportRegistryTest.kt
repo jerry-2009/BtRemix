@@ -1,5 +1,7 @@
 package com.Fusion.Btremix.melody.config
 
+import com.Fusion.Btremix.device.registry.DeviceOverride
+import com.Fusion.Btremix.device.registry.OverrideMode
 import com.Fusion.Btremix.core.classic.api.ClassicDevice
 import com.Fusion.Btremix.core.classic.api.RfcommConnection
 import com.Fusion.Btremix.core.classic.api.RfcommManager
@@ -33,6 +35,25 @@ class MelodySupportRegistryTest {
     @After
     fun tearDown() {
         scope.cancel()
+    }
+
+    @Test
+    fun manualBindingRequiresEnabledDefinitionAndExclusionWins() = runBlocking {
+        val model = DevicePackage.builtIn(Definitions.sony).primaryDevice
+        val enabled = MutableStateFlow(listOf(model))
+        val config = DeviceOverride(OverrideMode.MANUAL, model.packageId, model.definitionId, "Desk")
+        val settings = MutableStateFlow(mapOf(MAC to config))
+        val registry = MelodySupportRegistry(enabled, rfcomm, scope, overrides = settings)
+        val paired = listOf(ClassicDevice(MAC, "Unknown"))
+        registry.refreshFrom(paired)
+        assertEquals("Desk", registry.support(MAC)?.name)
+        enabled.value = emptyList()
+        registry.refreshFrom(paired)
+        assertNull(registry.support(MAC))
+        enabled.value = listOf(model)
+        settings.value = mapOf(MAC to config.copy(mode = OverrideMode.EXCLUDED))
+        registry.refreshFrom(listOf(ClassicDevice(MAC, "WF-1000XM3")))
+        assertNull(registry.support(MAC))
     }
 
     @Test

@@ -341,7 +341,7 @@ private fun HomeHeroHeader(
                         onClick = { onDismissMenu(); onRefresh() },
                     )
                     DropdownMenuItem(
-                        text = { Text("快速重启作用域") },
+                        text = { Text("重启作用域") },
                         leadingIcon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
                         onClick = { onDismissMenu(); onQuickRestartScope() },
                     )

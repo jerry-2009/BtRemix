@@ -81,6 +81,7 @@ class MelodyProjectionBuilder(
      */
     private val capabilityOverrides: Map<String, JsonValue> = emptyMap(),
     /** Optional check for whether a managed package ships a PNG `assets/icon.png` (Phase D). */
+    private val hasCustomIcon: (String) -> Boolean = { false },
     private val hasPackageIcon: (String) -> Boolean = { false },
 ) {
 
@@ -123,7 +124,7 @@ class MelodyProjectionBuilder(
                         "version" to JsonValue.StringValue(device.definition.manifest.version),
                         "productType" to JsonValue.NumberValue(device.melody.support.productType.toString()),
                         "suppressTransport" to JsonValue.BooleanValue(device.melody.support.suppressMelodyTransport),
-                        "hasIcon" to JsonValue.BooleanValue(hasPackageIcon(device.definition.manifest.id)),
+                        "hasIcon" to JsonValue.BooleanValue(hasCustomIcon(device.mac) || hasPackageIcon(device.definition.manifest.id)),
                     ).apply {
                         device.melody.support.hostVersions?.let { put("hostVersions", JsonValue.StringValue(it)) }
                     },
@@ -235,7 +236,7 @@ class MelodyProjectionBuilder(
         templateId: String?,
     ) {
         val support = device.melody.support
-        fields["name"] = JsonValue.StringValue(support.name)
+        fields["name"] = JsonValue.StringValue(device.customName ?: support.name)
         fields["brand"] = JsonValue.StringValue(support.brand ?: support.name)
         fields["supportSpp"] = JsonValue.BooleanValue(support.supportSpp)
         support.uuid?.let { fields["uuid"] = JsonValue.StringValue(it) }
