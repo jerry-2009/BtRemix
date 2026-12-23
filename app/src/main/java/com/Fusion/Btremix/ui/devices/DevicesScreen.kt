@@ -172,20 +172,25 @@ private fun DeviceCard(entry: DeviceEntry, artwork: ImageBitmap?, onClick: () ->
                 } else {
                     Monogram(entry.packageDisplayName)
                 }
-                Surface(
+                Column(
                     modifier = Modifier.align(Alignment.TopEnd).padding(DcSpacing.sm),
-                    shape = DcShapes.pill,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    DcStatusDot(
-                        color = statusColor,
-                        label = statusLabel,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
+                    Surface(
+                        shape = DcShapes.pill,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    ) {
+                        DcStatusDot(
+                            color = statusColor,
+                            label = statusLabel,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                    OverrideButton(entry.mac, compactIcon = true)
                 }
             }
             Column(Modifier.padding(DcSpacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                OverrideButton(entry.mac)
                 Text(
                     entry.name ?: entry.packageDisplayName,
                     style = MaterialTheme.typography.titleSmall,

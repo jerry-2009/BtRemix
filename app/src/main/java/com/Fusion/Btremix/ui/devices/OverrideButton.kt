@@ -5,13 +5,21 @@ import android.graphics.ImageDecoder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.device.registry.*
 import com.Fusion.Btremix.fluidcloud.FluidCloudProtocol
@@ -19,12 +27,35 @@ import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
 
 @Composable
-internal fun OverrideButton(mac: String? = null) {
+internal fun OverrideButton(mac: String? = null, compactIcon: Boolean = false) {
     if (mac != null && mac.isBlank()) return
     val app = LocalContext.current.applicationContext as? BtRemixApplication ?: return
     var open by remember { mutableStateOf(false) }
     var address by remember(mac) { mutableStateOf(mac) }
-    TextButton({ address = mac; open = true }) { Text(if (mac == null) "管理配对" else "覆写设置") }
+    if (compactIcon) {
+        Surface(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "设备覆写设置") {
+                    address = mac
+                    open = true
+                },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = "覆写设置",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    } else {
+        TextButton({ address = mac; open = true }) { Text(if (mac == null) "管理配对" else "覆写设置") }
+    }
     if (!open) return
     val configs by app.overrides.state.collectAsState()
     val key = address?.uppercase()
@@ -97,7 +128,10 @@ internal fun OverrideButton(mac: String? = null) {
                 TextButton({ uri = null; draft = draft.copy(customIconPath = null) }) { Text("清除图标") }
             }
             OverrideMode.entries.forEach { mode ->
-                Row {
+                Row(
+                    Modifier.fillMaxWidth().clickable { draft = draft.copy(mode = mode) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     RadioButton(draft.mode == mode, { draft = draft.copy(mode = mode) })
                     Text(listOf("自动匹配", "手动绑定（启用定义后生效）", "排除托管")[mode.ordinal])
                 }
