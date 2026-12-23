@@ -103,6 +103,19 @@ internal class MelodyControlQueryInjection(
         } else {
             emptySet()
         }
+        val phoneSpatialSupported = if (
+            path == MelodyControlQueryPolicy.PATH_SPATIAL ||
+            path == MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE
+        ) {
+            MelodyPhoneSpatialBridge.isPhoneSpatialSupported(context)
+        } else {
+            false
+        }
+        val currentSpatialType = if (path == MelodyControlQueryPolicy.PATH_SPATIAL && phoneSpatialSupported) {
+            MelodyPhoneSpatialBridge.currentSpatialType(context)
+        } else {
+            0
+        }
         val result = MelodyControlQueryPolicy.resolve(
             pathSegment = path,
             queryParameters = queryParameters(uri),
@@ -112,6 +125,9 @@ internal class MelodyControlQueryInjection(
             nameOf = client::deviceNameFast,
             ancOf = client::ancFast,
             connectedAudioMacs = connectedAudioMacs,
+            spatialTypesOf = client::spatialTypesFast,
+            phoneSpatialSupported = phoneSpatialSupported,
+            currentSpatialType = currentSpatialType,
         )
         if (result == null) {
             noteOnce(
@@ -124,6 +140,9 @@ internal class MelodyControlQueryInjection(
                 replaced = false,
             )
             return null
+        }
+        if (path == MelodyControlQueryPolicy.PATH_SPATIAL) {
+            MelodyPhoneSpatialBridge.ensureStateListener(context) { client.notifySpatialChanged() }
         }
         if (result.audioFallback) {
             val hitMac = result.rows.firstOrNull()?.getOrNull(1) as? String

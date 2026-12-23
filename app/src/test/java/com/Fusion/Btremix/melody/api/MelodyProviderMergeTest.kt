@@ -61,6 +61,25 @@ class MelodyProviderMergeTest {
         assertNull(MelodyProviderMerge.identityOf("""{"version":1,"mac":"AA"}"""))
     }
 
+    @Test
+    fun spatialTypesOf_parsesDeduplicatesAndFailsOpen() {
+        val withSpatial =
+            """{"whitelist":{"function":{"spatialTypes":[0,1,1]}}}"""
+        assertEquals(listOf(0, 1), MelodyProviderMerge.spatialTypesOf(withSpatial))
+
+        val withMixed =
+            """{"whitelist":{"function":{"spatialTypes":[0,"bad",1,2.5,2]}}}"""
+        assertEquals(listOf(0, 1, 2), MelodyProviderMerge.spatialTypesOf(withMixed))
+
+        assertEquals(emptyList<Int>(), MelodyProviderMerge.spatialTypesOf(null))
+        assertEquals(emptyList<Int>(), MelodyProviderMerge.spatialTypesOf("{not json"))
+        assertEquals(emptyList<Int>(), MelodyProviderMerge.spatialTypesOf(envelope))
+        assertEquals(
+            emptyList<Int>(),
+            MelodyProviderMerge.spatialTypesOf("""{"whitelist":{"function":{"spatialTypes":"0,1"}}}"""),
+        )
+    }
+
     // --- M4.3b: the `anc` node (mode table +「降噪效果」strength) ------------------------------------
 
     @Test

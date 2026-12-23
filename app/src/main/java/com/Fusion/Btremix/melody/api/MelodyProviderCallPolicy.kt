@@ -21,6 +21,9 @@ package com.Fusion.Btremix.melody.api
  */
 object MelodyProviderCallPolicy {
 
+    /** Method literal for the spatial audio write (`CODE_METHOD_SPATIAL` = `0x100` in 17.6.3). */
+    const val METHOD_SPATIAL: String = "melody_method_spatial"
+
     /** Method literal for the ANC write (`CODE_METHOD_NOISE_REDUCTION` = `0x200` in 17.6.3). */
     const val METHOD_NOISE_REDUCTION: String = "melody_method_noise_reduction"
 
@@ -47,6 +50,9 @@ object MelodyProviderCallPolicy {
     /** One decoded ANC write: the target device and the host `modeType` it asked for. */
     data class Command(val mac: String, val modeType: Int)
 
+    /** One decoded spatial audio write: the target device and the requested spatial mode (`0`/`1`/`2`). */
+    data class SpatialCommand(val mac: String, val modeType: Int)
+
     /** One decoded wear-state subscription call from SystemUI's `EarphoneController.observeWearState`. */
     data class WearSubscribe(val mac: String, val enabled: Boolean)
 
@@ -61,6 +67,17 @@ object MelodyProviderCallPolicy {
         val mac = extras?.string(KEY_ADDRESS)?.takeIf { it.isNotBlank() } ?: return null
         val modeType = extras.int(KEY_TYPE) ?: return null
         return Command(mac = mac, modeType = modeType)
+    }
+
+    /**
+     * Decodes a `melody_method_spatial` write request (`address` + `type`).
+     * Returns `null` for any other method or incomplete payload.
+     */
+    fun parseSpatial(method: String?, extras: Extras?): SpatialCommand? {
+        if (method != METHOD_SPATIAL) return null
+        val mac = extras?.string(KEY_ADDRESS)?.takeIf { it.isNotBlank() } ?: return null
+        val modeType = extras.int(KEY_TYPE) ?: return null
+        return SpatialCommand(mac = mac, modeType = modeType)
     }
 
     /**

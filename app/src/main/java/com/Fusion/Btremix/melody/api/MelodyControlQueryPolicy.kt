@@ -11,8 +11,10 @@ object MelodyControlQueryPolicy {
     const val PATH_ACTIVE_DEVICE = "melody_method_active_device"
     const val PATH_NOISE_REDUCTION = "melody_method_noise_reduction"
     const val PATH_CONTROL_WEAR = "melody_method_control_wear"
+    const val PATH_SPATIAL = "melody_method_spatial"
 
     /** ColorOS `EarphoneControlProvider` / `EarphoneController` `ContentObserver.onChange` flags. */
+    const val NOTIFY_FLAG_SPATIAL_CHANGED = 257 // 0x101 (CODE_METHOD_SPATIAL + 1)
     const val NOTIFY_FLAG_NOISE_CHANGED = 513 // 0x201
     const val NOTIFY_FLAG_WEAR_BASE = 1280 // 0x500
     const val NOTIFY_FLAG_WEAR_LEFT = 16 // 0x10
@@ -22,6 +24,7 @@ object MelodyControlQueryPolicy {
     val COLUMNS_ACTIVE_DEVICE: Array<String> = arrayOf("name", "address")
     val COLUMNS_NOISE_REDUCTION: Array<String> = arrayOf("name", "address", "type", "supports")
     val COLUMNS_CONTROL_WEAR: Array<String> = arrayOf("name", "address", "ear_left", "ear_right")
+    val COLUMNS_SPATIAL: Array<String> = arrayOf("name", "address", "type", "supports")
 
     val ONLINE_LIFECYCLES: Set<String> = setOf("Connected", "Initializing", "Ready", "RefreshingState")
 
@@ -41,7 +44,8 @@ object MelodyControlQueryPolicy {
         modeType: Int?,
         wearBothInEar: Boolean?,
         wearFlags: Int?,
-    ): String = "$online|$modeType|$wearBothInEar|$wearFlags"
+        hasSpatial: Boolean = false,
+    ): String = "$online|$modeType|$wearBothInEar|$wearFlags|$hasSpatial"
 
     /**
      * Maps live online/wear/ANC state to the ColorOS `ContentObserver.onChange(..., flags)` bitmask
@@ -105,9 +109,17 @@ object MelodyControlQueryPolicy {
         nameOf: (String) -> String?,
         ancOf: (String) -> MelodyAncPolicy?,
         connectedAudioMacs: Set<String> = emptySet(),
+        spatialTypesOf: (String) -> List<Int> = { emptyList() },
+        phoneSpatialSupported: Boolean = false,
+        currentSpatialType: Int = 0,
     ): ControlQueryResult? {
         val path = pathSegment?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (path != PATH_ACTIVE_DEVICE && path != PATH_NOISE_REDUCTION && path != PATH_CONTROL_WEAR) {
+        if (
+            path != PATH_ACTIVE_DEVICE &&
+            path != PATH_NOISE_REDUCTION &&
+            path != PATH_CONTROL_WEAR &&
+            path != PATH_SPATIAL
+        ) {
             return null
         }
         val normalizedManaged = managedMacs.mapTo(HashSet()) { MelodyMac.normalize(it) }
@@ -142,8 +154,14 @@ object MelodyControlQueryPolicy {
                 normalizedAudio.filter { it in normalizedManaged }
             }
             val fallbackMac = candidates.firstOrNull { candidate ->
-                val anc = ancOf(candidate)
-                anc != null && !anc.isEmpty
+                val hasAnc = ancOf(candidate).let { it != null && !it.isEmpty }
+                val hasSpatial = phoneSpatialSupported && spatialTypesOf(candidate).isNotEmpty()
+                when (path) {
+                    PATH_NOISE_REDUCTION, PATH_CONTROL_WEAR -> hasAnc
+                    PATH_SPATIAL -> hasSpatial
+                    PATH_ACTIVE_DEVICE -> hasAnc || hasSpatial
+                    else -> false
+                }
             } ?: return null
             snapshot = null
             mac = fallbackMac
@@ -158,6 +176,23 @@ object MelodyControlQueryPolicy {
                 rows = listOf(arrayOf(name, mac)),
                 audioFallback = audioFallback,
             )
+
+            PATH_SPATIAL -> {
+                if (!phoneSpatialSupported) return null
+                val types = spatialTypesOf(mac).distinct()
+                if (types.isEmpty()) return null
+                val type = when {
+                    currentSpatialType in types -> currentSpatialType
+                    currentSpatialType == 2 && 1 in types -> 1
+                    else -> types.first()
+                }
+                val supportsJson = types.joinToString(prefix = "[", postfix = "]", separator = ",")
+                ControlQueryResult(
+                    columns = COLUMNS_SPATIAL,
+                    rows = listOf(arrayOf(name, mac, type, supportsJson)),
+                    audioFallback = audioFallback,
+                )
+            }
 
             PATH_NOISE_REDUCTION -> {
                 val anc = ancOf(mac) ?: return null

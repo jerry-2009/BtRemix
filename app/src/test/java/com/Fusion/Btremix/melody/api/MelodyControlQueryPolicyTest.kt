@@ -369,4 +369,166 @@ class MelodyControlQueryPolicyTest {
         )
         assertNotEquals(beforeProjection, afterProjection)
     }
+
+    @Test
+    fun spatial_resolvesSupportedTypesAndClampsCurrentType() {
+        val result = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_SPATIAL,
+            queryParameters = emptyMap(),
+            selectionArgs = arrayOf(macA),
+            managedMacs = setOf(macA),
+            snapshots = listOf(snap(macA)),
+            nameOf = { "Headset" },
+            ancOf = { MelodyAncPolicy.NONE },
+            spatialTypesOf = { listOf(0, 1, 1) },
+            phoneSpatialSupported = true,
+            currentSpatialType = 1,
+        )
+        assertNotNull(result)
+        assertFalse(result!!.audioFallback)
+        assertArrayEquals(arrayOf("name", "address", "type", "supports"), result.columns)
+        assertArrayEquals(arrayOf<Any?>("Headset", macA, 1, "[0,1]"), result.rows.single())
+
+        val clampedToFixed = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_SPATIAL,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA),
+            snapshots = listOf(snap(macA)),
+            nameOf = { "Headset" },
+            ancOf = { MelodyAncPolicy.NONE },
+            spatialTypesOf = { listOf(0, 1) },
+            phoneSpatialSupported = true,
+            currentSpatialType = 2,
+        )
+        assertArrayEquals(arrayOf<Any?>("Headset", macA, 1, "[0,1]"), clampedToFixed?.rows?.single())
+
+        val fallbackToFirst = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_SPATIAL,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA),
+            snapshots = listOf(snap(macA)),
+            nameOf = { "Headset" },
+            ancOf = { MelodyAncPolicy.NONE },
+            spatialTypesOf = { listOf(0, 1) },
+            phoneSpatialSupported = true,
+            currentSpatialType = 99,
+        )
+        assertArrayEquals(arrayOf<Any?>("Headset", macA, 0, "[0,1]"), fallbackToFirst?.rows?.single())
+
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_SPATIAL,
+                queryParameters = emptyMap(),
+                selectionArgs = null,
+                managedMacs = setOf(macA),
+                snapshots = listOf(snap(macA)),
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                spatialTypesOf = { listOf(0, 1) },
+                phoneSpatialSupported = false,
+                currentSpatialType = 1,
+            ),
+        )
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_SPATIAL,
+                queryParameters = emptyMap(),
+                selectionArgs = null,
+                managedMacs = setOf(macA),
+                snapshots = listOf(snap(macA)),
+                nameOf = { "Headset" },
+                ancOf = { anc },
+                spatialTypesOf = { emptyList() },
+                phoneSpatialSupported = true,
+                currentSpatialType = 1,
+            ),
+        )
+    }
+
+    @Test
+    fun audioFallback_spatialOnlyDeviceResolvesActiveAndSpatialOnly() {
+        val active = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_ACTIVE_DEVICE,
+            queryParameters = emptyMap(),
+            selectionArgs = null,
+            managedMacs = setOf(macA),
+            snapshots = emptyList(),
+            nameOf = { "Spatial Buds" },
+            ancOf = { MelodyAncPolicy.NONE },
+            connectedAudioMacs = setOf(macA),
+            spatialTypesOf = { listOf(0, 1) },
+            phoneSpatialSupported = true,
+            currentSpatialType = 0,
+        )
+        assertNotNull(active)
+        assertTrue(active!!.audioFallback)
+        assertArrayEquals(arrayOf<Any?>("Spatial Buds", macA), active.rows.single())
+
+        val spatial = MelodyControlQueryPolicy.resolve(
+            pathSegment = MelodyControlQueryPolicy.PATH_SPATIAL,
+            queryParameters = emptyMap(),
+            selectionArgs = arrayOf(macA),
+            managedMacs = setOf(macA),
+            snapshots = emptyList(),
+            nameOf = { "Spatial Buds" },
+            ancOf = { MelodyAncPolicy.NONE },
+            connectedAudioMacs = setOf(macA),
+            spatialTypesOf = { listOf(0, 1) },
+            phoneSpatialSupported = true,
+            currentSpatialType = 0,
+        )
+        assertNotNull(spatial)
+        assertTrue(spatial!!.audioFallback)
+        assertArrayEquals(arrayOf<Any?>("Spatial Buds", macA, 0, "[0,1]"), spatial.rows.single())
+
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_NOISE_REDUCTION,
+                queryParameters = emptyMap(),
+                selectionArgs = arrayOf(macA),
+                managedMacs = setOf(macA),
+                snapshots = emptyList(),
+                nameOf = { "Spatial Buds" },
+                ancOf = { MelodyAncPolicy.NONE },
+                connectedAudioMacs = setOf(macA),
+                spatialTypesOf = { listOf(0, 1) },
+                phoneSpatialSupported = true,
+            ),
+        )
+        assertNull(
+            MelodyControlQueryPolicy.resolve(
+                pathSegment = MelodyControlQueryPolicy.PATH_CONTROL_WEAR,
+                queryParameters = emptyMap(),
+                selectionArgs = arrayOf(macA),
+                managedMacs = setOf(macA),
+                snapshots = emptyList(),
+                nameOf = { "Spatial Buds" },
+                ancOf = { MelodyAncPolicy.NONE },
+                connectedAudioMacs = setOf(macA),
+                spatialTypesOf = { listOf(0, 1) },
+                phoneSpatialSupported = true,
+            ),
+        )
+    }
+
+    @Test
+    fun controlNotifyFingerprint_distinguishesSpatialAvailability() {
+        val withoutSpatial = MelodyControlQueryPolicy.controlNotifyFingerprint(
+            online = true,
+            modeType = null,
+            wearBothInEar = null,
+            wearFlags = null,
+            hasSpatial = false,
+        )
+        val withSpatial = MelodyControlQueryPolicy.controlNotifyFingerprint(
+            online = true,
+            modeType = null,
+            wearBothInEar = null,
+            wearFlags = null,
+            hasSpatial = true,
+        )
+        assertNotEquals(withoutSpatial, withSpatial)
+    }
 }

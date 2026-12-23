@@ -229,6 +229,19 @@ object MelodyProviderMerge {
         return (definition.values["hostVersions"] as? JsonValue.StringValue)?.value?.trim()?.ifEmpty { null }
     }
 
+    /** Reads the optional `whitelist.function.spatialTypes` array of ints, deduplicated; empty when absent/malformed. */
+    fun spatialTypesOf(envelopeJson: String?): List<Int> {
+        val envelope = envelopeJson
+            ?.let { runCatching { JsonParser.parse(it) as? JsonValue.Object }.getOrNull() }
+            ?: return emptyList()
+        val whitelist = envelope.values["whitelist"] as? JsonValue.Object ?: return emptyList()
+        val function = whitelist.values["function"] as? JsonValue.Object ?: return emptyList()
+        val array = function.values["spatialTypes"] as? JsonValue.Array ?: return emptyList()
+        return array.values
+            .mapNotNull { (it as? JsonValue.NumberValue)?.raw?.toIntOrNull() }
+            .distinct()
+    }
+
     /**
      * Reads the optional `anc` node of an envelope (M4.3b D-12/D-14). `null` when the node is missing,
      * not an object, has no usable `modes` table or any mode is malformed - the client then projects

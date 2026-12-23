@@ -141,6 +141,51 @@ class MelodyProviderCallPolicyTest {
         assertNull(MelodyProviderCallPolicy.parseWearSubscribe(null, extras("address" to MAC, "type" to 1)))
     }
 
+    @Test
+    fun parseSpatial_decodesValidModesAndFailsOpenOtherwise() {
+        for (mode in listOf(0, 1, 2)) {
+            assertEquals(
+                MelodyProviderCallPolicy.SpatialCommand(mac = MAC, modeType = mode),
+                MelodyProviderCallPolicy.parseSpatial(
+                    MelodyProviderCallPolicy.METHOD_SPATIAL,
+                    extras("name" to "WF-1000XM3", "address" to MAC, "type" to mode),
+                ),
+            )
+        }
+        assertNull(
+            MelodyProviderCallPolicy.parseSpatial(
+                MelodyProviderCallPolicy.METHOD_SPATIAL,
+                extras("type" to 1),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseSpatial(
+                MelodyProviderCallPolicy.METHOD_SPATIAL,
+                extras("address" to "   ", "type" to 1),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseSpatial(
+                MelodyProviderCallPolicy.METHOD_SPATIAL,
+                extras("address" to MAC),
+            ),
+        )
+        assertNull(MelodyProviderCallPolicy.parseSpatial(MelodyProviderCallPolicy.METHOD_SPATIAL, null))
+        assertNull(
+            MelodyProviderCallPolicy.parseSpatial(
+                MelodyProviderCallPolicy.METHOD_NOISE_REDUCTION,
+                extras("address" to MAC, "type" to 1),
+            ),
+        )
+        assertNull(
+            MelodyProviderCallPolicy.parseSpatial(
+                MelodyProviderCallPolicy.METHOD_CONTROL_WEAR,
+                extras("address" to MAC, "type" to 1),
+            ),
+        )
+        assertNull(MelodyProviderCallPolicy.parseSpatial(null, extras("address" to MAC, "type" to 1)))
+    }
+
     private fun extras(vararg values: Pair<String, Any>): MelodyProviderCallPolicy.Extras =
         object : MelodyProviderCallPolicy.Extras {
             override fun string(key: String): String? =

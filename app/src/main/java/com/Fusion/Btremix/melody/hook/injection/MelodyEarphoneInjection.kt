@@ -76,6 +76,15 @@ internal class MelodyEarphoneInjection(
             })
             hooked++
         }
+        val productIdMethod = Reflect.findMethod(cls, GET_PRODUCT_ID, emptyArray())
+        if (productIdMethod != null) {
+            module.hook(productIdMethod).intercept(XposedInterface.Hooker { chain ->
+                val official = chain.proceed()
+                if (official is String && official.isNotBlank()) return@Hooker official
+                runCatching { productIdFallback(chain.thisObject) }.getOrNull() ?: official
+            })
+            hooked++
+        }
         log.event("melody.anchor.hooked", "hook" to "inject.header", "class" to cls.name, "getters" to hooked)
     }
 
@@ -86,6 +95,14 @@ internal class MelodyEarphoneInjection(
     private fun override(target: Any?, getter: String): Any? {
         val projection = projectionOf(target) ?: return null
         return MelodyEarphoneAdapter.overrideFor(getter, projection)
+    }
+
+    /** Empty-only fallback for `EarphoneDTO.getProductId()` so host spatial gating does not reject managed buds. */
+    private fun productIdFallback(target: Any?): String? {
+        val mac = macOf(target) ?: return null
+        val client = MelodyBridgeClients.existing() ?: return null
+        if (!isManaged(client, mac)) return null
+        return client.whitelistIdentityFast(mac)?.hexId?.takeIf { it.isNotBlank() }
     }
 
     /**
@@ -170,6 +187,7 @@ internal class MelodyEarphoneInjection(
 
     private companion object {
         const val DTO_CLASS = "com.oplus.melody.model.repository.earphone.EarphoneDTO"
+        const val GET_PRODUCT_ID = "getProductId"
 
         /** Same window M3.4 uses: long enough to cover a burst of getter calls, short enough to notice a pairing. */
         const val MANAGED_TTL_MS = 2_000L

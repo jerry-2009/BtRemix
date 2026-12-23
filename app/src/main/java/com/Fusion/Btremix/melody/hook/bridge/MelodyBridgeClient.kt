@@ -44,6 +44,7 @@ import com.Fusion.Btremix.melody.bridge.IMelodyBridgeListener
 import com.Fusion.Btremix.melody.hook.MelodyHostAnchorCache
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyHostGate
+import com.Fusion.Btremix.melody.hook.injection.MelodyPhoneSpatialBridge
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -112,6 +113,9 @@ internal class MelodyBridgeClient(
 
     /** The envelope's resolved `bindings` contract per MAC (D2 / ENVELOPE_VERSION 5). */
     private val bindings = ConcurrentHashMap<String, MelodyBindingsPolicy>()
+
+    /** The envelope's `whitelist.function.spatialTypes` array per MAC. */
+    private val spatialTypes = ConcurrentHashMap<String, List<Int>>()
 
     /**
      * The header projection per MAC (M4.3a), keyed to the exact snapshot it was built from. The
@@ -191,10 +195,12 @@ internal class MelodyBridgeClient(
     private val lastPushedWearFlags = ConcurrentHashMap<String, Int>()
     private val pendingControlNotify = AtomicBoolean(false)
     private val pendingNoiseNotify = AtomicBoolean(false)
+    private val pendingSpatialNotify = AtomicBoolean(false)
     private val pendingWearFlags = AtomicInteger(-1)
     private val controlNotifyRunnable = Runnable {
         pendingControlNotify.set(false)
         val sentNoise = pendingNoiseNotify.getAndSet(false)
+        val sentSpatial = pendingSpatialNotify.getAndSet(false)
         val wear = pendingWearFlags.getAndSet(-1)
         if (context.packageName != MELODY_PACKAGE) return@Runnable
         if (sentNoise) {
@@ -206,13 +212,27 @@ internal class MelodyBridgeClient(
                 )
             }
         }
+        if (sentSpatial) {
+            runCatching {
+                context.contentResolver.notifyChange(
+                    CONTROL_ROOT_URI,
+                    null,
+                    MelodyControlQueryPolicy.NOTIFY_FLAG_SPATIAL_CHANGED,
+                )
+            }
+        }
         if (wear >= 0) {
             runCatching {
                 context.contentResolver.notifyChange(CONTROL_ROOT_URI, null, wear)
             }
         }
-        if (sentNoise || wear >= 0) {
-            log.event("melody.control.notify", "noise" to sentNoise, "wearFlags" to wear)
+        if (sentNoise || sentSpatial || wear >= 0) {
+            log.event(
+                "melody.control.notify",
+                "noise" to sentNoise,
+                "spatial" to sentSpatial,
+                "wearFlags" to wear,
+            )
         }
     }
 
@@ -336,6 +356,7 @@ internal class MelodyBridgeClient(
             panels.clear()
             ancs.clear()
             bindings.clear()
+            spatialTypes.clear()
             earphones.clear()
             icons.clear()
             headerSkips.clear()
@@ -550,6 +571,7 @@ internal class MelodyBridgeClient(
         panels.remove(key)
         ancs.remove(key)
         bindings.remove(key)
+        spatialTypes.remove(key)
         earphones.remove(key)
         headerSkips.remove(key)
         return json
@@ -720,6 +742,19 @@ internal class MelodyBridgeClient(
     }
 
     /**
+     * The envelope's `whitelist.function.spatialTypes` list for [mac], or an empty list when absent
+     * or malformed. Like [ancFast], a `null` envelope is not cached so a later pull can populate it.
+     */
+    fun spatialTypesFast(mac: String): List<Int> {
+        val key = MelodyMac.normalize(mac)
+        spatialTypes[key]?.let { return it }
+        val envelope = projectionFast(key) ?: return emptyList()
+        val parsed = MelodyProviderMerge.spatialTypesOf(envelope)
+        spatialTypes[key] = parsed
+        return parsed
+    }
+
+    /**
      * The `protocolIndex` the Definition currently projects for [mac] (M5.1 D-18/D-20), or `null` when
      * there is no live snapshot or no ANC table. This is what makes a tap on the already-selected mode a
      * `noop` instead of a redundant write. Pure cache read - it runs on the host's UI thread inside the
@@ -862,13 +897,14 @@ internal class MelodyBridgeClient(
         return whitelistIdentityFast(key) != null && policyOf(key).hasIcon
     }
 
-    /** Schedules one coalesced 150 ms ColorOS-flagged `notifyChange` when online/ANC/wear changes. */
+    /** Schedules one coalesced 150 ms ColorOS-flagged `notifyChange` when online/ANC/wear/spatial changes. */
     private fun maybeNotifyControlProviders(snapshot: MelodyBridgeCache.CachedSnapshot) {
         if (context.packageName != MELODY_PACKAGE) return
         val key = MelodyMac.normalize(snapshot.mac)
         val online = MelodyControlQueryPolicy.isOnline(snapshot.lifecycle)
         val anc = ancFast(key)
         val hasAnc = !anc.isEmpty
+        val hasSpatial = spatialTypesFast(key).isNotEmpty()
         val modeType = if (online) {
             anc.modes.firstOrNull { it.state == snapshot.ancMode }?.modeType
         } else {
@@ -884,9 +920,16 @@ internal class MelodyBridgeClient(
             modeType = modeType,
             wearBothInEar = snapshot.wearBothInEar,
             wearFlags = wearFlags,
+            hasSpatial = hasSpatial,
         )
         if (lastControlFingerprints.put(key, fingerprint) == fingerprint) return
         pendingNoiseNotify.set(true)
+        if (hasSpatial) {
+            pendingSpatialNotify.set(true)
+            if (online) {
+                MelodyPhoneSpatialBridge.ensureStateListener(context) { notifySpatialChanged() }
+            }
+        }
         val hadNonZeroWear = (lastPushedWearFlags[key] ?: 0) > MelodyControlQueryPolicy.NOTIFY_FLAG_WEAR_BASE
         if (wearFlags != null && (online || hadNonZeroWear)) {
             pendingWearFlags.set(wearFlags)
@@ -899,6 +942,30 @@ internal class MelodyBridgeClient(
         if (pendingControlNotify.compareAndSet(false, true)) {
             mainHandler.postDelayed(controlNotifyRunnable, CONTROL_NOTIFY_DEBOUNCE_MS)
         }
+    }
+
+    /** Schedules a debounced `NOTIFY_FLAG_SPATIAL_CHANGED` notification for SystemUI. */
+    fun notifySpatialChanged() {
+        if (context.packageName != MELODY_PACKAGE) return
+        pendingSpatialNotify.set(true)
+        if (pendingControlNotify.compareAndSet(false, true)) {
+            mainHandler.postDelayed(controlNotifyRunnable, CONTROL_NOTIFY_DEBOUNCE_MS)
+        }
+    }
+
+    /** Immediately emits `NOTIFY_FLAG_SPATIAL_CHANGED` so SystemUI refreshes right after a write. */
+    fun pushSpatialNotifyFast(): Boolean {
+        if (context.packageName != MELODY_PACKAGE) return false
+        return runCatching {
+            context.contentResolver.notifyChange(
+                CONTROL_ROOT_URI,
+                null,
+                MelodyControlQueryPolicy.NOTIFY_FLAG_SPATIAL_CHANGED,
+            )
+            true
+        }.onFailure {
+            log.warn("melody.control.spatial_notify_failed", it)
+        }.getOrDefault(false)
     }
 
     /**

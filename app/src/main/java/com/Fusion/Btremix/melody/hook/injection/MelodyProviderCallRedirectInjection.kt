@@ -107,6 +107,35 @@ internal class MelodyProviderCallRedirectInjection(
                     }
                 }
             }
+            val spatial = MelodyProviderCallPolicy.parseSpatial(methodName, extras)
+            if (spatial != null && MelodyMac.isMacAddress(spatial.mac)) {
+                val mac = MelodyMac.normalize(spatial.mac)
+                val context = (chain.thisObject as? ContentProvider)?.context
+                if (context != null) {
+                    val handled = runCatching {
+                        val client = MelodyBridgeClients.getOrCreate(context, log)
+                        val managedMacs = client.managedMacsFast().mapTo(HashSet()) { MelodyMac.normalize(it) }
+                        if (
+                            mac !in managedMacs ||
+                            !MelodyPhoneSpatialBridge.isPhoneSpatialSupported(context) ||
+                            spatial.modeType !in client.spatialTypesFast(mac)
+                        ) {
+                            false
+                        } else if (MelodyPhoneSpatialBridge.applySpatialType(context, mac, spatial.modeType)) {
+                            client.pushSpatialNotifyFast()
+                            MelodyPhoneSpatialBridge.ensureStateListener(context) { client.notifySpatialChanged() }
+                            log.event("melody.control.spatial_set", "mac" to mac, "type" to spatial.modeType)
+                            true
+                        } else {
+                            false
+                        }
+                    }.onFailure { log.warn("melody.control.spatial_set_failed", it) }.getOrDefault(false)
+                    if (handled) {
+                        runCatching { logDone(methodName, null) }
+                        return@Hooker null
+                    }
+                }
+            }
             val result = dispatcher.handle(methodName, extras) { chain.proceed() }
             runCatching { logDone(methodName, result) }
             result
