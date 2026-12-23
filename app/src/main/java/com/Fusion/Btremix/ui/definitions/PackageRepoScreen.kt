@@ -2,7 +2,6 @@ package com.Fusion.Btremix.ui.definitions
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -42,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.Fusion.Btremix.definition.repo.RepoDeviceEntry
 import com.Fusion.Btremix.definition.repo.RepoError
@@ -82,6 +83,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 private const val COLLAPSED_DEVICE_PREVIEW_LIMIT = 8
+private const val OPEN_TRANSITION_DELAY_MS = 340L
 private enum class RepoContentStage { LOADING, READY }
 private val REPO_TABS = listOf(RepoPackageKind.DEVICE, RepoPackageKind.DRIVER)
 private val RepoSourceConfig.label get() = name.ifBlank { url }
@@ -94,12 +96,10 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
-    var contentReady by rememberSaveable { mutableStateOf(false) }
+    var contentReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (!contentReady) {
-            delay(260L)
-            contentReady = true
-        }
+        delay(OPEN_TRANSITION_DELAY_MS)
+        contentReady = true
     }
     var manage by rememberSaveable { mutableStateOf(false) }
     var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,6 +134,7 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
     val loading = remember(active) { active.any { it.loading } }
     val failed = remember(active) { active.filter { it.error != null } }
     val onInstall: (RepoItem) -> Unit = remember(viewModel) { viewModel::install }
+    val onUpdateAll: () -> Unit = remember(viewModel) { viewModel::updateAll }
     val stage = if (!contentReady || (rows.isEmpty() && state.error == null && (loading || !state.hasLoaded))) {
         RepoContentStage.LOADING
     } else {
@@ -177,11 +178,6 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
         ) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        BatchUpdateBar(
-            updatesCount = state.updates.size,
-            visible = contentReady,
-            onUpdateAll = viewModel::updateAll,
-        )
         AnimatedContent(
             targetState = stage,
             transitionSpec = {
@@ -206,6 +202,13 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                             top = DcSpacing.md, bottom = DcSpacing.contentBottomInset,
                         ),
                     ) {
+                        if (state.updates.isNotEmpty()) {
+                            item(key = "action:update-all") {
+                                Button(onClick = onUpdateAll) {
+                                    Text("一键更新全部 (${state.updates.size})")
+                                }
+                            }
+                        }
                         state.error?.let { item(key = "error:state") { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
                         if (failed.isNotEmpty()) {
                             item(key = "error:sources") {
@@ -221,9 +224,9 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                                 Text(
                                     "匹配你已配对设备的推荐",
                                     modifier = Modifier.animateItem(
-                                        fadeInSpec = DcMotion.defaultEffects,
+                                        fadeInSpec = null,
                                         placementSpec = DcMotion.spatialIntOffset,
-                                        fadeOutSpec = DcMotion.defaultEffects,
+                                        fadeOutSpec = null,
                                     ),
                                 )
                             }
@@ -233,9 +236,9 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                                     source = labels[row.source.id] ?: row.source.label,
                                     onInstall = onInstall,
                                     modifier = Modifier.animateItem(
-                                        fadeInSpec = DcMotion.defaultEffects,
+                                        fadeInSpec = null,
                                         placementSpec = DcMotion.spatialIntOffset,
-                                        fadeOutSpec = DcMotion.defaultEffects,
+                                        fadeOutSpec = null,
                                     ),
                                 )
                             }
@@ -244,9 +247,9 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                                     Text(
                                         "其他设备包",
                                         modifier = Modifier.animateItem(
-                                            fadeInSpec = DcMotion.defaultEffects,
+                                            fadeInSpec = null,
                                             placementSpec = DcMotion.spatialIntOffset,
-                                            fadeOutSpec = DcMotion.defaultEffects,
+                                            fadeOutSpec = null,
                                         ),
                                     )
                                 }
@@ -259,9 +262,9 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                                     source = labels[row.source.id] ?: row.source.label,
                                     onInstall = onInstall,
                                     modifier = Modifier.animateItem(
-                                        fadeInSpec = DcMotion.defaultEffects,
+                                        fadeInSpec = null,
                                         placementSpec = DcMotion.spatialIntOffset,
-                                        fadeOutSpec = DcMotion.defaultEffects,
+                                        fadeOutSpec = null,
                                     ),
                                 )
                             }
@@ -291,76 +294,60 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun BatchUpdateBar(
-    updatesCount: Int,
-    visible: Boolean,
-    onUpdateAll: () -> Unit,
-) {
-    AnimatedVisibility(
-        visible = visible && updatesCount > 0,
-        enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
-        exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
-    ) {
-        Button(
-            onClick = onUpdateAll,
-            modifier = Modifier.padding(horizontal = DcSpacing.screenPadding, vertical = DcSpacing.xs),
-        ) {
-            Text("一键更新全部 ($updatesCount)")
-        }
-    }
-}
-
-@Composable
 private fun RepoInstallProgressDialog(
     dialogFlow: StateFlow<RepoInstallDialogState?>,
     onDismiss: () -> Unit,
 ) {
-    val dialog = dialogFlow.collectAsState().value ?: return
-    LaunchedEffect(dialog.finished, dialog.failed, dialog.batchLabel) {
-        if (dialog.finished && !dialog.failed && dialog.batchLabel == null) {
-            delay(950L)
-            onDismiss()
-        }
-    }
-    val colors = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = { if (dialog.finished) onDismiss() },
-        properties = DialogProperties(
-            dismissOnBackPress = dialog.finished,
-            dismissOnClickOutside = dialog.finished,
-        ),
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-            ) {
-                Text(
-                    dialog.title,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                dialog.batchLabel?.let { label ->
-                    DcStatusChip(label, colors.primary)
-                }
+    val dialogState by dialogFlow.collectAsState()
+    val dialog = dialogState
+    if (dialog != null) {
+        LaunchedEffect(dialog.id, dialog.finished, dialog.failed, dialog.batchLabel) {
+            if (dialog.finished && !dialog.failed && dialog.batchLabel == null) {
+                delay(1000L)
+                onDismiss()
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                Text(
-                    dialog.subtitle,
-                    style = DcType.mono,
-                    color = colors.onSurfaceVariant,
-                )
-                AnimatedContent(
-                    targetState = dialog.stageText,
-                    transitionSpec = {
-                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                    },
-                    label = "repo-install-stage",
-                ) { stageText ->
+        }
+        val colors = MaterialTheme.colorScheme
+        Dialog(
+            onDismissRequest = { if (dialog.finished) onDismiss() },
+            properties = DialogProperties(
+                dismissOnBackPress = dialog.finished,
+                dismissOnClickOutside = dialog.finished,
+            ),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = DcShapes.large,
+                color = colors.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(DcSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                    ) {
+                        Text(
+                            dialog.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        dialog.batchLabel?.let { label ->
+                            DcStatusChip(label, colors.primary)
+                        }
+                    }
                     Text(
-                        stageText,
+                        dialog.subtitle,
+                        style = DcType.mono,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        dialog.stageText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = when {
                             dialog.failed -> colors.error
@@ -368,57 +355,59 @@ private fun RepoInstallProgressDialog(
                             else -> colors.onSurface
                         },
                     )
-                }
-                if (!dialog.finished) {
-                    val targetProgress = dialog.progress
-                    if (targetProgress != null) {
-                        val smoothProgress by animateFloatAsState(
-                            targetValue = targetProgress,
-                            animationSpec = tween(160),
-                            label = "repo-install-progress",
-                        )
-                        LinearProgressIndicator(
-                            progress = { smoothProgress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (!dialog.failed) {
+                        val targetProgress = dialog.progress
+                        if (targetProgress != null) {
+                            val smoothProgress by animateFloatAsState(
+                                targetValue = targetProgress,
+                                animationSpec = tween(140),
+                                label = "repo-install-progress",
+                            )
+                            LinearProgressIndicator(
+                                progress = { smoothProgress },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        if (!dialog.finished) {
+                            dialog.detailText?.let { detail ->
+                                Text(
+                                    detail,
+                                    style = DcType.mono,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                    dialog.detailText?.let { detail ->
-                        Text(
-                            detail,
-                            style = DcType.mono,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-                    ) {
-                        Icon(
-                            imageVector = if (dialog.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = if (dialog.failed) colors.error else colors.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            dialog.resultMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (dialog.failed) colors.error else colors.onSurface,
-                        )
+                    if (dialog.finished) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                        ) {
+                            Icon(
+                                imageVector = if (dialog.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = if (dialog.failed) colors.error else colors.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                dialog.resultMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (dialog.failed) colors.error else colors.onSurface,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Text(if (dialog.failed) "关闭" else "完成")
+                        }
                     }
                 }
             }
-        },
-        confirmButton = {
-            if (dialog.finished) {
-                TextButton(onClick = onDismiss) {
-                    Text(if (dialog.failed) "关闭" else "完成")
-                }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -445,13 +434,16 @@ private fun PackageCard(
     val dependenciesText = remember(row.dependencies) {
         row.dependencies.takeIf { it.isNotEmpty() }?.joinToString("、")
     }
-    val statusColor by animateColorAsState(
-        targetValue = if (row.canInstall) colors.primary else colors.onSurfaceVariant,
-        animationSpec = DcMotion.colorEffects,
-        label = "repo-status-color",
-    )
-    DcCard(modifier = modifier) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+    val statusColor = if (row.canInstall) colors.primary else colors.onSurfaceVariant
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(DcSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 Text(entry.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 DcStatusChip(row.status, statusColor)
@@ -467,7 +459,7 @@ private fun PackageCard(
                 Text(capabilitiesText, style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
             if (entry is RepoDeviceEntry && collapsedDevicesText != null) {
-                var devicesExpanded by rememberSaveable(row.key) { mutableStateOf(false) }
+                var devicesExpanded by remember(row.key) { mutableStateOf(false) }
                 var devicesOverflow by remember(row.key) {
                     mutableStateOf(entry.devices.size > COLLAPSED_DEVICE_PREVIEW_LIMIT)
                 }
@@ -475,7 +467,11 @@ private fun PackageCard(
                     if (devicesExpanded) entry.devices.joinToString(" · ") { it.displayName } else collapsedDevicesText
                 }
                 DcStatusChip("含 ${entry.deviceCount} 个配置", colors.secondary)
-                Column(Modifier.animateContentSize(DcMotion.spatialIntSize)) {
+                Column(
+                    Modifier.then(
+                        if (devicesOverflow || devicesExpanded) Modifier.animateContentSize(DcMotion.spatialIntSize) else Modifier
+                    ),
+                ) {
                     Text(
                         displayedDevicesText,
                         style = MaterialTheme.typography.bodySmall,

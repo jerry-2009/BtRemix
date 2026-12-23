@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -145,7 +146,7 @@ private fun DeviceCenterShell(
     navBarController: LiquidGlassNavBarController?,
 ) {
     val context = LocalContext.current
-    val activityOwner = context as? ViewModelStoreOwner
+    val activityOwner = LocalViewModelStoreOwner.current ?: (context as? ViewModelStoreOwner)
     val navController = rememberNavController()
     val stateHolder = rememberSaveableStateHolder()
     val actionScope = rememberCoroutineScope()

@@ -58,7 +58,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -549,7 +548,7 @@ fun DcErrorState(
 @Composable
 fun DcSkeletonBlock(modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 16.dp) {
     val transition = rememberInfiniteTransition(label = "dc-skeleton")
-    val alpha by transition.animateFloat(
+    val alphaState = transition.animateFloat(
         initialValue = 0.35f,
         targetValue = 0.75f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
@@ -560,7 +559,7 @@ fun DcSkeletonBlock(modifier: Modifier = Modifier, height: androidx.compose.ui.u
             .fillMaxWidth()
             .height(height)
             .clip(DcShapes.pill)
-            .alpha(alpha)
+            .graphicsLayer { alpha = alphaState.value }
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     )
 }
@@ -568,16 +567,52 @@ fun DcSkeletonBlock(modifier: Modifier = Modifier, height: androidx.compose.ui.u
 /** Skeleton screen for a list of cards. */
 @Composable
 fun DcLoadingState(modifier: Modifier = Modifier, rows: Int = 3) {
+    val transition = rememberInfiniteTransition(label = "dc-loading-skeleton")
+    val shimmerAlpha = transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "dc-loading-alpha",
+    )
+    val barColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = DcSpacing.screenPadding),
         verticalArrangement = Arrangement.spacedBy(DcSpacing.md),
     ) {
         repeat(rows) {
-            DcCard {
-                Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                    DcSkeletonBlock(height = 20.dp)
-                    DcSkeletonBlock(height = 14.dp)
-                    DcSkeletonBlock(modifier = Modifier.fillMaxWidth(0.6f), height = 14.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(
+                    modifier = Modifier.padding(DcSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(20.dp)
+                            .clip(DcShapes.pill)
+                            .graphicsLayer { alpha = shimmerAlpha.value }
+                            .background(barColor),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .clip(DcShapes.pill)
+                            .graphicsLayer { alpha = shimmerAlpha.value }
+                            .background(barColor),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.6f)
+                            .height(14.dp)
+                            .clip(DcShapes.pill)
+                            .graphicsLayer { alpha = shimmerAlpha.value }
+                            .background(barColor),
+                    )
                 }
             }
         }

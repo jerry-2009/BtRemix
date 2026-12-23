@@ -2,6 +2,8 @@ package com.Fusion.Btremix.ui.definitions
 
 import com.Fusion.Btremix.definition.repo.RepoDeviceEntry
 import com.Fusion.Btremix.definition.repo.RepoDriverEntry
+import com.Fusion.Btremix.definition.repo.RepoInstallPhase
+import com.Fusion.Btremix.definition.repo.RepoInstallProgress
 import com.Fusion.Btremix.definition.repo.RepoSourceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -146,5 +148,78 @@ class RepoItemTest {
         assertEquals("640 KB / 1.0 MB · 62%", formatByteProgress(640L * 1024L, 1024L * 1024L))
         assertEquals("1.5 MB / 2.0 MB · 75%", formatByteProgress(1536L * 1024L, 2048L * 1024L))
         assertEquals("256 KB", formatByteProgress(256L * 1024L, 0L))
+    }
+
+    @Test
+    fun installProgressMappingIsMonotonicAcrossPhases() {
+        val dlKnown = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.DOWNLOADING_PACKAGE, "Test", 512L, 1024L),
+        )
+        assertEquals(0.425f, dlKnown.progress!!, 0.001f)
+        assertEquals("512 B / 1 KB · 50%", dlKnown.detailText)
+
+        val dlUnknown = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.DOWNLOADING_PACKAGE, "Test", 1024L, 0L),
+        )
+        assertEquals(null, dlUnknown.progress)
+        assertEquals("1 KB", dlUnknown.detailText)
+
+        val verifying = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.VERIFYING, "Test"),
+        )
+        assertEquals(0.90f, verifying.progress!!, 0.001f)
+
+        val dlDriver = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.DOWNLOADING_DRIVER, "Driver", 50L, 100L),
+        )
+        assertEquals(0.925f, dlDriver.progress!!, 0.001f)
+
+        val dlDriverUnknown = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.DOWNLOADING_DRIVER, "Driver", 50L, 0L),
+        )
+        assertEquals(0.92f, dlDriverUnknown.progress!!, 0.001f)
+
+        val installingDriver = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.INSTALLING_DRIVER, "Driver"),
+        )
+        assertEquals(0.96f, installingDriver.progress!!, 0.001f)
+
+        val installing = mapInstallProgressToDialog(
+            id = 1L,
+            title = "Test",
+            subtitle = "v1.0.0",
+            batchLabel = null,
+            progress = RepoInstallProgress(RepoInstallPhase.INSTALLING, "Test"),
+        )
+        assertEquals(0.98f, installing.progress!!, 0.001f)
+
+        assertTrue(dlKnown.progress!! < verifying.progress!!)
+        assertTrue(verifying.progress!! < dlDriver.progress!!)
+        assertTrue(dlDriver.progress!! < installingDriver.progress!!)
+        assertTrue(installingDriver.progress!! < installing.progress!!)
     }
 }
