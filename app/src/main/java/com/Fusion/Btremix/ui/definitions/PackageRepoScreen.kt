@@ -62,7 +62,9 @@ import com.Fusion.Btremix.ui.components.DcTopBar
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
+import kotlinx.coroutines.flow.StateFlow
 
+private val REPO_TABS = listOf(RepoPackageKind.DEVICE, RepoPackageKind.DRIVER)
 private val RepoSourceConfig.label get() = name.ifBlank { url }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +79,7 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
     var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(0) }
-    val active = state.sources.filter { it.source.enabled }
+    val active = remember(state.sources) { state.sources.filter { it.source.enabled } }
     val labels = remember(active) {
         val used = mutableSetOf("全部源")
         active.associate { snapshot ->
@@ -88,24 +90,24 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
             snapshot.source.id to label
         }
     }
+    val filterOptions = remember(labels) { listOf("全部源") + labels.values }
     val selected = sourceId?.takeIf { it in labels }
     val matches = remember(state.items, selected, query) {
-        state.items.filter { (selected == null || it.source.id == selected) && it.matches(query.trim()) }
+        val needle = query.trim()
+        state.items.filter { (selected == null || it.source.id == selected) && (needle.isEmpty() || it.matches(needle)) }
             .groupBy { it.entry.kind }
     }
-    val tabs = listOf(RepoPackageKind.DEVICE, RepoPackageKind.DRIVER)
-    val rows = matches[tabs[tab]].orEmpty()
-    val bonded by viewModel.bonded.collectAsState()
-    val progress by viewModel.progress.collectAsState()
-    val recommended = rows.filter { row ->
-        val entry = row.entry as? com.Fusion.Btremix.definition.repo.RepoDeviceEntry ?: return@filter false
-        row.canInstall && (listOf(entry.displayName, entry.id) + entry.devices.flatMap { listOf(it.displayName, it.id) })
-            .any { label -> bonded.any { matchesBonded(it, label) } }
-    }
+    val rows = matches[REPO_TABS[tab]].orEmpty()
+    val (recommended, others) = remember(rows) { rows.partition { it.recommended } }
     val list = rememberLazyListState()
-    LaunchedEffect(selected, tab, query) { list.scrollToItem(0) }
-    val loading = active.any { it.loading }
-    val failed = active.filter { it.error != null }
+    LaunchedEffect(selected, tab, query) {
+        if (list.firstVisibleItemIndex != 0 || list.firstVisibleItemScrollOffset != 0) {
+            list.scrollToItem(0)
+        }
+    }
+    val loading = remember(active) { active.any { it.loading } }
+    val failed = remember(active) { active.filter { it.error != null } }
+    val onInstall: (RepoItem) -> Unit = remember(viewModel) { viewModel::install }
     Column(Modifier.fillMaxSize()) {
         DcTopBar(title = "包仓库", onBack = onBack, actions = {
             IconButton(onClick = { manage = true }) {
@@ -114,7 +116,7 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
             DcRefreshButton(onClick = { viewModel.refresh() }, enabled = !loading)
         })
         DcFilterChips(
-            options = listOf("全部源") + labels.values,
+            options = filterOptions,
             selected = labels[selected] ?: "全部源",
             onSelect = { label -> sourceId = labels.entries.find { it.value == label }?.key },
         )
@@ -128,7 +130,7 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = DcSpacing.screenPadding, vertical = DcSpacing.sm),
         )
         PrimaryTabRow(selectedTabIndex = tab) {
-            tabs.forEachIndexed { index, kind ->
+            REPO_TABS.forEachIndexed { index, kind ->
                 val name = if (index == 0) "设备包" else "协议包"
                 Tab(
                     selected = index == tab,
@@ -138,8 +140,11 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (progress != null) Text(progress.orEmpty())
-        else if (state.updates.isNotEmpty()) Button(viewModel::updateAll) { Text("一键更新全部 (${state.updates.size})") }
+        BatchUpdateBar(
+            updatesCount = state.updates.size,
+            progressFlow = viewModel.progress,
+            onUpdateAll = viewModel::updateAll,
+        )
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
@@ -149,9 +154,9 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                 top = DcSpacing.md, bottom = DcSpacing.contentBottomInset,
             ),
         ) {
-            state.error?.let { item { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
+            state.error?.let { item(key = "error:state") { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
             if (failed.isNotEmpty()) {
-                item {
+                item(key = "error:sources") {
                     val first = failed.first()
                     val label = if (failed.size == 1) first.source.label else "${failed.size} 个源"
                     DcErrorState("$label 同步失败：${first.error?.message}", onRetry = {
@@ -160,22 +165,23 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                 }
             }
             if (recommended.isNotEmpty()) {
-                item { Text("匹配你已配对设备的推荐") }
-                items(recommended, key = { "recommended:" + it.key }) { row ->
-                    PackageCard(row, labels.getValue(row.source.id)) { viewModel.install(row) }
+                item(key = "header:recommended") { Text("匹配你已配对设备的推荐") }
+                items(recommended, key = { "recommended:" + it.key }, contentType = { "package" }) { row ->
+                    PackageCard(row, labels[row.source.id] ?: row.source.label, onInstall)
                 }
-                if (recommended.size < rows.size) item { Text("其他设备包") }
+                if (others.isNotEmpty()) item(key = "header:others") { Text("其他设备包") }
             }
             when {
-                rows.isNotEmpty() -> items(rows - recommended.toSet(), key = { it.key }) { row ->
-                    PackageCard(row, labels.getValue(row.source.id)) { viewModel.install(row) }
+                others.isNotEmpty() -> items(others, key = { it.key }, contentType = { "package" }) { row ->
+                    PackageCard(row, labels[row.source.id] ?: row.source.label, onInstall)
                 }
+                recommended.isNotEmpty() -> Unit
                 state.error != null -> Unit
-                loading || state.sources.isEmpty() -> item { DcLoadingState() }
-                active.isEmpty() -> item {
+                loading || state.sources.isEmpty() -> item(key = "state:loading") { DcLoadingState() }
+                active.isEmpty() -> item(key = "state:no-sources") {
                     DcEmptyState("没有启用的源", "启用一个源或添加自定义源即可浏览。", actionLabel = "管理源", onAction = { manage = true })
                 }
-                else -> item {
+                else -> item(key = "state:empty") {
                     DcEmptyState("没有匹配的包", "请检查源的同步状态，或更换筛选条件。")
                 }
             }
@@ -189,9 +195,35 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun PackageCard(row: RepoItem, source: String, onInstall: () -> Unit) {
+private fun BatchUpdateBar(
+    updatesCount: Int,
+    progressFlow: StateFlow<String?>,
+    onUpdateAll: () -> Unit,
+) {
+    val progress by progressFlow.collectAsState()
+    if (progress != null) {
+        Text(progress.orEmpty())
+    } else if (updatesCount > 0) {
+        Button(onUpdateAll) { Text("一键更新全部 ($updatesCount)") }
+    }
+}
+
+@Composable
+private fun PackageCard(row: RepoItem, source: String, onInstall: (RepoItem) -> Unit) {
     val entry = row.entry
     val colors = MaterialTheme.colorScheme
+    val capabilitiesText = remember(entry) {
+        (entry as? RepoDeviceEntry)?.capabilities?.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+    val devicesText = remember(entry) {
+        (entry as? RepoDeviceEntry)?.takeIf { it.deviceCount > 1 }?.devices?.joinToString(" · ") { it.displayName }
+    }
+    val unavailableText = remember(row.unavailable) {
+        row.unavailable.takeIf { it.isNotEmpty() }?.joinToString("、")
+    }
+    val dependenciesText = remember(row.dependencies) {
+        row.dependencies.takeIf { it.isNotEmpty() }?.joinToString("、")
+    }
     DcCard {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
@@ -205,16 +237,16 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: () -> Unit) {
             entry.description?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
-            if (entry is RepoDeviceEntry && entry.capabilities.isNotEmpty()) {
-                Text(entry.capabilities.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.primary)
+            if (capabilitiesText != null) {
+                Text(capabilitiesText, style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
-            if (entry is RepoDeviceEntry && entry.deviceCount > 1) {
+            if (entry is RepoDeviceEntry && devicesText != null) {
                 var devicesExpanded by rememberSaveable(row.key) { mutableStateOf(false) }
                 var devicesOverflow by remember(row.key) { mutableStateOf(false) }
                 DcStatusChip("含 ${entry.deviceCount} 个配置", colors.secondary)
                 Column(Modifier.animateContentSize(com.Fusion.Btremix.ui.theme.DcMotion.spatialIntSize)) {
                     Text(
-                        entry.devices.joinToString(" · ") { it.displayName },
+                        devicesText,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = if (devicesExpanded) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis,
@@ -235,13 +267,13 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: () -> Unit) {
                     }
                 }
             }
-            if (row.missing) {
-                Text("启用的源中缺少驱动 " + row.unavailable.joinToString("、"), color = colors.error)
-            } else if (row.dependencies.isNotEmpty() && row.canInstall) {
-                Text("将同步安装或更新驱动 " + row.dependencies.joinToString("、"), color = colors.primary)
+            if (unavailableText != null) {
+                Text("启用的源中缺少驱动 $unavailableText", color = colors.error)
+            } else if (dependenciesText != null && row.canInstall) {
+                Text("将同步安装或更新驱动 $dependenciesText", color = colors.primary)
             }
             if (row.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            FilledTonalButton(onClick = onInstall, enabled = row.canInstall, modifier = Modifier.align(Alignment.End)) {
+            FilledTonalButton(onClick = { onInstall(row) }, enabled = row.canInstall, modifier = Modifier.align(Alignment.End)) {
                 Text(row.action)
             }
         }

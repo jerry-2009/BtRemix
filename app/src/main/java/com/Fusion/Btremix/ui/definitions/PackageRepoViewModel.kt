@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.ui.definitions
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
@@ -16,14 +17,18 @@ import com.Fusion.Btremix.definition.repo.RepoSourceConfig
 import com.Fusion.Btremix.definition.repo.RepoSourceSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 internal data class RepoItem(
     val source: RepoSourceConfig,
     val entry: RepoEntry,
@@ -32,6 +37,7 @@ internal data class RepoItem(
     val dependencies: List<String>,
     val unavailable: List<String>,
     val busy: Boolean,
+    val recommended: Boolean = false,
 ) {
     val key = "${source.id}:${entry.kind}:${entry.id}"
     private val newer = localVersion != null && RepoSemVer.compare(entry.version, localVersion) > 0
@@ -54,16 +60,27 @@ internal data class RepoItem(
     }
     val canInstall = !busy && !missing && !builtIn && !installed
 
-    fun matches(query: String): Boolean =
-        listOfNotNull(entry.id, entry.displayName, entry.author, entry.description).any { it.contains(query, true) } ||
-            (entry is RepoDeviceEntry && (entry.capabilities.any { it.contains(query, true) } ||
-                entry.devices.any { it.id.contains(query, true) || it.displayName.contains(query, true) }))
+    fun matches(query: String): Boolean {
+        if (query.isEmpty()) return true
+        if (entry.id.contains(query, true) ||
+            entry.displayName.contains(query, true) ||
+            entry.author?.contains(query, true) == true ||
+            entry.description?.contains(query, true) == true
+        ) return true
+        if (entry is RepoDeviceEntry) {
+            if (entry.capabilities.any { it.contains(query, true) }) return true
+            if (entry.devices.any { it.id.contains(query, true) || it.displayName.contains(query, true) }) return true
+        }
+        return false
+    }
 }
 
+@Immutable
 internal data class RepoUiState(
     val sources: List<RepoSourceSnapshot> = emptyList(),
     val items: List<RepoItem> = emptyList(),
     val error: String? = null,
+    val updates: List<RepoItem> = computeRepoUpdates(items),
 )
 
 class PackageRepoViewModel(application: Application) : AndroidViewModel(application) {
@@ -73,13 +90,13 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
     internal val messages = feedback.receiveAsFlow()
     private val uiState = MutableStateFlow(RepoUiState())
     internal val state = uiState.asStateFlow()
+    private var observeJob: Job? = null
 
     init {
         observe()
     }
 
     internal val progress = MutableStateFlow<String?>(null)
-    internal val bonded = MutableStateFlow<List<String>>(emptyList())
 
     internal fun updateAll() {
         val queue = state.value.updates
@@ -111,24 +128,46 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun observe() {
-        viewModelScope.launch(Dispatchers.IO) {
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val repo = app.packageRepo
-                launch {
-                    app.deviceDiscovery.refresh()
-                    app.deviceDiscovery.devices.collect { devices ->
-                        bonded.value = devices.filter { it.bonded }.mapNotNull { it.name }
+                app.deviceDiscovery.refresh()
+                val bondedQueriesFlow = app.deviceDiscovery.devices
+                    .map { devices ->
+                        devices.asSequence()
+                            .filter { it.bonded }
+                            .mapNotNull { it.name?.takeIf(String::isNotBlank) }
+                            .distinct()
+                            .sorted()
+                            .toList()
                     }
-                }
+                    .distinctUntilChanged()
+                    .map { names -> names.map(::parseBondedQuery) }
                 if (repo.snapshots.value.any { it.source.enabled && !it.loading && it.index == null }) {
                     launch { repo.refreshAll() }
                 }
-                combine(repo.snapshots, app.packageRepository.packages, app.driverRepository.drivers, busy) {
-                        snapshots, packages, drivers, pending ->
+                combine(
+                    repo.snapshots,
+                    app.packageRepository.packages,
+                    app.driverRepository.drivers,
+                    busy,
+                    bondedQueriesFlow,
+                ) { snapshots, packages, drivers, pending, bondedQueries ->
                     val localDevices = packages.associateBy { it.packageId }
                     val localDrivers = drivers.associateBy { it.driverId }
                     val active = snapshots.filter { it.source.enabled }
-                    val available = active.flatMap { it.index?.drivers.orEmpty() }.map { it.id }.toSet()
+                    val latestDrivers = buildMap<String, RepoDriverEntry> {
+                        active.forEach { snapshot ->
+                            snapshot.index?.drivers.orEmpty().forEach { driver ->
+                                val existing = get(driver.id)
+                                if (existing == null || RepoSemVer.compare(driver.version, existing.version) > 0) {
+                                    put(driver.id, driver)
+                                }
+                            }
+                        }
+                    }
+                    val allBusy = "*" in pending
                     val items = active.flatMap { snapshot ->
                         val index = snapshot.index ?: return@flatMap emptyList()
                         (index.devices + index.drivers).map { entry ->
@@ -136,24 +175,27 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                             val driver = localDrivers[entry.id]?.takeIf { entry is RepoDriverEntry }
                             val refs = (entry as? RepoDeviceEntry)?.effectiveDriverRefs.orEmpty().filter { id ->
                                 val local = localDrivers[id]
-                                local == null || (!local.isBuiltIn && active.any { src ->
-                                    src.index?.drivers.orEmpty().any { it.id == id && RepoSemVer.compare(it.version, local.version) > 0 }
-                                })
+                                val latest = latestDrivers[id]
+                                local == null || (!local.isBuiltIn && latest != null && RepoSemVer.compare(latest.version, local.version) > 0)
                             }
-                            RepoItem(
+                            val item = RepoItem(
                                 source = snapshot.source,
                                 entry = entry,
                                 localVersion = device?.devicePackage?.version ?: driver?.version,
                                 builtIn = device?.isBuiltIn == true || driver?.isBuiltIn == true,
                                 dependencies = refs.map { id ->
                                     val local = localDrivers[id]
-                                    val latest = active.flatMap { it.index?.drivers.orEmpty() }.filter { it.id == id }
-                                        .maxWithOrNull { a, b -> RepoSemVer.compare(a.version, b.version) }
+                                    val latest = latestDrivers[id]
                                     if (local != null) "$id (${local.version} → ${latest?.version})" else id
                                 },
-                                unavailable = refs.filterNot { it in available },
-                                busy = "*" in pending || "${entry.kind}:${entry.id}" in pending,
+                                unavailable = refs.filterNot { it in latestDrivers },
+                                busy = allBusy || "${entry.kind}:${entry.id}" in pending,
                             )
+                            if (item.canInstall && entry is RepoDeviceEntry && matchesAnyBonded(entry, bondedQueries)) {
+                                item.copy(recommended = true)
+                            } else {
+                                item
+                            }
                         }
                     }
                     RepoUiState(snapshots, items)
@@ -234,18 +276,66 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
     }
 }
 
-internal val RepoUiState.updates get() = items.filter { it.localVersion != null && it.canInstall }
-    .groupBy { it.entry.kind to it.entry.id }.values
-    .map { group -> group.maxWith { a, b -> RepoSemVer.compare(a.entry.version, b.entry.version) } }
-    .sortedBy { it.entry is RepoDeviceEntry }
+private fun computeRepoUpdates(items: List<RepoItem>): List<RepoItem> =
+    items.filter { it.localVersion != null && it.canInstall }
+        .groupBy { it.entry.kind to it.entry.id }.values
+        .map { group -> group.maxWith { a, b -> RepoSemVer.compare(a.entry.version, b.entry.version) } }
+        .sortedBy { it.entry is RepoDeviceEntry }
 
-internal fun matchesBonded(name: String, candidate: String): Boolean {
-    fun compact(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
-    val a = compact(name)
-    val b = compact(candidate)
-    if (minOf(a.length, b.length) >= 4 && (a in b || b in a)) return true
-    fun tokens(value: String) = value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.length >= 2 }.toSet()
-    val common = tokens(name).intersect(tokens(candidate))
-    return common.size >= 2 || common.any { it.length >= 4 && it.any(Char::isDigit) }
+internal data class BondedQuery(
+    val compact: String,
+    val tokens: Set<String>,
+)
+
+private fun Char.isUnicodeAlnum(): Boolean =
+    isLetterOrDigit() || Character.getType(this).let {
+        it == Character.LETTER_NUMBER.toInt() || it == Character.OTHER_NUMBER.toInt()
+    }
+
+internal fun parseBondedQuery(value: String): BondedQuery {
+    val lower = value.lowercase()
+    val compact = StringBuilder(lower.length)
+    val tokens = mutableSetOf<String>()
+    var tokenStart = -1
+    for (i in lower.indices) {
+        val ch = lower[i]
+        if (ch.isLetterOrDigit()) compact.append(ch)
+        if (ch.isUnicodeAlnum()) {
+            if (tokenStart < 0) tokenStart = i
+        } else if (tokenStart >= 0) {
+            if (i - tokenStart >= 2) tokens.add(lower.substring(tokenStart, i))
+            tokenStart = -1
+        }
+    }
+    if (tokenStart >= 0 && lower.length - tokenStart >= 2) {
+        tokens.add(lower.substring(tokenStart))
+    }
+    return BondedQuery(compact.toString(), tokens)
+}
+
+internal fun matchesBonded(a: BondedQuery, b: BondedQuery): Boolean {
+    if (minOf(a.compact.length, b.compact.length) >= 4 &&
+        (a.compact in b.compact || b.compact in a.compact)
+    ) return true
+    var commonCount = 0
+    for (token in a.tokens) {
+        if (token in b.tokens) {
+            commonCount++
+            if (commonCount >= 2 || (token.length >= 4 && token.any(Char::isDigit))) return true
+        }
+    }
+    return false
+}
+
+internal fun matchesBonded(name: String, candidate: String): Boolean =
+    matchesBonded(parseBondedQuery(name), parseBondedQuery(candidate))
+
+private fun matchesAnyBonded(entry: RepoDeviceEntry, bondedQueries: List<BondedQuery>): Boolean {
+    if (bondedQueries.isEmpty()) return false
+    fun matchesLabel(label: String): Boolean {
+        val candidate = parseBondedQuery(label)
+        return bondedQueries.any { matchesBonded(it, candidate) }
+    }
+    if (matchesLabel(entry.displayName) || matchesLabel(entry.id)) return true
+    return entry.devices.any { matchesLabel(it.displayName) || matchesLabel(it.id) }
 }

@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.ui.definitions
 
 import com.Fusion.Btremix.definition.repo.RepoDeviceEntry
+import com.Fusion.Btremix.definition.repo.RepoDriverEntry
 import com.Fusion.Btremix.definition.repo.RepoSourceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,7 +69,74 @@ class RepoItemTest {
 
     @Test
     fun searchIncludesIdNameAuthorDescriptionAndCapabilities() {
+        assertTrue(row.matches(""))
         listOf("耳机", ".device", "GROUP", "测试", "Batt").forEach { assertTrue(row.matches(it)) }
         assertFalse(row.matches("unknown"))
+    }
+
+    @Test
+    fun bondedMatcherAvoidsRegexWhileKeepingSemantics() {
+        // Compact substring match ignoring separators
+        assertTrue(matchesBonded("WF-1000XM5", "Sony WF1000XM5"))
+        assertTrue(matchesBonded("Home Air-42", "air 42"))
+        // Multi-token intersection match
+        assertTrue(matchesBonded("Galaxy Buds Pro", "Samsung Buds Pro (2024)"))
+        // Single 4+ char digit-containing token match
+        assertTrue(matchesBonded("My xm5x Headset", "Vendor xm5x Audio"))
+        // Short non-digit single-token rejection
+        assertFalse(matchesBonded("ABC", "ABC"))
+        assertFalse(matchesBonded("Pro Audio", "Pro Sound"))
+        // Unicode/CJK token handling
+        assertTrue(matchesBonded("漫步者 耳机", "漫步者 降噪 耳机"))
+        assertTrue(matchesBonded("索尼耳机", "我的索尼耳机Pro"))
+        // parseBondedQuery equivalence
+        val cases = listOf(
+            "WF-1000XM5" to "Sony WF1000XM5",
+            "Pro Audio" to "Pro Sound",
+            "漫步者 耳机" to "漫步者 降噪 耳机",
+            "My xm5x Headset" to "Vendor xm5x Audio",
+            "ABC" to "ABC",
+        )
+        for ((name, candidate) in cases) {
+            assertEquals(
+                matchesBonded(name, candidate),
+                matchesBonded(parseBondedQuery(name), parseBondedQuery(candidate)),
+            )
+        }
+    }
+
+    @Test
+    fun updatesPrecomputesHighestPerPackageWithDriversFirst() {
+        val srcA = RepoSourceConfig("a", "Source A", "https://a/index.json")
+        val srcB = RepoSourceConfig("b", "Source B", "https://b/index.json")
+        val driverV1 = RepoDriverEntry("shared.driver", "Shared Driver", "1.1.0", "d1.drpkg", 10)
+        val driverV2 = RepoDriverEntry("shared.driver", "Shared Driver", "1.3.0", "d2.drpkg", 10)
+        val devV1 = device.copy(version = "1.2.0", driverRef = null)
+        val devV2 = device.copy(version = "1.4.0", driverRef = null)
+        val builtInDev = device.copy(id = "builtin.dev", version = "2.0.0", driverRef = null)
+        val upToDateDev = device.copy(id = "current.dev", version = "1.0.0", driverRef = null)
+        val missingDriverDev = device.copy(id = "missing.dev", version = "2.0.0", driverRef = "missing.drv")
+        val busyDev = device.copy(id = "busy.dev", version = "2.0.0", driverRef = null)
+        val notInstalledDev = device.copy(id = "new.dev", version = "1.0.0", driverRef = null)
+
+        val state = RepoUiState(
+            items = listOf(
+                RepoItem(srcA, devV1, localVersion = "1.0.0", builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+                RepoItem(srcB, devV2, localVersion = "1.0.0", builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+                RepoItem(srcA, driverV1, localVersion = "1.0.0", builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+                RepoItem(srcB, driverV2, localVersion = "1.0.0", builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+                RepoItem(srcA, builtInDev, localVersion = "1.0.0", builtIn = true, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+                RepoItem(srcA, upToDateDev, localVersion = "1.0.0", builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+                RepoItem(srcA, missingDriverDev, localVersion = "1.0.0", builtIn = false, dependencies = listOf("missing.drv"), unavailable = listOf("missing.drv"), busy = false),
+                RepoItem(srcA, busyDev, localVersion = "1.0.0", builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = true),
+                RepoItem(srcA, notInstalledDev, localVersion = null, builtIn = false, dependencies = emptyList(), unavailable = emptyList(), busy = false),
+            ),
+        )
+
+        assertEquals(2, state.updates.size)
+        assertEquals("shared.driver", state.updates[0].entry.id)
+        assertEquals("1.3.0", state.updates[0].entry.version)
+        assertEquals("demo.device", state.updates[1].entry.id)
+        assertEquals("1.4.0", state.updates[1].entry.version)
     }
 }
