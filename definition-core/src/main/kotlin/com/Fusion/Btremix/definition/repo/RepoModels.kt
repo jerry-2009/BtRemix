@@ -101,6 +101,24 @@ data class RepoDeviceInstallResult(
     val installedDriver get() = installedDrivers.singleOrNull()
 }
 
+enum class RepoInstallPhase {
+    DOWNLOADING_PACKAGE,
+    VERIFYING,
+    DOWNLOADING_DRIVER,
+    INSTALLING_DRIVER,
+    INSTALLING,
+}
+
+data class RepoInstallProgress(
+    val phase: RepoInstallPhase,
+    val targetName: String,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+) {
+    val fraction: Float?
+        get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else null
+}
+
 sealed class RepoError(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause) {
     class Network(cause: Throwable) : RepoError("网络请求失败，请检查网络连接", cause)
     class Http(val status: Int) : RepoError("服务器返回 HTTP $status")

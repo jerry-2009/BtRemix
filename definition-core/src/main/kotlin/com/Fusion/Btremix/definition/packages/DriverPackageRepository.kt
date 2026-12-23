@@ -17,6 +17,9 @@ class DriverPackageRepository(
     fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): DriverInstallResult =
         manager.install(bytes, sourceName, replace)
 
+    fun installLoaded(bytes: ByteArray, candidate: DriverPackage, replace: Boolean = false): DriverInstallResult =
+        manager.installLoaded(bytes, candidate, replace)
+
     fun uninstall(driverId: String): Boolean = manager.uninstall(driverId)
 
     fun refresh(): List<PackageError> = manager.refreshInstalled()

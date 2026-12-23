@@ -117,6 +117,21 @@ class DevicePackageRepository(
     }
 
     @Synchronized
+    fun installLoaded(
+        bytes: ByteArray,
+        sourceName: String,
+        candidate: DevicePackage,
+        replace: Boolean = false,
+        updateSource: String? = null,
+    ): PackageInstallResult {
+        val result = manager.installLoaded(bytes, candidate, replace)
+        if (result is PackageInstallResult.Installed) {
+            recordInstall(result.packageInstalled.packageId, sourceName, updateSource)
+        }
+        return result
+    }
+
+    @Synchronized
     fun uninstall(packageId: String): Boolean {
         val removed = manager.uninstall(packageId)
         if (removed) {

@@ -271,4 +271,25 @@ class PackageRepoManagerTest {
         assertEquals("1.2.3", result.installedDriver?.driverInstalled?.version)
         assertEquals(custom.url, devices.metadataOf(entry.id)?.updateSource)
     }
+
+    @Test
+    fun installDeviceStreamsProgressPhasesWithoutReparsing() = runBlocking {
+        val entry = device()
+        files["/main/index.json"] = index(driver("main"), entry)
+        manager.refreshAll()
+        val events = mutableListOf<RepoInstallProgress>()
+        val result = manager.installDevice(source.id, entry) { events += it }
+        assertTrue(result.result is PackageInstallResult.Installed)
+        assertEquals(1, result.installedDrivers.size)
+        val phases = events.map { it.phase }
+        assertTrue(RepoInstallPhase.DOWNLOADING_PACKAGE in phases)
+        assertTrue(RepoInstallPhase.VERIFYING in phases)
+        assertTrue(RepoInstallPhase.DOWNLOADING_DRIVER in phases)
+        assertTrue(RepoInstallPhase.INSTALLING_DRIVER in phases)
+        assertTrue(RepoInstallPhase.INSTALLING in phases)
+        val completedDeviceDownload = events.last { it.phase == RepoInstallPhase.DOWNLOADING_PACKAGE }
+        assertEquals(entry.sizeBytes, completedDeviceDownload.downloadedBytes)
+        assertEquals(entry.sizeBytes, completedDeviceDownload.totalBytes)
+        assertEquals(1f, completedDeviceDownload.fraction)
+    }
 }

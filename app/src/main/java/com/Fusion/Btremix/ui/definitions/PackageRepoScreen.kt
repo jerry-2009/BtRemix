@@ -1,6 +1,17 @@
 package com.Fusion.Btremix.ui.definitions
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,12 +20,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -44,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.DialogProperties
 import com.Fusion.Btremix.definition.repo.RepoDeviceEntry
 import com.Fusion.Btremix.definition.repo.RepoError
 import com.Fusion.Btremix.definition.repo.RepoPackageKind
@@ -59,11 +74,15 @@ import com.Fusion.Btremix.ui.components.DcRefreshButton
 import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusChip
 import com.Fusion.Btremix.ui.components.DcTopBar
+import com.Fusion.Btremix.ui.theme.DcMotion
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
+private const val COLLAPSED_DEVICE_PREVIEW_LIMIT = 8
+private enum class RepoContentStage { LOADING, READY }
 private val REPO_TABS = listOf(RepoPackageKind.DEVICE, RepoPackageKind.DRIVER)
 private val RepoSourceConfig.label get() = name.ifBlank { url }
 
@@ -74,6 +93,13 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    var contentReady by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!contentReady) {
+            delay(260L)
+            contentReady = true
+        }
     }
     var manage by rememberSaveable { mutableStateOf(false) }
     var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -108,6 +134,11 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
     val loading = remember(active) { active.any { it.loading } }
     val failed = remember(active) { active.filter { it.error != null } }
     val onInstall: (RepoItem) -> Unit = remember(viewModel) { viewModel::install }
+    val stage = if (!contentReady || (rows.isEmpty() && state.error == null && (loading || !state.hasLoaded))) {
+        RepoContentStage.LOADING
+    } else {
+        RepoContentStage.READY
+    }
     Column(Modifier.fillMaxSize()) {
         DcTopBar(title = "包仓库", onBack = onBack, actions = {
             IconButton(onClick = { manage = true }) {
@@ -139,54 +170,119 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                 )
             }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        AnimatedVisibility(
+            visible = loading && contentReady,
+            enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+            exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+        ) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         BatchUpdateBar(
             updatesCount = state.updates.size,
-            progressFlow = viewModel.progress,
+            visible = contentReady,
             onUpdateAll = viewModel::updateAll,
         )
-        LazyColumn(
-            state = list,
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = {
+                (fadeIn(tween(240, easing = DcMotion.fastOutSlowIn)) +
+                    slideInVertically(tween(260, easing = DcMotion.fastOutSlowIn)) { it / 16 }) togetherWith
+                    fadeOut(tween(150, easing = DcMotion.fastOutSlowIn))
+            },
+            label = "repo-content-stage",
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-            contentPadding = PaddingValues(
-                start = DcSpacing.screenPadding, end = DcSpacing.screenPadding,
-                top = DcSpacing.md, bottom = DcSpacing.contentBottomInset,
-            ),
-        ) {
-            state.error?.let { item(key = "error:state") { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
-            if (failed.isNotEmpty()) {
-                item(key = "error:sources") {
-                    val first = failed.first()
-                    val label = if (failed.size == 1) first.source.label else "${failed.size} 个源"
-                    DcErrorState("$label 同步失败：${first.error?.message}", onRetry = {
-                        failed.forEach { viewModel.refresh(it.source.id) }
-                    })
+        ) { currentStage ->
+            when (currentStage) {
+                RepoContentStage.LOADING -> {
+                    DcLoadingState(rows = 4, modifier = Modifier.padding(top = DcSpacing.md))
                 }
-            }
-            if (recommended.isNotEmpty()) {
-                item(key = "header:recommended") { Text("匹配你已配对设备的推荐") }
-                items(recommended, key = { "recommended:" + it.key }, contentType = { "package" }) { row ->
-                    PackageCard(row, labels[row.source.id] ?: row.source.label, onInstall)
-                }
-                if (others.isNotEmpty()) item(key = "header:others") { Text("其他设备包") }
-            }
-            when {
-                others.isNotEmpty() -> items(others, key = { it.key }, contentType = { "package" }) { row ->
-                    PackageCard(row, labels[row.source.id] ?: row.source.label, onInstall)
-                }
-                recommended.isNotEmpty() -> Unit
-                state.error != null -> Unit
-                loading || state.sources.isEmpty() -> item(key = "state:loading") { DcLoadingState() }
-                active.isEmpty() -> item(key = "state:no-sources") {
-                    DcEmptyState("没有启用的源", "启用一个源或添加自定义源即可浏览。", actionLabel = "管理源", onAction = { manage = true })
-                }
-                else -> item(key = "state:empty") {
-                    DcEmptyState("没有匹配的包", "请检查源的同步状态，或更换筛选条件。")
+                RepoContentStage.READY -> {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                        contentPadding = PaddingValues(
+                            start = DcSpacing.screenPadding, end = DcSpacing.screenPadding,
+                            top = DcSpacing.md, bottom = DcSpacing.contentBottomInset,
+                        ),
+                    ) {
+                        state.error?.let { item(key = "error:state") { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
+                        if (failed.isNotEmpty()) {
+                            item(key = "error:sources") {
+                                val first = failed.first()
+                                val label = if (failed.size == 1) first.source.label else "${failed.size} 个源"
+                                DcErrorState("$label 同步失败：${first.error?.message}", onRetry = {
+                                    failed.forEach { viewModel.refresh(it.source.id) }
+                                })
+                            }
+                        }
+                        if (recommended.isNotEmpty()) {
+                            item(key = "header:recommended") {
+                                Text(
+                                    "匹配你已配对设备的推荐",
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = DcMotion.defaultEffects,
+                                        placementSpec = DcMotion.spatialIntOffset,
+                                        fadeOutSpec = DcMotion.defaultEffects,
+                                    ),
+                                )
+                            }
+                            items(recommended, key = { it.key }, contentType = { "package" }) { row ->
+                                PackageCard(
+                                    row = row,
+                                    source = labels[row.source.id] ?: row.source.label,
+                                    onInstall = onInstall,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = DcMotion.defaultEffects,
+                                        placementSpec = DcMotion.spatialIntOffset,
+                                        fadeOutSpec = DcMotion.defaultEffects,
+                                    ),
+                                )
+                            }
+                            if (others.isNotEmpty()) {
+                                item(key = "header:others") {
+                                    Text(
+                                        "其他设备包",
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = DcMotion.defaultEffects,
+                                            placementSpec = DcMotion.spatialIntOffset,
+                                            fadeOutSpec = DcMotion.defaultEffects,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        when {
+                            others.isNotEmpty() -> items(others, key = { it.key }, contentType = { "package" }) { row ->
+                                PackageCard(
+                                    row = row,
+                                    source = labels[row.source.id] ?: row.source.label,
+                                    onInstall = onInstall,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = DcMotion.defaultEffects,
+                                        placementSpec = DcMotion.spatialIntOffset,
+                                        fadeOutSpec = DcMotion.defaultEffects,
+                                    ),
+                                )
+                            }
+                            recommended.isNotEmpty() -> Unit
+                            state.error != null -> Unit
+                            active.isEmpty() -> item(key = "state:no-sources") {
+                                DcEmptyState("没有启用的源", "启用一个源或添加自定义源即可浏览。", actionLabel = "管理源", onAction = { manage = true })
+                            }
+                            else -> item(key = "state:empty") {
+                                DcEmptyState("没有匹配的包", "请检查源的同步状态，或更换筛选条件。")
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+    RepoInstallProgressDialog(
+        dialogFlow = viewModel.installDialog,
+        onDismiss = viewModel::dismissInstallDialog,
+    )
     if (manage) {
         ModalBottomSheet(onDismissRequest = { manage = false }) {
             SourceList(state.sources, viewModel)
@@ -197,26 +293,151 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
 @Composable
 private fun BatchUpdateBar(
     updatesCount: Int,
-    progressFlow: StateFlow<String?>,
+    visible: Boolean,
     onUpdateAll: () -> Unit,
 ) {
-    val progress by progressFlow.collectAsState()
-    if (progress != null) {
-        Text(progress.orEmpty())
-    } else if (updatesCount > 0) {
-        Button(onUpdateAll) { Text("一键更新全部 ($updatesCount)") }
+    AnimatedVisibility(
+        visible = visible && updatesCount > 0,
+        enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+        exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+    ) {
+        Button(
+            onClick = onUpdateAll,
+            modifier = Modifier.padding(horizontal = DcSpacing.screenPadding, vertical = DcSpacing.xs),
+        ) {
+            Text("一键更新全部 ($updatesCount)")
+        }
     }
 }
 
 @Composable
-private fun PackageCard(row: RepoItem, source: String, onInstall: (RepoItem) -> Unit) {
+private fun RepoInstallProgressDialog(
+    dialogFlow: StateFlow<RepoInstallDialogState?>,
+    onDismiss: () -> Unit,
+) {
+    val dialog = dialogFlow.collectAsState().value ?: return
+    LaunchedEffect(dialog.finished, dialog.failed, dialog.batchLabel) {
+        if (dialog.finished && !dialog.failed && dialog.batchLabel == null) {
+            delay(950L)
+            onDismiss()
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = { if (dialog.finished) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = dialog.finished,
+            dismissOnClickOutside = dialog.finished,
+        ),
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+            ) {
+                Text(
+                    dialog.title,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                dialog.batchLabel?.let { label ->
+                    DcStatusChip(label, colors.primary)
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                Text(
+                    dialog.subtitle,
+                    style = DcType.mono,
+                    color = colors.onSurfaceVariant,
+                )
+                AnimatedContent(
+                    targetState = dialog.stageText,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    },
+                    label = "repo-install-stage",
+                ) { stageText ->
+                    Text(
+                        stageText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when {
+                            dialog.failed -> colors.error
+                            dialog.finished -> colors.primary
+                            else -> colors.onSurface
+                        },
+                    )
+                }
+                if (!dialog.finished) {
+                    val targetProgress = dialog.progress
+                    if (targetProgress != null) {
+                        val smoothProgress by animateFloatAsState(
+                            targetValue = targetProgress,
+                            animationSpec = tween(160),
+                            label = "repo-install-progress",
+                        )
+                        LinearProgressIndicator(
+                            progress = { smoothProgress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    dialog.detailText?.let { detail ->
+                        Text(
+                            detail,
+                            style = DcType.mono,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = if (dialog.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = if (dialog.failed) colors.error else colors.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            dialog.resultMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (dialog.failed) colors.error else colors.onSurface,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (dialog.finished) {
+                TextButton(onClick = onDismiss) {
+                    Text(if (dialog.failed) "关闭" else "完成")
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun PackageCard(
+    row: RepoItem,
+    source: String,
+    onInstall: (RepoItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val entry = row.entry
     val colors = MaterialTheme.colorScheme
     val capabilitiesText = remember(entry) {
         (entry as? RepoDeviceEntry)?.capabilities?.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
-    val devicesText = remember(entry) {
-        (entry as? RepoDeviceEntry)?.takeIf { it.deviceCount > 1 }?.devices?.joinToString(" · ") { it.displayName }
+    val collapsedDevicesText = remember(entry) {
+        val deviceEntry = entry as? RepoDeviceEntry ?: return@remember null
+        if (deviceEntry.deviceCount <= 1) return@remember null
+        val preview = deviceEntry.devices.take(COLLAPSED_DEVICE_PREVIEW_LIMIT).joinToString(" · ") { it.displayName }
+        if (deviceEntry.devices.size > COLLAPSED_DEVICE_PREVIEW_LIMIT) "$preview …" else preview
     }
     val unavailableText = remember(row.unavailable) {
         row.unavailable.takeIf { it.isNotEmpty() }?.joinToString("、")
@@ -224,11 +445,16 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: (RepoItem) -> 
     val dependenciesText = remember(row.dependencies) {
         row.dependencies.takeIf { it.isNotEmpty() }?.joinToString("、")
     }
-    DcCard {
+    val statusColor by animateColorAsState(
+        targetValue = if (row.canInstall) colors.primary else colors.onSurfaceVariant,
+        animationSpec = DcMotion.colorEffects,
+        label = "repo-status-color",
+    )
+    DcCard(modifier = modifier) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 Text(entry.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                DcStatusChip(row.status, if (row.canInstall) colors.primary else colors.onSurfaceVariant)
+                DcStatusChip(row.status, statusColor)
             }
             Text(entry.id, style = DcType.mono, color = colors.onSurfaceVariant)
             val version = row.localVersion?.takeIf { it != entry.version }?.let { "本地 v$it · " }.orEmpty()
@@ -240,18 +466,25 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: (RepoItem) -> 
             if (capabilitiesText != null) {
                 Text(capabilitiesText, style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
-            if (entry is RepoDeviceEntry && devicesText != null) {
+            if (entry is RepoDeviceEntry && collapsedDevicesText != null) {
                 var devicesExpanded by rememberSaveable(row.key) { mutableStateOf(false) }
-                var devicesOverflow by remember(row.key) { mutableStateOf(false) }
+                var devicesOverflow by remember(row.key) {
+                    mutableStateOf(entry.devices.size > COLLAPSED_DEVICE_PREVIEW_LIMIT)
+                }
+                val displayedDevicesText = remember(entry, devicesExpanded, collapsedDevicesText) {
+                    if (devicesExpanded) entry.devices.joinToString(" · ") { it.displayName } else collapsedDevicesText
+                }
                 DcStatusChip("含 ${entry.deviceCount} 个配置", colors.secondary)
-                Column(Modifier.animateContentSize(com.Fusion.Btremix.ui.theme.DcMotion.spatialIntSize)) {
+                Column(Modifier.animateContentSize(DcMotion.spatialIntSize)) {
                     Text(
-                        devicesText,
+                        displayedDevicesText,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = if (devicesExpanded) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { result ->
-                            if (!devicesExpanded && result.hasVisualOverflow) devicesOverflow = true
+                            if (!devicesExpanded && result.hasVisualOverflow && !devicesOverflow) {
+                                devicesOverflow = true
+                            }
                         },
                     )
                     if (devicesOverflow || devicesExpanded) {
@@ -269,10 +502,9 @@ private fun PackageCard(row: RepoItem, source: String, onInstall: (RepoItem) -> 
             }
             if (unavailableText != null) {
                 Text("启用的源中缺少驱动 $unavailableText", color = colors.error)
-            } else if (dependenciesText != null && row.canInstall) {
+            } else if (dependenciesText != null && (row.canInstall || row.busy)) {
                 Text("将同步安装或更新驱动 $dependenciesText", color = colors.primary)
             }
-            if (row.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             FilledTonalButton(onClick = { onInstall(row) }, enabled = row.canInstall, modifier = Modifier.align(Alignment.End)) {
                 Text(row.action)
             }

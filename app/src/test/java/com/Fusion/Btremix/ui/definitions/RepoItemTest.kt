@@ -139,4 +139,12 @@ class RepoItemTest {
         assertEquals("demo.device", state.updates[1].entry.id)
         assertEquals("1.4.0", state.updates[1].entry.version)
     }
+
+    @Test
+    fun byteProgressFormatsBytesKbMbAndUnknownTotal() {
+        assertEquals("512 B / 1 KB · 50%", formatByteProgress(512L, 1024L))
+        assertEquals("640 KB / 1.0 MB · 62%", formatByteProgress(640L * 1024L, 1024L * 1024L))
+        assertEquals("1.5 MB / 2.0 MB · 75%", formatByteProgress(1536L * 1024L, 2048L * 1024L))
+        assertEquals("256 KB", formatByteProgress(256L * 1024L, 0L))
+    }
 }

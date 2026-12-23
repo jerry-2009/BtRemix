@@ -57,8 +57,10 @@ class DriverPackageManager(
     fun load(bytes: ByteArray, sourceName: String): DriverPackage =
         validator.validate(reader.read(bytes, sourceName))
 
-    fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): DriverInstallResult {
-        val candidate = load(bytes, sourceName)
+    fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): DriverInstallResult =
+        installLoaded(bytes, load(bytes, sourceName), replace)
+
+    fun installLoaded(bytes: ByteArray, candidate: DriverPackage, replace: Boolean = false): DriverInstallResult {
         val existing = registry.find(candidate.driverId)
         if (existing != null && existing.isBuiltIn) {
             throw PackageException(

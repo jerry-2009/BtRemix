@@ -12,9 +12,12 @@ import com.Fusion.Btremix.definition.packages.PackageInstallResult
 import com.Fusion.Btremix.definition.repo.RepoDeviceEntry
 import com.Fusion.Btremix.definition.repo.RepoDriverEntry
 import com.Fusion.Btremix.definition.repo.RepoEntry
+import com.Fusion.Btremix.definition.repo.RepoInstallPhase
+import com.Fusion.Btremix.definition.repo.RepoInstallProgress
 import com.Fusion.Btremix.definition.repo.RepoSemVer
 import com.Fusion.Btremix.definition.repo.RepoSourceConfig
 import com.Fusion.Btremix.definition.repo.RepoSourceSnapshot
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +25,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -80,7 +84,21 @@ internal data class RepoUiState(
     val sources: List<RepoSourceSnapshot> = emptyList(),
     val items: List<RepoItem> = emptyList(),
     val error: String? = null,
+    val hasLoaded: Boolean = false,
     val updates: List<RepoItem> = computeRepoUpdates(items),
+)
+
+@Immutable
+internal data class RepoInstallDialogState(
+    val title: String,
+    val subtitle: String,
+    val stageText: String,
+    val progress: Float? = null,
+    val detailText: String? = null,
+    val batchLabel: String? = null,
+    val finished: Boolean = false,
+    val failed: Boolean = false,
+    val resultMessage: String? = null,
 )
 
 class PackageRepoViewModel(application: Application) : AndroidViewModel(application) {
@@ -96,21 +114,75 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
         observe()
     }
 
-    internal val progress = MutableStateFlow<String?>(null)
+    internal val installDialog = MutableStateFlow<RepoInstallDialogState?>(null)
+
+    internal fun dismissInstallDialog() {
+        if (installDialog.value?.finished == true) installDialog.value = null
+    }
+
+    private fun updateInstallProgress(
+        title: String,
+        subtitle: String,
+        batchLabel: String?,
+        progress: RepoInstallProgress,
+    ) {
+        val (stageText, fraction, detailText) = when (progress.phase) {
+            RepoInstallPhase.DOWNLOADING_PACKAGE -> Triple(
+                "正在下载 ${progress.targetName}…",
+                progress.fraction,
+                formatByteProgress(progress.downloadedBytes, progress.totalBytes),
+            )
+            RepoInstallPhase.DOWNLOADING_DRIVER -> Triple(
+                "正在下载依赖驱动 ${progress.targetName}…",
+                progress.fraction,
+                formatByteProgress(progress.downloadedBytes, progress.totalBytes),
+            )
+            RepoInstallPhase.VERIFYING -> Triple("正在校验安装包…", null, null)
+            RepoInstallPhase.INSTALLING_DRIVER -> Triple("正在安装依赖驱动 ${progress.targetName}…", null, null)
+            RepoInstallPhase.INSTALLING -> Triple("正在安装 ${progress.targetName}…", null, null)
+        }
+        installDialog.value = RepoInstallDialogState(
+            title = title,
+            subtitle = subtitle,
+            stageText = stageText,
+            progress = fraction,
+            detailText = detailText,
+            batchLabel = batchLabel,
+        )
+    }
 
     internal fun updateAll() {
         val queue = state.value.updates
         if (queue.isEmpty() || busy.value.isNotEmpty() || state.value.items.any { it.busy }) return
         busy.value = setOf("*")
+        installDialog.value = RepoInstallDialogState(
+            title = "批量更新",
+            subtitle = "共 ${queue.size} 项",
+            stageText = "正在准备更新…",
+            progress = null,
+            batchLabel = "1 / ${queue.size}",
+        )
         execute {
             var success = 0
             try {
                 queue.forEachIndexed { index, item ->
-                    progress.value = "更新中 ${index + 1}/${queue.size} · ${item.entry.displayName}"
+                    val batchLabel = "${index + 1} / ${queue.size}"
+                    val entry = item.entry
+                    val subtitle = "${entry.displayName} v${entry.version}"
+                    installDialog.value = RepoInstallDialogState(
+                        title = "批量更新",
+                        subtitle = subtitle,
+                        stageText = "正在连接仓库…",
+                        progress = null,
+                        batchLabel = batchLabel,
+                    )
+                    val onProgress: (RepoInstallProgress) -> Unit = { p ->
+                        updateInstallProgress("批量更新", subtitle, batchLabel, p)
+                    }
                     try {
-                        val ok = when (val e = item.entry) {
-                            is RepoDriverEntry -> app.packageRepo.installDriver(item.source.id, e) is DriverInstallResult.Installed
-                            is RepoDeviceEntry -> app.packageRepo.installDevice(item.source.id, e).result is PackageInstallResult.Installed
+                        val ok = when (entry) {
+                            is RepoDriverEntry -> app.packageRepo.installDriver(item.source.id, entry, onProgress = onProgress) is DriverInstallResult.Installed
+                            is RepoDeviceEntry -> app.packageRepo.installDevice(item.source.id, entry, onProgress = onProgress).result is PackageInstallResult.Installed
                         }
                         if (ok) success++
                     } catch (e: CancellationException) {
@@ -119,9 +191,20 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                         // Independent packages can still succeed.
                     }
                 }
-                feedback.send("更新完成，成功 $success，失败 ${queue.size - success}")
+                val failed = queue.size - success
+                installDialog.value = RepoInstallDialogState(
+                    title = "批量更新",
+                    subtitle = "共 ${queue.size} 项",
+                    stageText = if (failed == 0) "全部更新完成" else "更新完成",
+                    progress = 1f,
+                    finished = true,
+                    failed = failed > 0,
+                    resultMessage = "成功 $success 项，失败 $failed 项",
+                )
+            } catch (e: CancellationException) {
+                installDialog.value = null
+                throw e
             } finally {
-                progress.value = null
                 busy.value = emptySet()
             }
         }
@@ -147,6 +230,8 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                 if (repo.snapshots.value.any { it.source.enabled && !it.loading && it.index == null }) {
                     launch { repo.refreshAll() }
                 }
+                var cachedBondedQueries: List<BondedQuery>? = null
+                val bondedMatchCache = HashMap<RepoDeviceEntry, Boolean>()
                 combine(
                     repo.snapshots,
                     app.packageRepository.packages,
@@ -154,6 +239,10 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                     busy,
                     bondedQueriesFlow,
                 ) { snapshots, packages, drivers, pending, bondedQueries ->
+                    if (bondedQueries !== cachedBondedQueries) {
+                        cachedBondedQueries = bondedQueries
+                        bondedMatchCache.clear()
+                    }
                     val localDevices = packages.associateBy { it.packageId }
                     val localDrivers = drivers.associateBy { it.driverId }
                     val active = snapshots.filter { it.source.enabled }
@@ -178,7 +267,9 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                                 val latest = latestDrivers[id]
                                 local == null || (!local.isBuiltIn && latest != null && RepoSemVer.compare(latest.version, local.version) > 0)
                             }
-                            val item = RepoItem(
+                            val recommended = entry is RepoDeviceEntry &&
+                                bondedMatchCache.getOrPut(entry) { matchesAnyBonded(entry, bondedQueries) }
+                            RepoItem(
                                 source = snapshot.source,
                                 entry = entry,
                                 localVersion = device?.devicePackage?.version ?: driver?.version,
@@ -190,26 +281,22 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                                 },
                                 unavailable = refs.filterNot { it in latestDrivers },
                                 busy = allBusy || "${entry.kind}:${entry.id}" in pending,
+                                recommended = recommended,
                             )
-                            if (item.canInstall && entry is RepoDeviceEntry && matchesAnyBonded(entry, bondedQueries)) {
-                                item.copy(recommended = true)
-                            } else {
-                                item
-                            }
                         }
                     }
-                    RepoUiState(snapshots, items)
-                }.collect { uiState.value = it }
+                    RepoUiState(snapshots, items, hasLoaded = true)
+                }.conflate().collect { uiState.value = it }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                uiState.value = RepoUiState(error = "读取仓库配置失败：${error.message}")
+                uiState.value = RepoUiState(error = "读取仓库配置失败：${error.message}", hasLoaded = true)
             }
         }
     }
 
     private fun execute(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
                 block()
             } catch (error: CancellationException) {
@@ -242,16 +329,26 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
         val key = "${entry.kind}:${entry.id}"
         if ("*" in busy.value || !item.canInstall || key in busy.value) return
         busy.update { it + key }
+        val subtitle = "v${entry.version}"
+        installDialog.value = RepoInstallDialogState(
+            title = entry.displayName,
+            subtitle = subtitle,
+            stageText = "正在连接仓库…",
+            progress = null,
+        )
+        val onProgress: (RepoInstallProgress) -> Unit = { p ->
+            updateInstallProgress(entry.displayName, subtitle, null, p)
+        }
         execute {
             val pending = (entry as? RepoDeviceEntry)?.effectiveDriverRefs.orEmpty().filter { app.driverRepository.find(it) == null }
             try {
                 val extra = when (entry) {
                     is RepoDriverEntry -> {
-                        check(app.packageRepo.installDriver(item.source.id, entry) is DriverInstallResult.Installed)
+                        check(app.packageRepo.installDriver(item.source.id, entry, onProgress = onProgress) is DriverInstallResult.Installed)
                         ""
                     }
                     is RepoDeviceEntry -> {
-                        val result = app.packageRepo.installDevice(item.source.id, entry)
+                        val result = app.packageRepo.installDevice(item.source.id, entry, onProgress = onProgress)
                         check(result.result is PackageInstallResult.Installed)
                         result.installedDrivers.takeIf { it.isNotEmpty() }
                             ?.joinToString("、", prefix = "，同时安装了驱动 ") { it.driverInstalled.displayName }.orEmpty()
@@ -260,20 +357,55 @@ class PackageRepoViewModel(application: Application) : AndroidViewModel(applicat
                 val action = if (item.localVersion == null) "安装" else "更新"
                 val detail = "${entry.displayName} v${entry.version}$extra"
                 app.activity.record(ActivityKind.PACKAGE, "从仓库${action}包", detail, packageId = entry.id)
-                feedback.send("已$action $detail")
+                installDialog.value = RepoInstallDialogState(
+                    title = entry.displayName,
+                    subtitle = subtitle,
+                    stageText = "已完成",
+                    progress = 1f,
+                    finished = true,
+                    failed = false,
+                    resultMessage = "已$action $detail",
+                )
             } catch (error: CancellationException) {
+                installDialog.value = null
                 throw error
             } catch (error: Exception) {
                 val installed = pending.filter { app.driverRepository.find(it) != null }
-                if (installed.isEmpty()) throw error
-                installed.forEach { app.activity.record(ActivityKind.PACKAGE, "已安装依赖驱动", it, packageId = it) }
                 val detail = if (error is PackageException) error.error.display() else error.message.orEmpty()
-                feedback.send("驱动 " + installed.joinToString("、") + " 已安装，设备包安装失败 $detail")
+                val message = if (installed.isEmpty()) {
+                    detail.ifBlank { "未知错误" }
+                } else {
+                    installed.forEach { app.activity.record(ActivityKind.PACKAGE, "已安装依赖驱动", it, packageId = it) }
+                    "驱动 " + installed.joinToString("、") + " 已安装，设备包安装失败：$detail"
+                }
+                installDialog.value = RepoInstallDialogState(
+                    title = entry.displayName,
+                    subtitle = subtitle,
+                    stageText = "安装失败",
+                    progress = null,
+                    finished = true,
+                    failed = true,
+                    resultMessage = message,
+                )
             } finally {
                 busy.update { it - key }
             }
         }
     }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+    bytes >= 1024L -> "${bytes / 1024L} KB"
+    else -> "$bytes B"
+}
+
+internal fun formatByteProgress(downloaded: Long, total: Long): String {
+    val safeDownloaded = downloaded.coerceAtLeast(0L)
+    if (total <= 0L) return formatBytes(safeDownloaded)
+    val clamped = safeDownloaded.coerceAtMost(total)
+    val percent = ((clamped * 100L) / total).coerceIn(0L, 100L)
+    return "${formatBytes(clamped)} / ${formatBytes(total)} · $percent%"
 }
 
 private fun computeRepoUpdates(items: List<RepoItem>): List<RepoItem> =

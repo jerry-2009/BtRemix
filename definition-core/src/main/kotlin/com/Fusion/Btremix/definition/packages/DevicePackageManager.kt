@@ -70,8 +70,11 @@ class DevicePackageManager(
      * package already uses the id and `replace` is false.
      */
     @Synchronized
-    fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): PackageInstallResult {
-        val candidate = load(bytes, sourceName)
+    fun install(bytes: ByteArray, sourceName: String, replace: Boolean = false): PackageInstallResult =
+        installLoaded(bytes, load(bytes, sourceName), replace)
+
+    @Synchronized
+    fun installLoaded(bytes: ByteArray, candidate: DevicePackage, replace: Boolean = false): PackageInstallResult {
         requireDriverDependency(candidate)
         val existing = registry.find(candidate.packageId)
         if (existing != null && existing.isBuiltIn) {

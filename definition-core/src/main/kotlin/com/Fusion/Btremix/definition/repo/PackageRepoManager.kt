@@ -101,13 +101,17 @@ class PackageRepoManager(
         states.value = states.value.map { if (it === old) new else it }
     }
 
-    private suspend fun fetch(urls: List<String>, limit: Long): RepoResponse {
+    private suspend fun fetch(
+        urls: List<String>,
+        limit: Long,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null,
+    ): RepoResponse {
         var failure: RepoError? = null
         for (url in urls.distinct()) {
             currentCoroutineContext().ensureActive()
             RepoUrls.checked(url, allowCleartextHttp)
             try {
-                val response = transport.fetchResponse(url, limit)
+                val response = transport.fetchResponse(url, limit, onProgress)
                 if (response.bytes.size > limit) throw RepoError.TooLarge(limit)
                 return response
             } catch (error: IOException) {
@@ -123,12 +127,23 @@ class PackageRepoManager(
     private fun active(id: String) = snapshots.value.firstOrNull { it.source.enabled && it.source.id == id }
         ?: throw RepoError.Unavailable()
 
-    private suspend fun download(snapshot: RepoSourceSnapshot, entry: RepoEntry, limit: Long): ByteArray {
+    private suspend fun download(
+        snapshot: RepoSourceSnapshot,
+        entry: RepoEntry,
+        limit: Long,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null,
+    ): ByteArray {
         if (entry.sizeBytes > limit) throw RepoError.TooLarge(limit)
         val source = snapshot.source
         val bases = listOfNotNull(snapshot.effectiveIndexUrl, source.url) + source.fallbackUrls
         val urls = bases.map { RepoUrls.resolvePackageUrl(it, entry.url, allowCleartextHttp) }
-        val bytes = fetch(urls, limit).bytes
+        val progressAdapter = onProgress?.let { cb ->
+            { downloaded: Long, reportedTotal: Long ->
+                cb(downloaded, if (reportedTotal > 0L) reportedTotal else entry.sizeBytes)
+            }
+        }
+        val bytes = fetch(urls, limit, progressAdapter).bytes
+        onProgress?.invoke(bytes.size.toLong(), if (entry.sizeBytes > 0L) entry.sizeBytes else bytes.size.toLong())
         if (!entry.sha256.isNullOrEmpty() && RepoDigest.sha256Hex(bytes) != entry.sha256) {
             throw RepoError.DigestMismatch()
         }
@@ -142,28 +157,41 @@ class PackageRepoManager(
         sourceId: String,
         entry: RepoDriverEntry,
         replace: Boolean = true,
+        onProgress: ((RepoInstallProgress) -> Unit)? = null,
     ): DriverInstallResult = withContext(Dispatchers.IO) {
-        installs.withLock { installDriverPackage(active(sourceId), entry, replace) }
+        installs.withLock {
+            installDriverPackage(active(sourceId), entry, replace, isDependency = false, onProgress = onProgress)
+        }
     }
 
     private suspend fun installDriverPackage(
         snapshot: RepoSourceSnapshot,
         entry: RepoDriverEntry,
         replace: Boolean,
+        isDependency: Boolean,
+        onProgress: ((RepoInstallProgress) -> Unit)? = null,
     ): DriverInstallResult {
-        val bytes = download(snapshot, entry, DriverPackageLimits().maxArchiveBytes)
+        val downloadPhase = if (isDependency) RepoInstallPhase.DOWNLOADING_DRIVER else RepoInstallPhase.DOWNLOADING_PACKAGE
+        val installPhase = if (isDependency) RepoInstallPhase.INSTALLING_DRIVER else RepoInstallPhase.INSTALLING
+        onProgress?.invoke(RepoInstallProgress(downloadPhase, entry.displayName, 0L, entry.sizeBytes))
+        val bytes = download(snapshot, entry, DriverPackageLimits().maxArchiveBytes) { downloaded, total ->
+            onProgress?.invoke(RepoInstallProgress(downloadPhase, entry.displayName, downloaded, total))
+        }
+        onProgress?.invoke(RepoInstallProgress(RepoInstallPhase.VERIFYING, entry.displayName))
         val name = "${entry.id}-${entry.version}.drpkg"
         val candidate = driverRepository.load(bytes, name)
         if (candidate.driverId != entry.id || candidate.version != entry.version ||
             candidate.driverFormat != entry.driverFormat
         ) throw RepoError.PackageMismatch()
-        return driverRepository.install(bytes, name, replace)
+        onProgress?.invoke(RepoInstallProgress(installPhase, entry.displayName))
+        return driverRepository.installLoaded(bytes, candidate, replace)
     }
 
     suspend fun installDevice(
         sourceId: String,
         entry: RepoDeviceEntry,
         replace: Boolean = true,
+        onProgress: ((RepoInstallProgress) -> Unit)? = null,
     ): RepoDeviceInstallResult = withContext(Dispatchers.IO) {
         installs.withLock {
             val snapshot = active(sourceId)
@@ -178,7 +206,11 @@ class PackageRepoManager(
                 if (local != null && RepoSemVer.compare(dependency.version, local.version) <= 0) return@mapNotNull null
                 owner to dependency
             }
-            val bytes = download(snapshot, entry, PackageLimits().maxArchiveBytes)
+            onProgress?.invoke(RepoInstallProgress(RepoInstallPhase.DOWNLOADING_PACKAGE, entry.displayName, 0L, entry.sizeBytes))
+            val bytes = download(snapshot, entry, PackageLimits().maxArchiveBytes) { downloaded, total ->
+                onProgress?.invoke(RepoInstallProgress(RepoInstallPhase.DOWNLOADING_PACKAGE, entry.displayName, downloaded, total))
+            }
+            onProgress?.invoke(RepoInstallProgress(RepoInstallPhase.VERIFYING, entry.displayName))
             val name = "${entry.id}-${entry.version}.dcpkg"
             val candidate = deviceRepository.load(bytes, name)
             if (candidate.packageId != entry.id || candidate.version != entry.version ||
@@ -187,9 +219,10 @@ class PackageRepoManager(
                 (entry.devices.isNotEmpty() && entry.devices.map { it.id } != candidate.devices.map { it.definitionId })
             ) throw RepoError.PackageMismatch()
             val drivers = dependencies.mapNotNull { (owner, dependency) ->
-                installDriverPackage(owner, dependency, replace = true) as? DriverInstallResult.Installed
+                installDriverPackage(owner, dependency, replace = true, isDependency = true, onProgress = onProgress) as? DriverInstallResult.Installed
             }
-            val result = deviceRepository.install(bytes, name, replace, updateSource = snapshot.source.url)
+            onProgress?.invoke(RepoInstallProgress(RepoInstallPhase.INSTALLING, entry.displayName))
+            val result = deviceRepository.installLoaded(bytes, name, candidate, replace, updateSource = snapshot.source.url)
             RepoDeviceInstallResult(result, drivers)
         }
     }

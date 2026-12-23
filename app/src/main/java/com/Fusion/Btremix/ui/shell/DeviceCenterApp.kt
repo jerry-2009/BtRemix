@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -93,6 +94,8 @@ import com.Fusion.Btremix.ui.studio.StudioViewModel
 import com.Fusion.Btremix.ui.theme.BtRemixTheme
 import com.Fusion.Btremix.ui.theme.DcMotion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -142,6 +145,7 @@ private fun DeviceCenterShell(
     navBarController: LiquidGlassNavBarController?,
 ) {
     val context = LocalContext.current
+    val activityOwner = context as? ViewModelStoreOwner
     val navController = rememberNavController()
     val stateHolder = rememberSaveableStateHolder()
     val actionScope = rememberCoroutineScope()
@@ -457,9 +461,18 @@ private fun DeviceCenterShell(
                         stateHolder.SaveableStateProvider(Routes.DEFINITIONS) {
                             val definitionsViewModel: DefinitionsViewModel = viewModel()
                             val definitionsState by definitionsViewModel.state.collectAsState()
+                            val repoViewModel: PackageRepoViewModel = if (activityOwner != null) {
+                                viewModel(viewModelStoreOwner = activityOwner)
+                            } else {
+                                viewModel()
+                            }
+                            val repoUpdateCount by remember(repoViewModel) {
+                                repoViewModel.state.map { it.updates.size }.distinctUntilChanged()
+                            }.collectAsState(initial = repoViewModel.state.value.updates.size)
                             DefinitionsScreen(
                                 state = definitionsState,
                                 onOpenRepo = { navController.navigate(Routes.PACKAGE_REPO) },
+                                repoUpdateCount = repoUpdateCount,
                                 onImport = definitionsViewModel::pick,
                                 onToggle = definitionsViewModel::setEnabled,
                                 onOpenDetail = { packageId -> navController.navigate(Routes.packageDetail(packageId)) },
@@ -476,7 +489,11 @@ private fun DeviceCenterShell(
                     }
 
                     composable(Routes.PACKAGE_REPO) {
-                        val repoViewModel: PackageRepoViewModel = viewModel()
+                        val repoViewModel: PackageRepoViewModel = if (activityOwner != null) {
+                            viewModel(viewModelStoreOwner = activityOwner)
+                        } else {
+                            viewModel()
+                        }
                         PackageRepoScreen(repoViewModel, onBack = { navController.popBackStack() })
                     }
 
