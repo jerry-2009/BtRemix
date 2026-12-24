@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -59,12 +61,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
 import com.Fusion.Btremix.ui.theme.DcMotion
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
@@ -734,4 +744,216 @@ fun DcBottomContentInset() {
 @Composable
 fun DcHGap(width: androidx.compose.ui.unit.Dp = DcSpacing.sm) {
     Spacer(Modifier.width(width))
+}
+
+/**
+ * Material 3 Expressive style determinate wavy linear progress indicator.
+ *
+ * Draws a continuously flowing sine wave for the active segment that smoothly flattens at 0% and
+ * 100%, followed by a gapped straight track and stop indicator dot.
+ */
+@Composable
+fun DcWavyLinearProgressIndicator(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    wavelength: Dp = 28.dp,
+    amplitude: Dp = 3.dp,
+    strokeWidth: Dp = 4.dp,
+) {
+    val fraction = progress().coerceIn(0f, 1f)
+    val effectiveAmplitudeScale by animateFloatAsState(
+        targetValue = if (fraction <= 0.01f || fraction >= 0.999f) 0f else 1f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "dc-wavy-amplitude",
+    )
+    val phaseTransition = rememberInfiniteTransition(label = "dc-wavy-phase")
+    val phase by phaseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "dc-wavy-phase-angle",
+    )
+    val minHeight = strokeWidth + amplitude * 2 + 4.dp
+    val wavePath = remember { Path() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(minHeight),
+    ) {
+        val strokePx = strokeWidth.toPx()
+        val capInset = strokePx / 2f
+        val usableWidth = (size.width - strokePx).coerceAtLeast(0f)
+        val centerY = size.height / 2f
+        val wavelengthPx = wavelength.toPx().coerceAtLeast(1f)
+        val currentAmplitudePx = amplitude.toPx() * effectiveAmplitudeScale
+        val gapPx = 6.dp.toPx()
+        val activeEndX = capInset + usableWidth * fraction
+        val trackEndX = size.width - capInset
+
+        if (fraction > 0f && usableWidth > 0f) {
+            wavePath.reset()
+            val stepPx = 3f
+            val angularFreq = (2.0 * PI / wavelengthPx).toFloat()
+            var x = capInset
+            var first = true
+            while (x < activeEndX) {
+                val y = centerY + sin(x * angularFreq - phase) * currentAmplitudePx
+                if (first) {
+                    wavePath.moveTo(x, y)
+                    first = false
+                } else {
+                    wavePath.lineTo(x, y)
+                }
+                x += stepPx
+            }
+            val endY = centerY + sin(activeEndX * angularFreq - phase) * currentAmplitudePx
+            if (first) {
+                wavePath.moveTo(capInset, endY)
+                wavePath.lineTo(activeEndX, endY)
+            } else {
+                wavePath.lineTo(activeEndX, endY)
+            }
+            drawPath(
+                path = wavePath,
+                color = color,
+                style = Stroke(
+                    width = strokePx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
+
+        val trackStartX = if (fraction > 0f) activeEndX + gapPx else capInset
+        if (trackStartX < trackEndX) {
+            drawLine(
+                color = trackColor,
+                start = Offset(trackStartX, centerY),
+                end = Offset(trackEndX, centerY),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        if (fraction < 0.995f && usableWidth > 0f) {
+            drawCircle(
+                color = color,
+                radius = strokePx / 2f,
+                center = Offset(trackEndX, centerY),
+            )
+        }
+    }
+}
+
+/**
+ * Material 3 Expressive style indeterminate wavy linear progress indicator.
+ *
+ * Glides a flowing wavy segment smoothly along the track for unknown-length operations.
+ */
+@Composable
+fun DcWavyLinearProgressIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    wavelength: Dp = 28.dp,
+    amplitude: Dp = 3.dp,
+    strokeWidth: Dp = 4.dp,
+) {
+    val transition = rememberInfiniteTransition(label = "dc-wavy-indeterminate")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "dc-wavy-ind-phase",
+    )
+    val rawTail by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "dc-wavy-ind-tail",
+    )
+    val rawHead by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, delayMillis = 280, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "dc-wavy-ind-head",
+    )
+    val minHeight = strokeWidth + amplitude * 2 + 4.dp
+    val wavePath = remember { Path() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(minHeight),
+    ) {
+        val strokePx = strokeWidth.toPx()
+        val capInset = strokePx / 2f
+        val usableWidth = (size.width - strokePx).coerceAtLeast(0f)
+        val centerY = size.height / 2f
+        val wavelengthPx = wavelength.toPx().coerceAtLeast(1f)
+        val amplitudePx = amplitude.toPx()
+        val angularFreq = (2.0 * PI / wavelengthPx).toFloat()
+
+        // Background track across full width.
+        drawLine(
+            color = trackColor,
+            start = Offset(capInset, centerY),
+            end = Offset(size.width - capInset, centerY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+
+        val head = rawHead.coerceIn(0f, 1f)
+        val tail = rawTail.coerceIn(0f, 1f)
+        val segStartFraction = minOf(head, tail)
+        val segEndFraction = maxOf(head, tail)
+        val minSpan = 0.22f
+        val clampedEnd = (segStartFraction + maxOf(segEndFraction - segStartFraction, minSpan)).coerceAtMost(1f)
+        val clampedStart = (clampedEnd - maxOf(segEndFraction - segStartFraction, minSpan)).coerceAtLeast(0f)
+
+        val startX = capInset + usableWidth * clampedStart
+        val endX = capInset + usableWidth * clampedEnd
+        if (endX > startX) {
+            wavePath.reset()
+            val stepPx = 3f
+            var x = startX
+            var first = true
+            while (x < endX) {
+                val y = centerY + sin(x * angularFreq - phase) * amplitudePx
+                if (first) {
+                    wavePath.moveTo(x, y)
+                    first = false
+                } else {
+                    wavePath.lineTo(x, y)
+                }
+                x += stepPx
+            }
+            val endY = centerY + sin(endX * angularFreq - phase) * amplitudePx
+            wavePath.lineTo(endX, endY)
+            drawPath(
+                path = wavePath,
+                color = color,
+                style = Stroke(
+                    width = strokePx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
+    }
 }

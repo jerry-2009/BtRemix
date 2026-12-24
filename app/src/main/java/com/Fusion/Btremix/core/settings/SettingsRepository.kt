@@ -39,6 +39,7 @@ data class AppSettings(
     val loggingEnabled: Boolean = true,
     val logLevel: LogLevel = LogLevel.VERBOSE,
     val logRetention: LogRetention = LogRetention.DAYS_7,
+    val onboardingCompleted: Boolean = false,
     val startOnBoot: Boolean = true,
     val fluidCloudCapsule: Boolean = true,
     val autoSessionOnBluetoothConnect: Boolean = false,
@@ -60,6 +61,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setLoggingEnabled(value: Boolean) = putBoolean(Keys.LOGGING_ENABLED, value)
     suspend fun setLogLevel(value: LogLevel) = putString(Keys.LOG_LEVEL, value.name)
     suspend fun setLogRetention(value: LogRetention) = putInt(Keys.LOG_RETENTION_DAYS, value.days)
+    suspend fun setOnboardingCompleted(value: Boolean) = putBoolean(Keys.ONBOARDING_COMPLETED, value)
     suspend fun setStartOnBoot(value: Boolean) = putBoolean(Keys.START_ON_BOOT, value)
     suspend fun setFluidCloudCapsule(value: Boolean) = putBoolean(Keys.FLUID_CLOUD_CAPSULE, value)
     suspend fun setAutoSessionOnBluetoothConnect(value: Boolean) =
@@ -84,6 +86,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         loggingEnabled = prefs[Keys.LOGGING_ENABLED] ?: true,
         logLevel = prefs[Keys.LOG_LEVEL]?.let { name -> LogLevel.entries.firstOrNull { it.name == name } } ?: LogLevel.VERBOSE,
         logRetention = prefs[Keys.LOG_RETENTION_DAYS]?.let { days -> LogRetention.entries.firstOrNull { it.days == days } } ?: LogRetention.DAYS_7,
+        onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: true,
         fluidCloudCapsule = prefs[Keys.FLUID_CLOUD_CAPSULE] ?: true,
         autoSessionOnBluetoothConnect = prefs[Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT] ?: false,
@@ -99,6 +102,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LOGGING_ENABLED = booleanPreferencesKey("logging_enabled")
         val LOG_LEVEL = stringPreferencesKey("log_level")
         val LOG_RETENTION_DAYS = intPreferencesKey("log_retention_days")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
         // Historical key name kept on purpose: renaming it would drop the user's stored value.
         val FLUID_CLOUD_CAPSULE = booleanPreferencesKey("fluid_cloud_capsule")

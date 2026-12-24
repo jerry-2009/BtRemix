@@ -42,6 +42,7 @@ fun SettingsScreen(
     onDynamicColor: (Boolean) -> Unit,
     onReduceTransparency: (Boolean) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
+    onOpenOnboarding: () -> Unit,
     onAbout: () -> Unit,
     onDeveloper: () -> Unit,
     modifier: Modifier = Modifier,
@@ -128,6 +129,8 @@ fun SettingsScreen(
                     onClick = onAbout,
                 )
                 DcDivider()
+                NavRow("新手引导", subtitle = "重新查看授权、设备包、设置与缓存刷新引导", onClick = onOpenOnboarding)
+                DcDivider()
                 NavRow("关于模块", subtitle = "MelodyLink 介绍、运行环境与开源致谢", onClick = onAbout)
                 DcDivider()
                 NavRow("开发者", subtitle = "Melody 诊断、BLE Explorer 与定义 Studio", onClick = onDeveloper)
@@ -164,7 +167,7 @@ private fun ThemeModeRow(current: ThemeMode, onThemeMode: (ThemeMode) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) =
     SwitchRow(title, checked, onChange, null)
 
 @Composable

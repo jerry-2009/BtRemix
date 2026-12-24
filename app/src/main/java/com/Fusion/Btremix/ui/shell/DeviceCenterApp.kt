@@ -8,11 +8,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -40,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +97,9 @@ import com.Fusion.Btremix.ui.home.HomeViewModel
 import com.Fusion.Btremix.ui.settings.AboutScreen
 import com.Fusion.Btremix.ui.settings.DeveloperScreen
 import com.Fusion.Btremix.ui.settings.LogsScreen
+import com.Fusion.Btremix.ui.onboarding.OnboardingScreen
+import com.Fusion.Btremix.ui.onboarding.OnboardingViewModel
+import com.Fusion.Btremix.ui.onboarding.shouldAutoOpenOnboarding
 import com.Fusion.Btremix.ui.settings.SettingsScreen
 import com.Fusion.Btremix.ui.settings.SettingsViewModel
 import com.Fusion.Btremix.ui.studio.StudioViewModel
@@ -115,7 +126,8 @@ fun DeviceCenterApp(
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as BtRemixApplication }
-    val settings by app.settings.settings.collectAsState(initial = AppSettings())
+    val loadedSettings by app.settings.settings.collectAsState(initial = null)
+    val settings = loadedSettings ?: return
 
     val darkTheme = when (settings.themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -160,10 +172,19 @@ private fun DeviceCenterShell(
             }
         }
     }
-    ConfigurationNotice(app) { restartDialog.value = true }
+
     val hookState by app.hookGateway.state.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val onboardingChecked = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val autoOpen = shouldAutoOpenOnboarding(settings.onboardingCompleted, initialRoute, onboardingChecked.value)
+    LaunchedEffect(Unit) {
+        onboardingChecked.value = true
+        if (autoOpen) navController.navigate(Routes.ONBOARDING)
+    }
+    val inSetup = autoOpen || currentRoute == Routes.ONBOARDING ||
+        navController.previousBackStackEntry?.destination?.route == Routes.ONBOARDING
+    if (!inSetup) ConfigurationNotice(app) { restartDialog.value = true }
     val currentTab = AppTab.of(currentRoute)
 
     val lowRam = remember {
@@ -172,7 +193,7 @@ private fun DeviceCenterShell(
     }
     val glassEnabled = !settings.reduceTransparency && !lowRam
     // D-UI-2 keeps the bar on second-level pages, while full-screen control/debug surfaces hide it.
-    val showNavBar = currentRoute !in setOf(Routes.DEVICE_SESSION, Routes.EXPLORER, Routes.STUDIO, Routes.LOGS)
+    val showNavBar = !inSetup && currentRoute !in setOf(Routes.DEVICE_SESSION, Routes.EXPLORER, Routes.STUDIO, Routes.LOGS)
 
     fun selectTab(tab: AppTab) {
         navController.navigate(tab.route) {
@@ -257,105 +278,208 @@ private fun DeviceCenterShell(
     ) {
         Box(Modifier.fillMaxSize().nestedScroll(backdropScrollConnection)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                HostUpdateBanner(
-                    state = hookState,
-                    onOpen = {
-                        // Acknowledge first so the yellow banner clears the moment 查看 is tapped.
-                        app.moduleStatus.acknowledgeUpdate()
-                        navController.navigate(Routes.MELODY_DIAGNOSTICS)
-                    },
-                )
+                AnimatedVisibility(
+                    visible = !inSetup && hookState.updateDetected,
+                    enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+                    exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+                ) {
+                    HostUpdateBanner(
+                        state = hookState,
+                        onOpen = {
+                            // Acknowledge first so the yellow banner clears the moment 查看 is tapped.
+                            app.moduleStatus.acknowledgeUpdate()
+                            navController.navigate(Routes.MELODY_DIAGNOSTICS)
+                        },
+                    )
+                }
                 NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (showNavBar) Modifier else Modifier.navigationBarsPadding()),
+                        .then(if (showNavBar || currentRoute == Routes.ONBOARDING) Modifier else Modifier.navigationBarsPadding()),
                     enterTransition = {
-                        val isTabSwitch =
-                            initialState.destination.route in TOP_LEVEL_ROUTES &&
-                                targetState.destination.route in TOP_LEVEL_ROUTES
-                        if (isTabSwitch) {
-                            fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
-                                scaleIn(
-                                    initialScale = 0.97f,
-                                    animationSpec = tween(260, easing = DcMotion.fastOutSlowIn),
-                                )
-                        } else {
-                            slideIntoContainer(
-                                AnimatedContentTransitionScope.SlideDirection.Left,
-                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                            ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
-                                scaleIn(
-                                    initialScale = 0.96f,
-                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                                )
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        val isTabSwitch = from in TOP_LEVEL_ROUTES && to in TOP_LEVEL_ROUTES
+                        when {
+                            isTabSwitch -> {
+                                val fromIdx = AppTab.of(from)?.ordinal ?: 0
+                                val toIdx = AppTab.of(to)?.ordinal ?: 0
+                                val forward = toIdx >= fromIdx
+                                slideInHorizontally(tween(260, easing = DcMotion.fastOutSlowIn)) {
+                                    if (forward) it / 16 else -it / 16
+                                } + fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleIn(
+                                        initialScale = 0.97f,
+                                        animationSpec = tween(260, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            to == Routes.ONBOARDING && from in TOP_LEVEL_ROUTES -> {
+                                slideInVertically(tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn)) {
+                                    it / 14
+                                } + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                    scaleIn(
+                                        initialScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            else -> {
+                                slideIntoContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.Left,
+                                    tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                    scaleIn(
+                                        initialScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
                         }
                     },
                     exitTransition = {
-                        val isTabSwitch =
-                            initialState.destination.route in TOP_LEVEL_ROUTES &&
-                                targetState.destination.route in TOP_LEVEL_ROUTES
-                        if (isTabSwitch) {
-                            fadeOut(tween(180, easing = DcMotion.fastOutSlowIn)) +
-                                scaleOut(
-                                    targetScale = 0.98f,
-                                    animationSpec = tween(220, easing = DcMotion.fastOutSlowIn),
-                                )
-                        } else {
-                            slideOutOfContainer(
-                                AnimatedContentTransitionScope.SlideDirection.Left,
-                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                            ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS)) +
-                                scaleOut(
-                                    targetScale = 0.96f,
-                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                                )
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        val isTabSwitch = from in TOP_LEVEL_ROUTES && to in TOP_LEVEL_ROUTES
+                        when {
+                            isTabSwitch -> {
+                                val fromIdx = AppTab.of(from)?.ordinal ?: 0
+                                val toIdx = AppTab.of(to)?.ordinal ?: 0
+                                val forward = toIdx >= fromIdx
+                                slideOutHorizontally(tween(220, easing = DcMotion.fastOutSlowIn)) {
+                                    if (forward) -it / 16 else it / 16
+                                } + fadeOut(tween(180, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleOut(
+                                        targetScale = 0.98f,
+                                        animationSpec = tween(220, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            to == Routes.ONBOARDING && from in TOP_LEVEL_ROUTES -> {
+                                fadeOut(tween(200, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleOut(
+                                        targetScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            else -> {
+                                slideOutOfContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.Left,
+                                    tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                    scaleOut(
+                                        targetScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
                         }
                     },
                     popEnterTransition = {
-                        val isTabSwitch =
-                            initialState.destination.route in TOP_LEVEL_ROUTES &&
-                                targetState.destination.route in TOP_LEVEL_ROUTES
-                        if (isTabSwitch) {
-                            fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
-                                scaleIn(
-                                    initialScale = 0.97f,
-                                    animationSpec = tween(260, easing = DcMotion.fastOutSlowIn),
-                                )
-                        } else {
-                            slideIntoContainer(
-                                AnimatedContentTransitionScope.SlideDirection.Right,
-                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                            ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
-                                scaleIn(
-                                    initialScale = 0.96f,
-                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                                )
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        val isTabSwitch = from in TOP_LEVEL_ROUTES && to in TOP_LEVEL_ROUTES
+                        when {
+                            isTabSwitch -> {
+                                val fromIdx = AppTab.of(from)?.ordinal ?: 0
+                                val toIdx = AppTab.of(to)?.ordinal ?: 0
+                                val forward = toIdx >= fromIdx
+                                slideInHorizontally(tween(260, easing = DcMotion.fastOutSlowIn)) {
+                                    if (forward) it / 16 else -it / 16
+                                } + fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleIn(
+                                        initialScale = 0.97f,
+                                        animationSpec = tween(260, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            from == Routes.ONBOARDING && to in TOP_LEVEL_ROUTES -> {
+                                fadeIn(tween(240, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleIn(
+                                        initialScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            else -> {
+                                slideIntoContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.Right,
+                                    tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                ) + fadeIn(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                    scaleIn(
+                                        initialScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
                         }
                     },
                     popExitTransition = {
-                        val isTabSwitch =
-                            initialState.destination.route in TOP_LEVEL_ROUTES &&
-                                targetState.destination.route in TOP_LEVEL_ROUTES
-                        if (isTabSwitch) {
-                            fadeOut(tween(180, easing = DcMotion.fastOutSlowIn)) +
-                                scaleOut(
-                                    targetScale = 0.98f,
-                                    animationSpec = tween(220, easing = DcMotion.fastOutSlowIn),
-                                )
-                        } else {
-                            slideOutOfContainer(
-                                AnimatedContentTransitionScope.SlideDirection.Right,
-                                tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                            ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS)) +
-                                scaleOut(
-                                    targetScale = 0.96f,
-                                    animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
-                                )
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        val isTabSwitch = from in TOP_LEVEL_ROUTES && to in TOP_LEVEL_ROUTES
+                        when {
+                            isTabSwitch -> {
+                                val fromIdx = AppTab.of(from)?.ordinal ?: 0
+                                val toIdx = AppTab.of(to)?.ordinal ?: 0
+                                val forward = toIdx >= fromIdx
+                                slideOutHorizontally(tween(220, easing = DcMotion.fastOutSlowIn)) {
+                                    if (forward) -it / 16 else it / 16
+                                } + fadeOut(tween(180, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleOut(
+                                        targetScale = 0.98f,
+                                        animationSpec = tween(220, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            from == Routes.ONBOARDING && to in TOP_LEVEL_ROUTES -> {
+                                slideOutVertically(tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn)) {
+                                    it / 14
+                                } + fadeOut(tween(220, easing = DcMotion.fastOutSlowIn)) +
+                                    scaleOut(
+                                        targetScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
+                            else -> {
+                                slideOutOfContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.Right,
+                                    tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                ) + fadeOut(tween(DcMotion.PAGE_TRANSITION_MS)) +
+                                    scaleOut(
+                                        targetScale = 0.96f,
+                                        animationSpec = tween(DcMotion.PAGE_TRANSITION_MS, easing = DcMotion.fastOutSlowIn),
+                                    )
+                            }
                         }
                     },
                 ) {
+                    composable(Routes.ONBOARDING) { entry ->
+                        val wizard: OnboardingViewModel = viewModel()
+                        OnboardingScreen(
+                            wizard, viewModel(), settings,
+                            onRepo = { navController.navigate(Routes.PACKAGE_REPO) },
+                            onDiagnostics = { navController.navigate(Routes.MELODY_DIAGNOSTICS) },
+                            onFinish = {
+                                actionScope.launch {
+                                    try {
+                                        app.settings.setOnboardingCompleted(true)
+                                    } catch (error: java.io.IOException) {
+                                        Toast.makeText(context, "无法保存引导进度，下次启动可能再次显示", Toast.LENGTH_SHORT).show()
+                                    }
+                                    if (navController.currentBackStackEntry == entry) {
+                                        navController.popBackStack(Routes.HOME, false)
+                                    }
+                                }
+                            },
+                        )
+                        if (wizard.showRestart) {
+                            RestartDialog({ wizard.showRestart = false }) { selected ->
+                                wizard.showRestart = false
+                                actionScope.launch {
+                                    if (withContext(Dispatchers.IO) { ScopeRestarter.restart(selected) }) {
+                                        wizard.cacheRefreshed = true
+                                        wizard.refresh()
+                                    } else {
+                                        Toast.makeText(context, "重启失败，请检查 Root 权限", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    }
                     composable(Routes.HOME) {
                         stateHolder.SaveableStateProvider(Routes.HOME) {
                             val homeViewModel: HomeViewModel = viewModel()
@@ -576,6 +700,7 @@ private fun DeviceCenterShell(
                                 onDynamicColor = settingsViewModel::setDynamicColor,
                                 onReduceTransparency = settingsViewModel::setReduceTransparency,
                                 onThemeMode = settingsViewModel::setThemeMode,
+                                onOpenOnboarding = { navController.navigate(Routes.ONBOARDING) },
                                 onAbout = { navController.navigate(Routes.ABOUT) },
                                 onDeveloper = { navController.navigate(Routes.DEVELOPER) },
                             )
@@ -705,7 +830,6 @@ private fun BackBar(
  */
 @Composable
 private fun HostUpdateBanner(state: HookGatewayState, onOpen: () -> Unit) {
-    if (!state.updateDetected) return
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = MaterialTheme.shapes.small,

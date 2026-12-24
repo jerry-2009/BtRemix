@@ -17,6 +17,7 @@ class UiLayerPurityTest {
     private val productPackages = listOf(
         "components",
         "home",
+        "onboarding",
         "devices",
         "definitions",
         "settings",

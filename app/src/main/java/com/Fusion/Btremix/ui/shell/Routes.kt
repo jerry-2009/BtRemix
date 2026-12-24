@@ -20,6 +20,7 @@ object Routes {
     const val DEFINITIONS = "definitions/list"
     const val SETTINGS = "settings/main"
     const val LOGS = "settings/logs"
+    const val ONBOARDING = "onboarding/setup"
     const val ABOUT = "settings/about"
     const val DEVELOPER = "settings/developer"
     const val EXPLORER = "settings/developer/explorer"
@@ -55,6 +56,7 @@ object Routes {
         PACKAGE_REPO,
         PACKAGE_DETAIL,
         LOGS,
+        ONBOARDING,
         ABOUT,
         DEVELOPER,
         EXPLORER,

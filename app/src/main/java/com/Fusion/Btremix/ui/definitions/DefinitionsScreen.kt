@@ -3,13 +3,19 @@ package com.Fusion.Btremix.ui.definitions
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -156,33 +162,64 @@ fun DefinitionsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        state.error?.let { message ->
-            Box(Modifier.padding(DcSpacing.md)) { DcErrorState(message = message, onRetry = onDismissError) }
+        AnimatedVisibility(
+            visible = state.error != null,
+            enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+            exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+        ) {
+            state.error?.let { message ->
+                Box(Modifier.padding(DcSpacing.md)) { DcErrorState(message = message, onRetry = onDismissError) }
+            }
         }
-        state.message?.let { message ->
-            Box(Modifier.padding(horizontal = DcSpacing.md, vertical = DcSpacing.xs)) {
-                DcCard {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-                        Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = onDismissMessage) { Text("知道了") }
+        AnimatedVisibility(
+            visible = state.message != null,
+            enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+            exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+        ) {
+            state.message?.let { message ->
+                Box(Modifier.padding(horizontal = DcSpacing.md, vertical = DcSpacing.xs)) {
+                    DcCard {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = onDismissMessage) { Text("知道了") }
+                        }
                     }
                 }
             }
         }
-        when {
-            state.loading -> DcLoadingState(rows = 3)
-            state.activeTab == DefinitionsTab.DEVICES -> DevicePackagesTab(
-                packages = state.packages,
-                onImportClick = { picker.launch(arrayOf("*/*")) },
-                onToggle = onToggle,
-                onOpenDetail = onOpenDetail,
-                onUninstall = onUninstall,
-            )
-            else -> DriverPackagesTab(
-                drivers = state.drivers,
-                onImportClick = { picker.launch(arrayOf("*/*")) },
-                onUninstallDriver = onUninstallDriver,
-            )
+        AnimatedContent(
+            targetState = state.loading to state.activeTab,
+            transitionSpec = {
+                if (initialState.first != targetState.first) {
+                    fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                } else {
+                    val forward = targetState.second.ordinal > initialState.second.ordinal
+                    (slideInHorizontally(tween(240, easing = DcMotion.fastOutSlowIn)) {
+                        if (forward) it / 8 else -it / 8
+                    } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(180, easing = DcMotion.fastOutSlowIn)) {
+                            if (forward) -it / 8 else it / 8
+                        } + fadeOut(tween(150)))
+                }
+            },
+            label = "definitions-tab-content",
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { (loading, activeTab) ->
+            when {
+                loading -> DcLoadingState(rows = 3)
+                activeTab == DefinitionsTab.DEVICES -> DevicePackagesTab(
+                    packages = state.packages,
+                    onOpenRepo = onOpenRepo,
+                    onToggle = onToggle,
+                    onOpenDetail = onOpenDetail,
+                    onUninstall = onUninstall,
+                )
+                else -> DriverPackagesTab(
+                    drivers = state.drivers,
+                    onImportClick = { picker.launch(arrayOf("*/*")) },
+                    onUninstallDriver = onUninstallDriver,
+                )
+            }
         }
     }
     if (state.stage != InstallStage.IDLE) {
@@ -200,7 +237,7 @@ fun DefinitionsScreen(
 @Composable
 private fun DevicePackagesTab(
     packages: List<InstalledPackage>,
-    onImportClick: () -> Unit,
+    onOpenRepo: () -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onOpenDetail: (String) -> Unit,
     onUninstall: (String) -> Unit,
@@ -209,8 +246,8 @@ private fun DevicePackagesTab(
         DcEmptyState(
             title = "还没有设备包",
             description = "安装 .dcpkg 后，匹配的设备会出现在设备页",
-            actionLabel = "安装设备包",
-            onAction = onImportClick,
+            actionLabel = "打开在线包仓库",
+            onAction = onOpenRepo,
         )
     } else {
         LazyColumn(
@@ -229,6 +266,11 @@ private fun DevicePackagesTab(
                     onToggle = { enabled -> onToggle(pkg.packageId, enabled) },
                     onOpenDetail = { onOpenDetail(pkg.packageId) },
                     onUninstall = { onUninstall(pkg.packageId) },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = spring(),
+                        placementSpec = DcMotion.spatialIntOffset,
+                        fadeOutSpec = spring(),
+                    ),
                 )
             }
         }
@@ -263,6 +305,11 @@ private fun DriverPackagesTab(
                 DriverCard(
                     driver = driver,
                     onUninstall = { onUninstallDriver(driver.driverId) },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = spring(),
+                        placementSpec = DcMotion.spatialIntOffset,
+                        fadeOutSpec = spring(),
+                    ),
                 )
             }
         }
@@ -275,11 +322,12 @@ private fun PackageCard(
     onToggle: (Boolean) -> Unit,
     onOpenDetail: () -> Unit,
     onUninstall: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val refs = pkg.devicePackage.referencedDriverIds
     val pkgDriver = pkg.devicePackage.devices.singleOrNull()?.driver
-    DcCard(onClick = onOpenDetail) {
+    DcCard(modifier = modifier, onClick = onOpenDetail) {
         Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 Box(
@@ -346,9 +394,10 @@ private fun PackageCard(
 private fun DriverCard(
     driver: DriverItemUi,
     onUninstall: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    DcCard {
+    DcCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
                 Box(

@@ -1,5 +1,11 @@
 package com.Fusion.Btremix.ui.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.core.hook.ScopeRestarter
+import com.Fusion.Btremix.ui.theme.DcMotion
 import kotlinx.coroutines.flow.*
 
 @Composable
@@ -48,28 +55,43 @@ internal fun RestartDialog(dismiss: () -> Unit, confirm: (Set<String>) -> Unit) 
 @Composable
 internal fun ConfigurationNotice(app: BtRemixApplication, restart: () -> Unit) {
     val context = LocalContext.current
-    var visible by remember { mutableStateOf(false) }
+    val transitionState = remember { MutableTransitionState(false) }
     LaunchedEffect(app) {
         combine(app.packageRepository.packages, app.driverRepository.drivers, app.overrides.state) { a, b, c -> Triple(a, b, c) }
             .drop(1).collectLatest {
-                visible = false
+                transitionState.targetState = false
                 kotlinx.coroutines.delay(650)
-                visible = true
+                transitionState.targetState = true
                 kotlinx.coroutines.delay(6500)
-                visible = false
+                transitionState.targetState = false
             }
     }
-    if (visible) androidx.compose.ui.window.Popup(alignment = androidx.compose.ui.Alignment.BottomCenter) {
-        Surface(Modifier.navigationBarsPadding().padding(12.dp), shape = MaterialTheme.shapes.large,
-            tonalElevation = 8.dp, shadowElevation = 6.dp) {
-            Column(Modifier.padding(14.dp)) {
-                Text("设备配置已变更，建议重启蓝牙或相关作用域以刷新缓存")
-                Row {
-                    TextButton({
-                        visible = false
-                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-                    }) { Text("蓝牙设置") }
-                    TextButton({ visible = false; restart() }) { Text("重启作用域") }
+    if (transitionState.currentState || transitionState.targetState) {
+        androidx.compose.ui.window.Popup(alignment = androidx.compose.ui.Alignment.BottomCenter) {
+            AnimatedVisibility(
+                visibleState = transitionState,
+                enter = slideInVertically(DcMotion.spatialIntOffset) { it / 2 } + fadeIn(DcMotion.defaultEffects),
+                exit = slideOutVertically(DcMotion.spatialIntOffset) { it / 2 } + fadeOut(DcMotion.defaultEffects),
+            ) {
+                Surface(
+                    Modifier.navigationBarsPadding().padding(12.dp),
+                    shape = MaterialTheme.shapes.large,
+                    tonalElevation = 8.dp,
+                    shadowElevation = 6.dp,
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("设备配置已变更，建议重启蓝牙或相关作用域以刷新缓存")
+                        Row {
+                            TextButton({
+                                transitionState.targetState = false
+                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }) { Text("蓝牙设置") }
+                            TextButton({
+                                transitionState.targetState = false
+                                restart()
+                            }) { Text("重启作用域") }
+                        }
+                    }
                 }
             }
         }

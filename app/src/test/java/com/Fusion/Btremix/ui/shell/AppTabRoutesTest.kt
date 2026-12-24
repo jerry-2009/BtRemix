@@ -10,6 +10,12 @@ import org.junit.Test
  * registers flat destinations (`home/main`).
  */
 class AppTabRoutesTest {
+    @Test
+    fun onboardingIsRegisteredOutsideTabs() {
+        assertTrue(Routes.ONBOARDING in Routes.registered)
+        assertTrue(AppTab.of(Routes.ONBOARDING) == null)
+    }
+
 
     @Test
     fun everyTabPointsAtARegisteredDestination() {

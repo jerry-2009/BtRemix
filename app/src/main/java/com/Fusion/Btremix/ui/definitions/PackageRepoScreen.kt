@@ -9,7 +9,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +77,7 @@ import com.Fusion.Btremix.ui.components.DcRefreshButton
 import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusChip
 import com.Fusion.Btremix.ui.components.DcTopBar
+import com.Fusion.Btremix.ui.components.DcWavyLinearProgressIndicator
 import com.Fusion.Btremix.ui.theme.DcMotion
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
@@ -124,13 +127,6 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
             .groupBy { it.entry.kind }
     }
     val rows = matches[REPO_TABS[tab]].orEmpty()
-    val (recommended, others) = remember(rows) { rows.partition { it.recommended } }
-    val list = rememberLazyListState()
-    LaunchedEffect(selected, tab, query) {
-        if (list.firstVisibleItemIndex != 0 || list.firstVisibleItemScrollOffset != 0) {
-            list.scrollToItem(0)
-        }
-    }
     val loading = remember(active) { active.any { it.loading } }
     val failed = remember(active) { active.filter { it.error != null } }
     val onInstall: (RepoItem) -> Unit = remember(viewModel) { viewModel::install }
@@ -193,59 +189,58 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                     DcLoadingState(rows = 4, modifier = Modifier.padding(top = DcSpacing.md))
                 }
                 RepoContentStage.READY -> {
-                    LazyColumn(
-                        state = list,
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            val forward = targetState > initialState
+                            (slideInHorizontally(tween(240, easing = DcMotion.fastOutSlowIn)) {
+                                if (forward) it / 8 else -it / 8
+                            } + fadeIn(tween(220))) togetherWith
+                                (slideOutHorizontally(tween(180, easing = DcMotion.fastOutSlowIn)) {
+                                    if (forward) -it / 8 else it / 8
+                                } + fadeOut(tween(150)))
+                        },
+                        label = "repo-tab-content",
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-                        contentPadding = PaddingValues(
-                            start = DcSpacing.screenPadding, end = DcSpacing.screenPadding,
-                            top = DcSpacing.md, bottom = DcSpacing.contentBottomInset,
-                        ),
-                    ) {
-                        if (state.updates.isNotEmpty()) {
-                            item(key = "action:update-all") {
-                                Button(onClick = onUpdateAll) {
-                                    Text("一键更新全部 (${state.updates.size})")
+                    ) { currentTab ->
+                        val tabRows = matches[REPO_TABS[currentTab]].orEmpty()
+                        val (tabRecommended, tabOthers) = remember(tabRows) { tabRows.partition { it.recommended } }
+                        val tabList = rememberLazyListState()
+                        LaunchedEffect(selected, query) {
+                            if (tabList.firstVisibleItemIndex != 0 || tabList.firstVisibleItemScrollOffset != 0) {
+                                tabList.scrollToItem(0)
+                            }
+                        }
+                        LazyColumn(
+                            state = tabList,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                            contentPadding = PaddingValues(
+                                start = DcSpacing.screenPadding, end = DcSpacing.screenPadding,
+                                top = DcSpacing.md, bottom = DcSpacing.contentBottomInset,
+                            ),
+                        ) {
+                            if (state.updates.isNotEmpty()) {
+                                item(key = "action:update-all") {
+                                    Button(onClick = onUpdateAll) {
+                                        Text("一键更新全部 (${state.updates.size})")
+                                    }
                                 }
                             }
-                        }
-                        state.error?.let { item(key = "error:state") { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
-                        if (failed.isNotEmpty()) {
-                            item(key = "error:sources") {
-                                val first = failed.first()
-                                val label = if (failed.size == 1) first.source.label else "${failed.size} 个源"
-                                DcErrorState("$label 同步失败：${first.error?.message}", onRetry = {
-                                    failed.forEach { viewModel.refresh(it.source.id) }
-                                })
+                            state.error?.let { item(key = "error:state") { DcErrorState(it, onRetry = { viewModel.refresh() }) } }
+                            if (failed.isNotEmpty()) {
+                                item(key = "error:sources") {
+                                    val first = failed.first()
+                                    val label = if (failed.size == 1) first.source.label else "${failed.size} 个源"
+                                    DcErrorState("$label 同步失败：${first.error?.message}", onRetry = {
+                                        failed.forEach { viewModel.refresh(it.source.id) }
+                                    })
+                                }
                             }
-                        }
-                        if (recommended.isNotEmpty()) {
-                            item(key = "header:recommended") {
-                                Text(
-                                    "匹配你已配对设备的推荐",
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = DcMotion.spatialIntOffset,
-                                        fadeOutSpec = null,
-                                    ),
-                                )
-                            }
-                            items(recommended, key = { it.key }, contentType = { "package" }) { row ->
-                                PackageCard(
-                                    row = row,
-                                    source = labels[row.source.id] ?: row.source.label,
-                                    onInstall = onInstall,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = DcMotion.spatialIntOffset,
-                                        fadeOutSpec = null,
-                                    ),
-                                )
-                            }
-                            if (others.isNotEmpty()) {
-                                item(key = "header:others") {
+                            if (tabRecommended.isNotEmpty()) {
+                                item(key = "header:recommended") {
                                     Text(
-                                        "其他设备包",
+                                        "匹配你已配对设备的推荐",
                                         modifier = Modifier.animateItem(
                                             fadeInSpec = null,
                                             placementSpec = DcMotion.spatialIntOffset,
@@ -253,28 +248,52 @@ fun PackageRepoScreen(viewModel: PackageRepoViewModel, onBack: () -> Unit) {
                                         ),
                                     )
                                 }
+                                items(tabRecommended, key = { it.key }, contentType = { "package" }) { row ->
+                                    PackageCard(
+                                        row = row,
+                                        source = labels[row.source.id] ?: row.source.label,
+                                        onInstall = onInstall,
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = DcMotion.spatialIntOffset,
+                                            fadeOutSpec = null,
+                                        ),
+                                    )
+                                }
+                                if (tabOthers.isNotEmpty()) {
+                                    item(key = "header:others") {
+                                        Text(
+                                            "其他设备包",
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = DcMotion.spatialIntOffset,
+                                                fadeOutSpec = null,
+                                            ),
+                                        )
+                                    }
+                                }
                             }
-                        }
-                        when {
-                            others.isNotEmpty() -> items(others, key = { it.key }, contentType = { "package" }) { row ->
-                                PackageCard(
-                                    row = row,
-                                    source = labels[row.source.id] ?: row.source.label,
-                                    onInstall = onInstall,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = DcMotion.spatialIntOffset,
-                                        fadeOutSpec = null,
-                                    ),
-                                )
-                            }
-                            recommended.isNotEmpty() -> Unit
-                            state.error != null -> Unit
-                            active.isEmpty() -> item(key = "state:no-sources") {
-                                DcEmptyState("没有启用的源", "启用一个源或添加自定义源即可浏览。", actionLabel = "管理源", onAction = { manage = true })
-                            }
-                            else -> item(key = "state:empty") {
-                                DcEmptyState("没有匹配的包", "请检查源的同步状态，或更换筛选条件。")
+                            when {
+                                tabOthers.isNotEmpty() -> items(tabOthers, key = { it.key }, contentType = { "package" }) { row ->
+                                    PackageCard(
+                                        row = row,
+                                        source = labels[row.source.id] ?: row.source.label,
+                                        onInstall = onInstall,
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = DcMotion.spatialIntOffset,
+                                            fadeOutSpec = null,
+                                        ),
+                                    )
+                                }
+                                tabRecommended.isNotEmpty() -> Unit
+                                state.error != null -> Unit
+                                active.isEmpty() -> item(key = "state:no-sources") {
+                                    DcEmptyState("没有启用的源", "启用一个源或添加自定义源即可浏览。", actionLabel = "管理源", onAction = { manage = true })
+                                }
+                                else -> item(key = "state:empty") {
+                                    DcEmptyState("没有匹配的包", "请检查源的同步状态，或更换筛选条件。")
+                                }
                             }
                         }
                     }
@@ -322,7 +341,9 @@ private fun RepoInstallProgressDialog(
                 tonalElevation = 6.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(DcSpacing.lg),
+                    modifier = Modifier
+                        .animateContentSize(DcMotion.spatialIntSize)
+                        .padding(DcSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(DcSpacing.sm),
                 ) {
                     Row(
@@ -346,62 +367,85 @@ private fun RepoInstallProgressDialog(
                         style = DcType.mono,
                         color = colors.onSurfaceVariant,
                     )
-                    Text(
-                        dialog.stageText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = when {
-                            dialog.failed -> colors.error
-                            dialog.finished -> colors.primary
-                            else -> colors.onSurface
+                    AnimatedContent(
+                        targetState = Triple(dialog.stageText, dialog.failed, dialog.finished),
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 4 }) togetherWith
+                                fadeOut(tween(120))
                         },
-                    )
-                    if (!dialog.failed) {
-                        val targetProgress = dialog.progress
-                        if (targetProgress != null) {
-                            val smoothProgress by animateFloatAsState(
-                                targetValue = targetProgress,
-                                animationSpec = tween(140),
-                                label = "repo-install-progress",
-                            )
-                            LinearProgressIndicator(
-                                progress = { smoothProgress },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                        if (!dialog.finished) {
-                            dialog.detailText?.let { detail ->
+                        label = "repo-install-stage",
+                    ) { (stageText, failed, finished) ->
+                        Text(
+                            stageText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = when {
+                                failed -> colors.error
+                                finished -> colors.primary
+                                else -> colors.onSurface
+                            },
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = !dialog.failed,
+                        enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+                        exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                            val targetProgress = dialog.progress
+                            if (targetProgress != null) {
+                                val smoothProgress by animateFloatAsState(
+                                    targetValue = targetProgress,
+                                    animationSpec = tween(180),
+                                    label = "repo-install-progress",
+                                )
+                                DcWavyLinearProgressIndicator(
+                                    progress = { smoothProgress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                DcWavyLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            AnimatedVisibility(
+                                visible = !dialog.finished && dialog.detailText != null,
+                                enter = fadeIn(DcMotion.defaultEffects),
+                                exit = fadeOut(DcMotion.defaultEffects),
+                            ) {
                                 Text(
-                                    detail,
+                                    dialog.detailText.orEmpty(),
                                     style = DcType.mono,
                                     color = colors.onSurfaceVariant,
                                 )
                             }
                         }
                     }
-                    if (dialog.finished) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-                        ) {
-                            Icon(
-                                imageVector = if (dialog.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = if (dialog.failed) colors.error else colors.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                dialog.resultMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (dialog.failed) colors.error else colors.onSurface,
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.align(Alignment.End),
-                        ) {
-                            Text(if (dialog.failed) "关闭" else "完成")
+                    AnimatedVisibility(
+                        visible = dialog.finished,
+                        enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+                        exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                            ) {
+                                Icon(
+                                    imageVector = if (dialog.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (dialog.failed) colors.error else colors.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    dialog.resultMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (dialog.failed) colors.error else colors.onSurface,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                Text(if (dialog.failed) "关闭" else "完成")
+                            }
                         }
                     }
                 }

@@ -1,5 +1,11 @@
 package com.Fusion.Btremix.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +47,7 @@ import com.Fusion.Btremix.ui.components.DcListItem
 import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusDot
 import com.Fusion.Btremix.ui.components.DcTopBar
+import com.Fusion.Btremix.ui.theme.DcMotion
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.DcType
 import com.Fusion.Btremix.ui.theme.statusColors
@@ -101,37 +108,47 @@ fun LogsScreen(
             DcSectionHeader(title = "运行记录")
         }
         DcFilterChips(options = categories, selected = filter, onSelect = { filter = it })
-        if (visible.isEmpty()) {
-            DcEmptyState(title = "暂无日志", description = "启用日志并连接设备后，这里会显示运行记录")
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = DcSpacing.screenPadding,
-                    end = DcSpacing.screenPadding,
-                    top = DcSpacing.md,
-                    bottom = DcSpacing.contentBottomInset,
-                ),
-                verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
-            ) {
-                items(visible.reversed()) { entry ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
-                    ) {
-                        DcStatusDot(color = entry.category.dotColor(), modifier = Modifier.padding(top = 6.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.message, style = MaterialTheme.typography.bodyMedium)
+        AnimatedContent(
+            targetState = filter to visible.isEmpty(),
+            transitionSpec = {
+                (fadeIn(tween(220, easing = DcMotion.fastOutSlowIn)) +
+                    slideInVertically(tween(240, easing = DcMotion.fastOutSlowIn)) { it / 16 }) togetherWith
+                    fadeOut(tween(140, easing = DcMotion.fastOutSlowIn))
+            },
+            label = "logs-content-transition",
+        ) { (_, isEmpty) ->
+            if (isEmpty) {
+                DcEmptyState(title = "暂无日志", description = "启用日志并连接设备后，这里会显示运行记录")
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(
+                        start = DcSpacing.screenPadding,
+                        end = DcSpacing.screenPadding,
+                        top = DcSpacing.md,
+                        bottom = DcSpacing.contentBottomInset,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(DcSpacing.xs),
+                ) {
+                    items(visible.reversed()) { entry ->
+                        Row(
+                            Modifier.fillMaxWidth().animateItem(placementSpec = DcMotion.spatialIntOffset),
+                            horizontalArrangement = Arrangement.spacedBy(DcSpacing.sm),
+                        ) {
+                            DcStatusDot(color = entry.category.dotColor(), modifier = Modifier.padding(top = 6.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.message, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    entry.category.label + (entry.deviceId?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Text(
-                                entry.category.label + (entry.deviceId?.let { " · $it" } ?: ""),
-                                style = MaterialTheme.typography.bodySmall,
+                                LOG_TIME.format(entry.timestamp.atZone(ZoneId.systemDefault())),
+                                style = DcType.mono,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            LOG_TIME.format(entry.timestamp.atZone(ZoneId.systemDefault())),
-                            style = DcType.mono,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

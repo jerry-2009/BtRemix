@@ -1,5 +1,15 @@
 package com.Fusion.Btremix.ui.devices
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +49,7 @@ import com.Fusion.Btremix.ui.components.DcFilterChips
 import com.Fusion.Btremix.ui.components.DcRefreshButton
 import com.Fusion.Btremix.ui.components.DcStatusDot
 import com.Fusion.Btremix.ui.components.DcTopBar
+import com.Fusion.Btremix.ui.theme.DcMotion
 import com.Fusion.Btremix.ui.theme.DcShapes
 import com.Fusion.Btremix.ui.theme.DcSpacing
 import com.Fusion.Btremix.ui.theme.statusColors
@@ -73,49 +84,75 @@ fun DevicesScreen(
             selected = state.filter.label,
             onSelect = { label -> DeviceFilter.entries.firstOrNull { it.label == label }?.let(onFilter) },
         )
-        state.error?.let { message ->
-            Box(Modifier.padding(DcSpacing.md)) {
-                DcErrorState(message = message, onRetry = onDismissError)
+        AnimatedVisibility(
+            visible = state.error != null,
+            enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+            exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+        ) {
+            state.error?.let { message ->
+                Box(Modifier.padding(DcSpacing.md)) {
+                    DcErrorState(message = message, onRetry = onDismissError)
+                }
             }
         }
-        if (!state.permissionGranted) {
+        AnimatedVisibility(
+            visible = !state.permissionGranted,
+            enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
+            exit = fadeOut(DcMotion.defaultEffects) + shrinkVertically(DcMotion.spatialIntSize),
+        ) {
             PermissionCard(onRequestPermission)
         }
-        if (state.devices.isEmpty()) {
-            DcEmptyState(
-                title = "暂无设备",
-                description = if (state.permissionGranted) {
-                    "安装并启用设备包后，已配对或已发现的设备会显示在这里"
-                } else {
-                    "授予蓝牙权限后可发现附近的设备"
-                },
-                actionLabel = if (state.permissionGranted) null else "授予权限",
-                onAction = if (state.permissionGranted) null else onRequestPermission,
-            )
-        } else {
-            LazyVerticalGrid(
-                // Exactly two compact cards per row; a fixed count keeps the artwork small on
-                // wide phones instead of stretching each card to fill the screen.
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = DcSpacing.screenPadding,
-                    end = DcSpacing.screenPadding,
-                    top = DcSpacing.md,
-                    bottom = DcSpacing.contentBottomInset,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(DcSpacing.gridGutter),
-                verticalArrangement = Arrangement.spacedBy(DcSpacing.gridGutter),
-            ) {
-                items(state.devices, key = { it.key }) { entry ->
-                    DeviceCard(
-                        entry = entry,
-                        artwork = rememberArtwork(
-                            { app?.artwork?.artworkFor(entry.mac, entry.definitionId) ?: artworkFor(entry.definitionId) },
-                            entry.mac + "|" + entry.definitionId, entry.packageVersion + configs?.get(entry.key)?.revision,
-                        ),
-                        onClick = { onConnect(entry) },
-                    )
+        AnimatedContent(
+            targetState = state.filter to state.devices.isEmpty(),
+            transitionSpec = {
+                (fadeIn(tween(240, easing = DcMotion.fastOutSlowIn)) +
+                    slideInVertically(tween(260, easing = DcMotion.fastOutSlowIn)) { it / 16 }) togetherWith
+                    fadeOut(tween(160, easing = DcMotion.fastOutSlowIn))
+            },
+            label = "devices-content-transition",
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { (_, isEmpty) ->
+            if (isEmpty) {
+                DcEmptyState(
+                    title = "暂无设备",
+                    description = if (state.permissionGranted) {
+                        "安装并启用设备包后，已配对或已发现的设备会显示在这里"
+                    } else {
+                        "授予蓝牙权限后可发现附近的设备"
+                    },
+                    actionLabel = if (state.permissionGranted) null else "授予权限",
+                    onAction = if (state.permissionGranted) null else onRequestPermission,
+                )
+            } else {
+                LazyVerticalGrid(
+                    // Exactly two compact cards per row; a fixed count keeps the artwork small on
+                    // wide phones instead of stretching each card to fill the screen.
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = DcSpacing.screenPadding,
+                        end = DcSpacing.screenPadding,
+                        top = DcSpacing.md,
+                        bottom = DcSpacing.contentBottomInset,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(DcSpacing.gridGutter),
+                    verticalArrangement = Arrangement.spacedBy(DcSpacing.gridGutter),
+                ) {
+                    items(state.devices, key = { it.key }) { entry ->
+                        DeviceCard(
+                            entry = entry,
+                            artwork = rememberArtwork(
+                                { app?.artwork?.artworkFor(entry.mac, entry.definitionId) ?: artworkFor(entry.definitionId) },
+                                entry.mac + "|" + entry.definitionId, entry.packageVersion + configs?.get(entry.key)?.revision,
+                            ),
+                            onClick = { onConnect(entry) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = spring(),
+                                placementSpec = DcMotion.spatialIntOffset,
+                                fadeOutSpec = spring(),
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -145,7 +182,12 @@ private fun PermissionCard(onRequestPermission: () -> Unit) {
 }
 
 @Composable
-private fun DeviceCard(entry: DeviceEntry, artwork: ImageBitmap?, onClick: () -> Unit) {
+private fun DeviceCard(
+    entry: DeviceEntry,
+    artwork: ImageBitmap?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val statusColor = when (entry.state) {
         DeviceConnectionState.CONNECTED -> MaterialTheme.statusColors.running
         DeviceConnectionState.CONNECTING -> MaterialTheme.statusColors.warning
@@ -158,7 +200,7 @@ private fun DeviceCard(entry: DeviceEntry, artwork: ImageBitmap?, onClick: () ->
         DeviceConnectionState.ERROR -> "连接失败"
         DeviceConnectionState.DISCONNECTED -> "未连接"
     }
-    DcCard(onClick = onClick, contentPadding = PaddingValues(0.dp)) {
+    DcCard(modifier = modifier, onClick = onClick, contentPadding = PaddingValues(0.dp)) {
         Column {
             Box(
                 Modifier
