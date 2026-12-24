@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v1.2-005AC1" />
+  <img alt="Version" src="https://img.shields.io/badge/version-v1.3-005AC1" />
   <img alt="Android" src="https://img.shields.io/badge/Android-15%2B%20(API%2035%2B)-3DDC84" />
   <img alt="libxposed" src="https://img.shields.io/badge/libxposed-API%20101-006A6A" />
   <img alt="Sandbox" src="https://img.shields.io/badge/Driver%20Sandbox-QuickJS-B8452C" />
