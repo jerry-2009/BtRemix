@@ -21,6 +21,8 @@ internal interface DexAnchorLookup {
     /** Candidate class names for [spec], in no particular order; empty when nothing matched. */
     fun findClasses(spec: MelodyAnchorSpec, resolveType: (MelodyTypeRef) -> Class<*>?): List<String>
 
+    fun symbols(spec: MelodyAnchorSpec): List<SymbolBundle> = emptyList()
+
     /** Releases the underlying parse state. */
     fun close()
 }
@@ -44,6 +46,10 @@ internal object NoDexAnchorLookup : DexAnchorLookup {
  */
 internal class DexKitAnchorLookup(private val apkPath: String) : DexAnchorLookup {
 
+    private val rules = LocalRules(ApkBinaryInspector(apkPath)) { NativeGraph(requireNotNull(ensureBridge())) }
+
+    override fun symbols(spec: MelodyAnchorSpec) = rules.solve(spec)
+
     private val lock = Any()
 
     @Volatile
@@ -54,7 +60,10 @@ internal class DexKitAnchorLookup(private val apkPath: String) : DexAnchorLookup
         if (initialized) return bridge
         return synchronized(lock) {
             if (!initialized) {
-                bridge = runCatching { DexKitBridge.create(apkPath) }.getOrNull()
+                bridge = runCatching {
+                    System.loadLibrary("dexkit")
+                    DexKitBridge.create(apkPath)
+                }.getOrNull()
                 initialized = true
             }
             bridge
@@ -62,13 +71,27 @@ internal class DexKitAnchorLookup(private val apkPath: String) : DexAnchorLookup
     }
 
     override fun findClasses(spec: MelodyAnchorSpec, resolveType: (MelodyTypeRef) -> Class<*>?): List<String> {
+        if (spec.query is MelodyAnchorQuery.Fallback && spec.query.queries.all { it is MelodyAnchorQuery.Graph }) {
+            return symbols(spec).map { it.className }
+        }
+        val fallback = spec.query as? MelodyAnchorQuery.Fallback
+        if (fallback != null) {
+            for (query in fallback.queries) {
+                val hits = findClasses(spec.copy(query = query), resolveType)
+                if (hits.isNotEmpty()) return hits
+            }
+            return emptyList()
+        }
+        if (spec.query is MelodyAnchorQuery.Graph || spec.query is MelodyAnchorQuery.ManifestComponent) {
+            return symbols(spec).map { it.className }
+        }
         val kit = ensureBridge() ?: return emptyList()
         return when (val query = spec.query) {
             is MelodyAnchorQuery.MethodSignature -> findMethodClasses(kit, query, resolveType)
             is MelodyAnchorQuery.MethodName -> findMethodClasses(kit, query)
             is MelodyAnchorQuery.SuperType -> findSuperTypeClasses(kit, query, resolveType)
             is MelodyAnchorQuery.Structural -> findStructuralClasses(kit, query, resolveType)
-            MelodyAnchorQuery.BaselineOnly -> emptyList()
+            else -> emptyList()
         }
     }
 

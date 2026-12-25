@@ -43,7 +43,7 @@ class MyDevicesFluidCloudHook(private val module: XposedInterface) {
         val dispatcher = MyDevicesCapsuleDispatcher(helper, icon, {
             loader.loadClass("com.oplus.mydevices.seedling.CoreSeedlingAction")
         }, app)
-        for (member in helper.declaredConstructors.toList() + helper.declaredMethods.filter { it.name == "f" }) {
+        for (member in helper.declaredConstructors.toList() + listOfNotNull(dispatcher.showMethod)) {
             runCatching {
                 module.hook(member).intercept(XposedInterface.Hooker { chain ->
                     val result = chain.proceed()
@@ -52,21 +52,32 @@ class MyDevicesFluidCloudHook(private val module: XposedInterface) {
                 })
             }
         }
-        runCatching { loader.loadClass("aa.b2\$a") }.getOrNull()?.declaredMethods?.filter {
-            it.returnType == Boolean::class.javaPrimitiveType &&
-                (it.name == "r" && it.parameterCount == 0 || it.name == "s" && it.parameterCount == 1)
-        }?.forEach { method ->
+        // Only accept a unique companion reachable from the helper with both capability checks.
+        val checks = runCatching { helper.declaredFields.map { it.type }.distinct().filter {
+            it.name.endsWith("\$Companion") || it.enclosingClass != null
+        }.mapNotNull { type ->
+            val methods = type.declaredMethods.filter { it.returnType == Boolean::class.javaPrimitiveType && !it.isSynthetic }
+            val available = methods.singleOrNull { it.parameterCount == 0 } ?: return@mapNotNull null
+            val overEar = methods.singleOrNull { it.parameterCount == 1 } ?: return@mapNotNull null
+            listOf(available, overEar)
+        }.singleOrNull() }.getOrNull().orEmpty().ifEmpty {
+            runCatching { loader.loadClass("aa.b2\$a") }.getOrNull()?.declaredMethods?.filter {
+                it.returnType == Boolean::class.javaPrimitiveType &&
+                    (it.name == "r" && it.parameterCount == 0 || it.name == "s" && it.parameterCount == 1)
+            }.orEmpty()
+        }
+        checks.forEach { method ->
             runCatching {
                 module.hook(method).intercept(XposedInterface.Hooker { chain ->
                     val ctx = TLS_CAPSULE.get()
-                    if (ctx == null) chain.proceed() else method.name == "r" || ctx.overEar
+                    if (ctx == null) chain.proceed() else method.parameterCount == 0 || ctx.overEar
                 })
             }
         }
         val save = icon.declaredMethods.filter {
             it.parameterTypes.contentEquals(arrayOf(Bitmap::class.java, String::class.java)) &&
                 it.returnType == Uri::class.java
-        }.minByOrNull { if (it.name == "c") 0 else 1 }
+        }.singleOrNull()
         icon.declaredMethods.filter { it.name == "getCapsuleIconUri" }.forEach { method ->
             runCatching {
                 module.hook(method).intercept(XposedInterface.Hooker { chain ->

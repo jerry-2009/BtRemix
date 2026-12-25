@@ -39,7 +39,7 @@ internal class MelodyCardPushInjection(
             log.event("melody.anchor.missing", "hook" to HOOK, "class" to VO_CLASS)
             return
         }
-        val push = Reflect.findUniqueMethodByParams(sender, arrayOf(vo))
+        val push = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_SENDER, "push")
         if (push == null) {
             log.event("melody.anchor.missing", "hook" to HOOK, "class" to sender.name, "params" to vo.name)
             return

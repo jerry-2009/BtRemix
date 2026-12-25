@@ -1,14 +1,5 @@
 package com.Fusion.Btremix.melody.hook.anchor
 
-import android.appwidget.AppWidgetProvider
-import android.content.ContentProvider
-import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import android.widget.ImageView
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
-
 /**
  * The single source of truth for every host anchor the module hooks
  * (`HANDOFF_MELODY_M6_PLAN.md` §1, revised after the first real host update).
@@ -78,6 +69,9 @@ internal object MelodyAnchorCatalog {
     const val ONESPACE_IMAGE_PLACEHOLDER = "onespace.image_placeholder"
     const val DETAIL_HEADER_BIND = "detail.header_bind"
     const val DEVICE_RES_UTILS = "artwork.device_res_utils"
+    const val DTO_DETAIL_SOURCE = "dto.detail_source"
+    const val DETAIL_REPOSITORY = "repo.detail"
+    const val DOWNLOAD_REPOSITORY = "repo.download"
 
     // --- wirelesssettings branch (M3.4c) -----------------------------------------------------------
 
@@ -95,15 +89,6 @@ internal object MelodyAnchorCatalog {
     private const val DEVICE_CONTROL_PKG = "com.oplus.melody.ui.widget.devicecontrol"
     private const val NOISE_ITEM_PKG = "com.oplus.melody.ui.component.detail.noisereduction"
 
-    private fun of(clazz: Class<*>) = MelodyTypeRef.Of(clazz)
-    private fun named(name: String) = MelodyTypeRef.Named(name)
-    private fun anchor(id: String) = MelodyTypeRef.AnchorRef(id)
-    private fun shape(
-        name: String?,
-        params: List<MelodyTypeRef?> = emptyList(),
-        returnType: MelodyTypeRef? = null,
-    ) = MelodyMethodShape(name, params, returnType)
-
     val all: List<MelodyAnchorSpec> = listOf(
         MelodyAnchorSpec(
             id = TRANSPORT_CLIENT,
@@ -111,9 +96,7 @@ internal object MelodyAnchorCatalog {
             feature = "transport.client",
             baselineClasses = listOf("c7.b"),
             packages = listOf("c7"),
-            // `BRClientDevice.o(UUID)`: the only `(UUID) -> void` declaration in the host once the
-            // `androidx.media3` DRM constructor of the same shape is excluded by the denylist.
-            query = MelodyAnchorQuery.MethodSignature(null, listOf(of(UUID::class.java)), of(Void.TYPE)),
+            query = MelodyAnchorQuery.Graph(TRANSPORT_CLIENT),
             methodAnchor = true,
         ),
         MelodyAnchorSpec(
@@ -122,12 +105,7 @@ internal object MelodyAnchorCatalog {
             feature = "transport.write",
             baselineClasses = listOf("d7.a"),
             packages = listOf("d7"),
-            // `BaseBRConnection.d(byte[], byte[], long)`: unique in the host, declared on an abstract class.
-            query = MelodyAnchorQuery.MethodSignature(
-                null,
-                listOf(of(ByteArray::class.java), of(ByteArray::class.java), of(Long::class.javaPrimitiveType!!)),
-                of(Void.TYPE),
-            ),
+            query = MelodyAnchorQuery.Graph(TRANSPORT_WRITE),
             methodAnchor = true,
             allowAbstract = true,
         ),
@@ -137,11 +115,7 @@ internal object MelodyAnchorCatalog {
             feature = "redirect.v0",
             baselineClasses = listOf("$EARPHONE_PKG.EarphoneRepositoryClientImpl", "$EARPHONE_PKG.J"),
             packages = listOf(EARPHONE_PKG),
-            query = MelodyAnchorQuery.MethodSignature(
-                "v0",
-                listOf(of(Int::class.javaPrimitiveType!!), of(String::class.java)),
-                of(CompletableFuture::class.java),
-            ),
+            query = MelodyAnchorQuery.Graph(REDIRECT_V0),
             methodAnchor = true,
             allowMultiple = true,
         ),
@@ -151,7 +125,7 @@ internal object MelodyAnchorCatalog {
             feature = "redirect.v0.return_dto",
             baselineClasses = listOf("$EARPHONE_PKG.O"),
             packages = listOf(EARPHONE_PKG),
-            query = MelodyAnchorQuery.MethodName("getSetCommandStatus", 0),
+            query = MelodyAnchorQuery.Graph(REDIRECT_V0_RESULT),
         ),
         MelodyAnchorSpec(
             id = REDIRECT_SETGATE,
@@ -159,11 +133,7 @@ internal object MelodyAnchorCatalog {
             feature = "redirect.setgate",
             baselineClasses = listOf("$SETGATE_PKG.NoiseReductionCommand"),
             packages = listOf(SETGATE_PKG),
-            query = MelodyAnchorQuery.MethodSignature(
-                "onReceive",
-                listOf(of(Context::class.java), of(Intent::class.java)),
-                of(Void.TYPE),
-            ),
+            query = MelodyAnchorQuery.ManifestComponent("receiver:com.oplus.melody.setgate"),
             methodAnchor = true,
         ),
         MelodyAnchorSpec(
@@ -172,11 +142,7 @@ internal object MelodyAnchorCatalog {
             feature = "redirect.provider",
             baselineClasses = listOf("$PROVIDER_PKG.EarphoneControlProvider"),
             packages = listOf(PROVIDER_PKG),
-            query = MelodyAnchorQuery.MethodSignature(
-                "call",
-                listOf(of(String::class.java), of(String::class.java), of(Bundle::class.java)),
-                of(Bundle::class.java),
-            ),
+            query = MelodyAnchorQuery.ManifestComponent("provider:com.oplus.melody.provider.EarphoneControlProvider"),
             methodAnchor = true,
         ),
         MelodyAnchorSpec(
@@ -185,15 +151,7 @@ internal object MelodyAnchorCatalog {
             feature = "panel.model",
             baselineClasses = listOf("A9.f"),
             packages = listOf("A9"),
-            // `A9.f` is one R8-merged synthetic Observer: many `(Object) -> void` methods, one of which
-            // is `onChanged`. The runtime guard in the hook already ignores anything that is not the
-            // `<group key> -> List<String>` model, so a few candidates are acceptable - they just pass
-            // through.
-            query = MelodyAnchorQuery.Structural(
-                methods = listOf(shape("onChanged", listOf(of(Any::class.java)), of(Void.TYPE))),
-                methodCountMin = 8,
-            ),
-            allowMultiple = true,
+            query = MelodyAnchorQuery.Graph(PANEL_GROUP_OBSERVER),
         ),
         MelodyAnchorSpec(
             id = PANEL_DEVICE_CONTROL_WIDGET,
@@ -201,7 +159,7 @@ internal object MelodyAnchorCatalog {
             feature = "panel.anc_label",
             baselineClasses = listOf("$DEVICE_CONTROL_PKG.DeviceControlWidget"),
             packages = listOf(DEVICE_CONTROL_PKG),
-            query = MelodyAnchorQuery.SuperType(of(AppWidgetProvider::class.java)),
+            query = MelodyAnchorQuery.Graph(PANEL_DEVICE_CONTROL_WIDGET),
         ),
         MelodyAnchorSpec(
             id = PANEL_PREFERENCE_CATEGORY,
@@ -212,7 +170,7 @@ internal object MelodyAnchorCatalog {
                 "com.coui.appcompat.preference.COUIPreferenceCategory",
             ),
             packages = listOf("com.oplus.melody.common.widget", "com.coui.appcompat.preference"),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(PANEL_PREFERENCE_CATEGORY),
         ),
         MelodyAnchorSpec(
             id = PANEL_COUI_MENU_PREFERENCE,
@@ -220,7 +178,7 @@ internal object MelodyAnchorCatalog {
             feature = "panel.menu_preference",
             baselineClasses = listOf("com.coui.appcompat.preference.COUIMenuPreference"),
             packages = listOf("com.coui.appcompat.preference"),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(PANEL_COUI_MENU_PREFERENCE),
         ),
         MelodyAnchorSpec(
             id = BTSDK_DEVICE_INFO_MANAGER,
@@ -228,7 +186,7 @@ internal object MelodyAnchorCatalog {
             feature = "deviceinfo.manager",
             baselineClasses = listOf("$BTSDK_MANAGER_PKG.DeviceInfoManager"),
             packages = listOf(BTSDK_MANAGER_PKG),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(BTSDK_DEVICE_INFO_MANAGER),
         ),
         MelodyAnchorSpec(
             id = BTSDK_DEVICE_INFO,
@@ -236,7 +194,7 @@ internal object MelodyAnchorCatalog {
             feature = "deviceinfo.data",
             baselineClasses = listOf("$BTSDK_DATA_PKG.DeviceInfo"),
             packages = listOf(BTSDK_DATA_PKG),
-            query = MelodyAnchorQuery.MethodName("getDeviceAddress", 0),
+            query = MelodyAnchorQuery.Graph(BTSDK_DEVICE_INFO),
         ),
         MelodyAnchorSpec(
             id = BTSDK_NOISE_INFO,
@@ -244,7 +202,7 @@ internal object MelodyAnchorCatalog {
             feature = "anc.noise_info",
             baselineClasses = listOf("$BTSDK_DATA_PKG.CurrentNoiseModeInfo"),
             packages = listOf(BTSDK_DATA_PKG),
-            query = MelodyAnchorQuery.MethodName("getCurrentNoiseReductionModeIndex", 0),
+            query = MelodyAnchorQuery.Graph(BTSDK_NOISE_INFO),
         ),
         MelodyAnchorSpec(
             id = DTO_EARPHONE,
@@ -252,7 +210,7 @@ internal object MelodyAnchorCatalog {
             feature = "dto.earphone",
             baselineClasses = listOf("$EARPHONE_PKG.EarphoneDTO"),
             packages = listOf(EARPHONE_PKG),
-            query = MelodyAnchorQuery.MethodName("getMacAddress", 0),
+            query = MelodyAnchorQuery.Graph(DTO_EARPHONE),
         ),
         MelodyAnchorSpec(
             id = PROVIDER_ALIVE,
@@ -260,7 +218,7 @@ internal object MelodyAnchorCatalog {
             feature = "provider.alive",
             baselineClasses = listOf("com.oplus.melody.alive.provider.MelodyAliveProvider"),
             packages = listOf("com.oplus.melody.alive.provider"),
-            query = MelodyAnchorQuery.SuperType(of(ContentProvider::class.java)),
+            query = MelodyAnchorQuery.ManifestComponent("provider:com.oplus.melody.providers.MelodyProvider"),
         ),
         MelodyAnchorSpec(
             id = PROVIDER_BATTERY,
@@ -268,7 +226,7 @@ internal object MelodyAnchorCatalog {
             feature = "provider.battery",
             baselineClasses = listOf("$PROVIDER_PKG.BatteryProvider"),
             packages = listOf(PROVIDER_PKG),
-            query = MelodyAnchorQuery.SuperType(of(ContentProvider::class.java)),
+            query = MelodyAnchorQuery.ManifestComponent("provider:com.oplus.melody.BatteryProvider"),
         ),
         MelodyAnchorSpec(
             id = PROVIDER_MY_DEVICE,
@@ -276,7 +234,7 @@ internal object MelodyAnchorCatalog {
             feature = "provider.my_device",
             baselineClasses = listOf("$MY_DEVICES_PKG.MyDeviceProvider"),
             packages = listOf(MY_DEVICES_PKG),
-            query = MelodyAnchorQuery.SuperType(of(ContentProvider::class.java)),
+            query = MelodyAnchorQuery.ManifestComponent("provider:com.oplus.melody.devicecard.MyDeviceProvider"),
         ),
         MelodyAnchorSpec(
             id = DTO_WHITELIST_CONFIG,
@@ -284,7 +242,7 @@ internal object MelodyAnchorCatalog {
             feature = "whitelist.dto",
             baselineClasses = listOf("$WHITELIST_PKG.WhitelistConfigDTO"),
             packages = listOf(WHITELIST_PKG),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(DTO_WHITELIST_CONFIG),
         ),
         MelodyAnchorSpec(
             id = DTO_WHITELIST_CONTENT,
@@ -292,7 +250,7 @@ internal object MelodyAnchorCatalog {
             feature = "whitelist.content",
             baselineClasses = listOf("$WHITELIST_PKG.WhitelistContentDO"),
             packages = listOf(WHITELIST_PKG),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(DTO_WHITELIST_CONTENT),
         ),
         MelodyAnchorSpec(
             id = WHITELIST_REPO_MAPPER,
@@ -300,18 +258,7 @@ internal object MelodyAnchorCatalog {
             feature = "whitelist.live_data",
             baselineClasses = listOf("D0.d"),
             packages = listOf("D0"),
-            // `apply(Object)Object` alone is not distinctive (a couple of dozen synthetics declare it);
-            // the merged lambda class additionally declares `accept(Object)void` and a `min` method
-            // count. The hook's own runtime guard (`arg is WhitelistContentDO` + official result null)
-            // decides per call, so several candidates are fine.
-            query = MelodyAnchorQuery.Structural(
-                methods = listOf(
-                    shape("apply", listOf(of(Any::class.java)), of(Any::class.java)),
-                    shape("accept", listOf(of(Any::class.java)), of(Void.TYPE)),
-                ),
-                methodCountMin = 5,
-            ),
-            allowMultiple = true,
+            query = MelodyAnchorQuery.Graph(WHITELIST_REPO_MAPPER),
         ),
         MelodyAnchorSpec(
             id = WHITELIST_REPO_IMPL,
@@ -319,7 +266,7 @@ internal object MelodyAnchorCatalog {
             feature = "whitelist.repo",
             baselineClasses = listOf("com.oplus.melody.model.repository.whitelist.a", "c9.b"),
             packages = listOf("com.oplus.melody.model.repository.whitelist", "c9"),
-            query = MelodyAnchorQuery.MethodName("a", 1),
+            query = MelodyAnchorQuery.Graph(WHITELIST_REPO_IMPL),
             allowMultiple = true,
         ),
         /**
@@ -338,11 +285,7 @@ internal object MelodyAnchorCatalog {
             feature = "whitelist.lookup",
             baselineClasses = listOf("$WHITELIST_UTIL_PKG.T"),
             packages = listOf(WHITELIST_UTIL_PKG),
-            query = MelodyAnchorQuery.MethodSignature(
-                "a",
-                listOf(of(Collection::class.java), of(String::class.java), of(String::class.java)),
-                anchor(DTO_WHITELIST_CONFIG),
-            ),
+            query = MelodyAnchorQuery.Graph(WHITELIST_UTILS),
         ),
         MelodyAnchorSpec(
             id = CARD_SENDER,
@@ -350,8 +293,7 @@ internal object MelodyAnchorCatalog {
             feature = "card.push",
             baselineClasses = listOf("n7.e\$a"),
             packages = listOf("n7"),
-            // `sendValue(CardValue)`: the parameter type is the already-resolved card VO.
-            query = MelodyAnchorQuery.MethodSignature(null, listOf(anchor(CARD_VO)), of(Void.TYPE)),
+            query = MelodyAnchorQuery.Graph(CARD_SENDER),
         ),
         MelodyAnchorSpec(
             id = CARD_VO,
@@ -359,7 +301,7 @@ internal object MelodyAnchorCatalog {
             feature = "card.push.vo",
             baselineClasses = listOf("n7.f"),
             packages = listOf("n7"),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(CARD_VO),
         ),
         MelodyAnchorSpec(
             id = CARD_MENU_BUILDER,
@@ -367,20 +309,7 @@ internal object MelodyAnchorCatalog {
             feature = "anc.card_menu",
             baselineClasses = listOf("i9.c"),
             packages = listOf("i9"),
-            // `e(MelodyApplication, String, sdk.DeviceInfo, CurrentNoiseModeInfo, List, int)`: every
-            // parameter is a stable named class, so the shape survives both a class and a method rename.
-            query = MelodyAnchorQuery.MethodSignature(
-                null,
-                listOf(
-                    named("com.oplus.melody.MelodyApplication"),
-                    of(String::class.java),
-                    named("com.oplus.mydevices.sdk.device.DeviceInfo"),
-                    anchor(BTSDK_NOISE_INFO),
-                    of(List::class.java),
-                    of(Int::class.javaPrimitiveType!!),
-                ),
-                of(Void.TYPE),
-            ),
+            query = MelodyAnchorQuery.Graph(CARD_MENU_BUILDER),
         ),
         MelodyAnchorSpec(
             id = CARD_MENU_SDK_MANAGER,
@@ -388,7 +317,7 @@ internal object MelodyAnchorCatalog {
             feature = "anc.card_menu.sdk",
             baselineClasses = listOf("com.oplus.mydevices.sdk.DeviceInfoManager"),
             packages = listOf("com.oplus.mydevices.sdk"),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(CARD_MENU_SDK_MANAGER),
         ),
         MelodyAnchorSpec(
             id = CARD_WIDGET_PROVIDER,
@@ -396,7 +325,7 @@ internal object MelodyAnchorCatalog {
             feature = "card.widget",
             baselineClasses = listOf("com.oplus.melody.card.MelodyCardWidgetProvider"),
             packages = listOf("com.oplus.melody.card"),
-            query = MelodyAnchorQuery.SuperType(of(AppWidgetProvider::class.java)),
+            query = MelodyAnchorQuery.ManifestComponent("provider:com.oplus.melody.card.MelodyCardWidgetProvider"),
         ),
         MelodyAnchorSpec(
             id = ANC_REFRESH_ITEM,
@@ -404,7 +333,7 @@ internal object MelodyAnchorCatalog {
             feature = "anc.refresh.item",
             baselineClasses = listOf("$NOISE_ITEM_PKG.NoiseReductionItem"),
             packages = listOf(NOISE_ITEM_PKG),
-            query = MelodyAnchorQuery.MethodName("onEarphoneDataChanged", 1),
+            query = MelodyAnchorQuery.Graph(ANC_REFRESH_ITEM),
         ),
         MelodyAnchorSpec(
             id = ANC_REFRESH_ONE_SPACE,
@@ -412,7 +341,7 @@ internal object MelodyAnchorCatalog {
             feature = "anc.refresh.onespace",
             baselineClasses = listOf("com.oplus.melody.onespace.b"),
             packages = listOf("com.oplus.melody.onespace"),
-            query = MelodyAnchorQuery.MethodName("onViewCreated", 2),
+            query = MelodyAnchorQuery.Graph(ANC_REFRESH_ONE_SPACE),
         ),
         MelodyAnchorSpec(
             id = ANC_REFRESH_VO,
@@ -420,9 +349,7 @@ internal object MelodyAnchorCatalog {
             feature = "anc.refresh.vo",
             baselineClasses = listOf("Ba.z"),
             packages = listOf("Ba"),
-            // `NoiseReductionVO`: `getNoiseReductionUIVersion` is declared by three classes, but
-            // `supportStrongNoiseReductionRealTime` only by this one.
-            query = MelodyAnchorQuery.MethodName("supportStrongNoiseReductionRealTime", 0),
+            query = MelodyAnchorQuery.Graph(ANC_REFRESH_VO),
         ),
         MelodyAnchorSpec(
             id = EARPHONE_REPOSITORY,
@@ -430,7 +357,7 @@ internal object MelodyAnchorCatalog {
             feature = "repo.earphone.base",
             baselineClasses = listOf("$EARPHONE_PKG.b"),
             packages = listOf(EARPHONE_PKG),
-            query = MelodyAnchorQuery.BaselineOnly,
+            query = MelodyAnchorQuery.Graph(EARPHONE_REPOSITORY),
         ),
         /**
          * M7 header artwork. `MelodyDetailModelView.e()` is the detail page's "no product image" branch:
@@ -445,7 +372,12 @@ internal object MelodyAnchorCatalog {
             feature = "detail.artwork",
             baselineClasses = listOf("com.oplus.melody.ui.widget.MelodyDetailModelView"),
             packages = listOf("com.oplus.melody.ui.widget"),
-            query = MelodyAnchorQuery.MethodSignature("e", emptyList(), of(Void.TYPE)),
+            query = MelodyAnchorQuery.Fallback(
+                listOf("melody_ui_detail_default_img", "melody_ui_detail_default_img_neck",
+                    "melody_ui_detail_default_img_ows").map {
+                    MelodyAnchorQuery.Graph(DETAIL_IMAGE_PLACEHOLDER, resource = "drawable/$it")
+                },
+            ),
             methodAnchor = true,
         ),
         /**
@@ -461,7 +393,7 @@ internal object MelodyAnchorCatalog {
             feature = "onespace.artwork",
             baselineClasses = listOf("com.oplus.melody.onespace.items.OneSpaceHeaderPreference"),
             packages = listOf("com.oplus.melody.onespace.items"),
-            query = MelodyAnchorQuery.MethodSignature("j", listOf(of(ImageView::class.java)), of(Void.TYPE)),
+            query = MelodyAnchorQuery.Graph(ONESPACE_IMAGE_PLACEHOLDER),
             methodAnchor = true,
         ),
         /**
@@ -477,11 +409,7 @@ internal object MelodyAnchorCatalog {
             feature = "detail.artwork.bind",
             baselineClasses = listOf("com.oplus.melody.ui.widget.MelodyDetailModelView"),
             packages = listOf("com.oplus.melody.ui.widget"),
-            query = MelodyAnchorQuery.MethodSignature(
-                "setViewModel",
-                listOf(named("com.oplus.melody.ui.component.detail.DetailMainViewModel")),
-                of(Void.TYPE),
-            ),
+            query = MelodyAnchorQuery.Graph(DETAIL_HEADER_BIND),
             methodAnchor = true,
         ),
         /**
@@ -496,16 +424,33 @@ internal object MelodyAnchorCatalog {
             feature = "artwork.device_res_utils",
             baselineClasses = listOf("e9.h"),
             packages = listOf("e9"),
-            query = MelodyAnchorQuery.Structural(
-                methods = listOf(
-                    shape(null, listOf(named("com.oplus.melody.MelodyApplication")), of(String::class.java)),
-                    shape(
-                        null,
-                        listOf(of(Int::class.javaPrimitiveType!!), of(String::class.java), of(String::class.java)),
-                        of(CompletableFuture::class.java),
-                    ),
-                ),
-            ),
+            query = MelodyAnchorQuery.Graph(DEVICE_RES_UTILS),
+        ),
+        MelodyAnchorSpec(
+            id = DTO_DETAIL_SOURCE,
+            host = MelodyAnchorHost.Melody,
+            feature = "detail.source_dto",
+            baselineClasses = listOf("F8.i"),
+            packages = listOf("F8"),
+            query = MelodyAnchorQuery.Graph(DTO_DETAIL_SOURCE),
+        ),
+        MelodyAnchorSpec(
+            id = DETAIL_REPOSITORY,
+            host = MelodyAnchorHost.Melody,
+            feature = "detail.repository",
+            baselineClasses = listOf("F8.b", "F8.h"),
+            packages = listOf("F8"),
+            query = MelodyAnchorQuery.Graph(DETAIL_REPOSITORY),
+            allowMultiple = true,
+        ),
+        MelodyAnchorSpec(
+            id = DOWNLOAD_REPOSITORY,
+            host = MelodyAnchorHost.Melody,
+            feature = "download.repository",
+            baselineClasses = listOf("J8.a"),
+            packages = listOf("J8"),
+            query = MelodyAnchorQuery.Graph(DOWNLOAD_REPOSITORY),
+            allowAbstract = true,
         ),
         MelodyAnchorSpec(
             id = SETTINGS_PODS_DATA_MANAGER,
@@ -515,7 +460,7 @@ internal object MelodyAnchorCatalog {
             // `E2.b` still exists in the APK, but it is now unrelated to the headset whitelist.
             baselineClasses = listOf("O3.b"),
             packages = listOf("O3"),
-            query = MelodyAnchorQuery.MethodName("c", 1),
+            query = MelodyAnchorQuery.Graph(SETTINGS_PODS_DATA_MANAGER),
         ),
         MelodyAnchorSpec(
             id = SETTINGS_DEVICE_DETAIL,
@@ -525,9 +470,53 @@ internal object MelodyAnchorCatalog {
             // lifecycle rather than the whitelist predicate lets the entry be built dynamically.
             baselineClasses = listOf("com.oplus.wirelesssettings.bluetooth.B"),
             packages = listOf("com.oplus.wirelesssettings.bluetooth"),
-            query = MelodyAnchorQuery.MethodSignature("onResume", emptyList(), of(Void.TYPE)),
+            query = MelodyAnchorQuery.Graph(SETTINGS_DEVICE_DETAIL),
             methodAnchor = true,
         ),
+    )
+
+    /** Complete role contract for cache validation and the two independent DEX readers. */
+    val roles: Map<String, Set<String>> = mapOf(
+        TRANSPORT_CLIENT to setOf("target"),
+        TRANSPORT_WRITE to setOf("target"),
+        REDIRECT_V0 to setOf("target"),
+        REDIRECT_V0_RESULT to setOf("setAddress", "setStatus", "status", "address"),
+        REDIRECT_SETGATE to setOf("target"),
+        REDIRECT_PROVIDER to setOf("target"),
+        PANEL_GROUP_OBSERVER to setOf("changed", "capture", "registration"),
+        PANEL_DEVICE_CONTROL_WIDGET to setOf("bind", "label"),
+        PANEL_PREFERENCE_CATEGORY to setOf("onAttached"),
+        PANEL_COUI_MENU_PREFERENCE to setOf("entries", "values", "value"),
+        BTSDK_DEVICE_INFO_MANAGER to setOf("create", "findByAddress", "checkGet", "getOrGenerate", "addWithProductId", "addAddressWithProductId", "setProductId", "updateStateC", "updateStateE"),
+        BTSDK_DEVICE_INFO to setOf("getDeviceAddress"),
+        BTSDK_NOISE_INFO to setOf("index", "set"),
+        DTO_EARPHONE to setOf("getMacAddress"),
+        PROVIDER_ALIVE to setOf("target"),
+        PROVIDER_BATTERY to setOf("target"),
+        PROVIDER_MY_DEVICE to setOf("target"),
+        DTO_WHITELIST_CONFIG to setOf("function", "parse"),
+        DTO_WHITELIST_CONTENT to setOf("getWhiteList"),
+        WHITELIST_REPO_MAPPER to setOf("liveData", "map", "apply"),
+        WHITELIST_REPO_IMPL to setOf("byMac", "byIdName"),
+        WHITELIST_UTILS to setOf("byProduct", "byDevice"),
+        CARD_SENDER to setOf("push"),
+        CARD_VO to setOf("enabled", "transparent", "close", "anc"),
+        CARD_MENU_BUILDER to setOf("build", "restore"),
+        CARD_MENU_SDK_MANAGER to setOf("find", "add", "update"),
+        CARD_WIDGET_PROVIDER to setOf("target", "observe", "create"),
+        ANC_REFRESH_ITEM to setOf("changed", "vo"),
+        ANC_REFRESH_ONE_SPACE to setOf("refresh", "vo", "mode", "menu"),
+        ANC_REFRESH_VO to setOf("support", "index"),
+        EARPHONE_REPOSITORY to setOf("current", "instance", "raw", "derived", "stream", "active"),
+        DETAIL_IMAGE_PLACEHOLDER to setOf("target", "image", "loading", "vm"),
+        ONESPACE_IMAGE_PLACEHOLDER to setOf("target", "image", "vm", "getVm"),
+        DETAIL_HEADER_BIND to setOf("target"),
+        DEVICE_RES_UTILS to setOf("box_image_str_outer", "box_image_str_inner", "box_image_future"),
+        DTO_DETAIL_SOURCE to setOf("setProductId", "setColorId", "setPicFilePath", "getPicFilePath", "getWebpFilePath", "getModelFilePath"),
+        DETAIL_REPOSITORY to setOf("cached", "defaultSource", "modelSource"),
+        DOWNLOAD_REPOSITORY to setOf("controlSource"),
+        SETTINGS_PODS_DATA_MANAGER to setOf("factory", "check", "rows"),
+        SETTINGS_DEVICE_DETAIL to setOf("target"),
     )
 
     private val byId: Map<String, MelodyAnchorSpec> = all.associateBy { it.id }
@@ -579,6 +568,9 @@ internal object MelodyAnchorCatalog {
         ONESPACE_IMAGE_PLACEHOLDER to "OneSpace 占位图",
         DETAIL_HEADER_BIND to "详情页头图绑定",
         DEVICE_RES_UTILS to "设备卡片图标资源",
+        DTO_DETAIL_SOURCE to "详情页头图数据对象",
+        DETAIL_REPOSITORY to "详情页头图资源仓库",
+        DOWNLOAD_REPOSITORY to "控件资源下载仓库",
         SETTINGS_PODS_DATA_MANAGER to "蓝牙设置页“耳机功能”入口",
         SETTINGS_DEVICE_DETAIL to "蓝牙设备详情页动态入口",
     )

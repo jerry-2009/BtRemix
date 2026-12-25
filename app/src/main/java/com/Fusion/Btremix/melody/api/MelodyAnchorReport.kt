@@ -28,6 +28,7 @@ enum class MelodyAnchorLevel(val wire: String) {
 
     /** Located by a DexKit scan of the recorded packages. */
     Dexkit("dexkit"),
+    Manifest("manifest"),
 
     /** Taken from the persisted report written for the same install fingerprint. */
     Cache("cache"),
@@ -46,6 +47,8 @@ data class MelodyAnchorEntry(
     val className: String?,
     val methodName: String?,
     val level: MelodyAnchorLevel,
+    val members: Map<String, String> = emptyMap(),
+    val candidates: Int = if (className == null) 0 else 1,
 ) {
     val missing: Boolean get() = level == MelodyAnchorLevel.Missing
 }
@@ -81,11 +84,11 @@ data class MelodyAnchorReport(
     companion object {
 
         /**
-         * Report schema. Bumped to 2 when the resolver switched from a package-scoped allow-list to a
+         * Report schema. Version 3 includes role descriptors. Version 2 was introduced when the resolver switched from a package-scoped allow-list to a
          * global shape match: the v1 reports written by the first deployment contain `missing` rows for
          * anchors that were never actually gone, and they must not be reused as a fast path.
          */
-        const val SCHEMA: Int = 2
+        const val SCHEMA: Int = 3
 
         /**
          * Merges one process report into [existing], replacing that process' entry. A changed
@@ -126,6 +129,8 @@ data class MelodyAnchorReport(
                                         "class" to (entry.className?.let { JsonValue.StringValue(it) } ?: JsonValue.NullValue),
                                         "method" to (entry.methodName?.let { JsonValue.StringValue(it) } ?: JsonValue.NullValue),
                                         "level" to JsonValue.StringValue(entry.level.wire),
+                                        "members" to JsonValue.Object(entry.members.mapValues { JsonValue.StringValue(it.value) }.toMap(linkedMapOf())),
+                                        "candidates" to JsonValue.NumberValue(entry.candidates.toString()),
                                     )
                                 },
                             ),
@@ -136,12 +141,12 @@ data class MelodyAnchorReport(
         )
 
         /** Decodes [text]; `null` when it is blank, malformed, or missing a required field. */
-        fun decode(text: String?): MelodyAnchorReport? {
+        fun decode(text: String?, acceptLegacyBroadcast: Boolean = false): MelodyAnchorReport? {
             val trimmed = text?.trim().orEmpty()
             if (trimmed.isEmpty()) return null
             val root = runCatching { JsonParser.parse(trimmed) as? JsonValue.Object }.getOrNull() ?: return null
             val schema = (root.values["schema"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
-            if (schema != SCHEMA) return null
+            if (schema != SCHEMA && !(acceptLegacyBroadcast && schema == 2)) return null
             val installId = root.string("installId") ?: return null
             val hostPackage = root.string("hostPackage") ?: return null
             val version = root.string("version")
@@ -157,6 +162,11 @@ data class MelodyAnchorReport(
                         className = entry.string("class"),
                         methodName = entry.string("method"),
                         level = level,
+                        members = (entry.values["members"] as? JsonValue.Object)?.values.orEmpty().mapNotNull { (role, value) ->
+                            (value as? JsonValue.StringValue)?.value?.let { role to it }
+                        }.toMap(),
+                        candidates = (entry.values["candidates"] as? JsonValue.NumberValue)?.raw?.toIntOrNull()
+                            ?: if (level == MelodyAnchorLevel.Missing) 0 else 1,
                     )
                 }
                 if (anchors.isEmpty()) return@mapNotNull null
@@ -198,12 +208,12 @@ object MelodyAnchorBroadcast {
     const val EXTRA_ANCHORS: String = "anchors"
 
     /** Bumped whenever the payload shape changes; the receiver ignores unknown versions. */
-    const val PROTOCOL: Int = 1
+    const val PROTOCOL: Int = 2
 
     /** Host packages allowed to send [ACTION]; anything else is ignored. */
     val TRUSTED_HOSTS: Set<String> = setOf("com.oplus.melody", "com.oplus.wirelesssettings")
 
-    fun isCompatible(protocol: Int): Boolean = protocol == PROTOCOL
+    fun isCompatible(protocol: Int): Boolean = protocol == PROTOCOL || protocol == 1
 
     /**
      * A resolved anchor class has to be a *relocatable host* class.
@@ -232,7 +242,7 @@ object MelodyAnchorBroadcast {
 
     /** Decodes the `anchors` extra; `null` when the payload is missing or malformed. */
     fun decodeProcess(text: String?): MelodyAnchorProcessReport? =
-        MelodyAnchorReport.decode(text)?.processes?.firstOrNull()
+        MelodyAnchorReport.decode(text, acceptLegacyBroadcast = true)?.processes?.firstOrNull()
 
     /** Packages that are never a Melody anchor: the platform, the stdlib and bundled third-party libs. */
     private val PLATFORM_PREFIXES: List<String> = listOf(

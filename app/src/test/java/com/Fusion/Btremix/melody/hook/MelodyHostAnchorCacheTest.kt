@@ -28,7 +28,7 @@ class MelodyHostAnchorCacheTest {
     private fun sampleReport(processName: String = "com.oplus.melody") = MelodyAnchorProcessReport(
         processName = processName,
         anchors = listOf(
-            MelodyAnchorEntry("redirect.v0", "com.oplus.melody.model.repository.earphone.J", "v0", MelodyAnchorLevel.Baseline),
+            MelodyAnchorEntry("redirect.v0", "com.oplus.melody.model.repository.earphone.J", "v0", MelodyAnchorLevel.Dexkit, mapOf("target" to "Lsample;->v0()V"), 2),
             MelodyAnchorEntry("panel.group_observer", null, null, MelodyAnchorLevel.Missing),
         ),
     )

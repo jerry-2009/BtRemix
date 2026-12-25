@@ -5,15 +5,12 @@ import com.Fusion.Btremix.melody.api.MelodyAncPolicy
 import com.Fusion.Btremix.melody.api.MelodyAncRedirectPolicy
 import com.Fusion.Btremix.melody.api.MelodyBridgeResult
 import com.Fusion.Btremix.melody.api.MelodyMac
-import com.Fusion.Btremix.melody.hook.MelodyAnchorResolver
 import com.Fusion.Btremix.melody.hook.MelodyAnchorSession
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.Reflect
 import com.Fusion.Btremix.melody.hook.bridge.MelodyBridgeClients
 import com.Fusion.Btremix.melody.hook.anchor.MelodyAnchorCatalog
 import io.github.libxposed.api.XposedInterface
-import java.lang.reflect.Method
-import java.lang.reflect.ParameterizedType
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,28 +33,20 @@ internal class MelodyAncRedirectInjection(
     private val module: XposedInterface,
     private val log: MelodyLog,
     private val loader: ClassLoader,
-    /** `ApplicationInfo.sourceDir` of the host, used only by the DexKit fallback. */
-    private val hostApkPath: String?,
 ) {
 
     fun install() {
-        val anchors = MelodyAnchorResolver(log, loader, hostApkPath).resolveAll(
-            hook = HOOK,
-            baselineClasses = BASELINE_CLASSES,
-            packages = listOf(PACKAGE),
-            methodName = METHOD,
-            params = PARAMS,
-            returnType = CompletableFuture::class.java,
-        )
+        val anchors = MelodyAnchorSession.anchors(MelodyAnchorCatalog.REDIRECT_V0, loader)
         if (anchors.isEmpty()) return
         val dispatchLog = MelodyGroupLog { name, fields -> log.event(name, *fields.toTypedArray()) }
         for (anchor in anchors) {
+            val target = anchor.method ?: continue
             val dispatcher = MelodyAncRedirectDispatcher(
-                host = BridgeHost(anchor.method, loader, hostApkPath, log),
+                host = BridgeHost(loader, log),
                 log = dispatchLog,
                 source = SOURCE,
             )
-            module.hook(anchor.method).intercept(XposedInterface.Hooker { chain ->
+            module.hook(target).intercept(XposedInterface.Hooker { chain ->
                 val index = (chain.args.getOrNull(0) as? Number)?.toInt()
                 if (index == null) {
                     chain.proceed()
@@ -69,7 +58,7 @@ internal class MelodyAncRedirectInjection(
                 "melody.anchor.hooked",
                 "hook" to HOOK,
                 "class" to anchor.clazz.name,
-                "method" to anchor.method.name,
+                "method" to target.name,
             )
         }
     }
@@ -77,20 +66,6 @@ internal class MelodyAncRedirectInjection(
     private companion object {
         const val HOOK = "redirect.v0"
         const val SOURCE = "v0"
-        const val PACKAGE = "com.oplus.melody.model.repository.earphone"
-        const val METHOD = "v0"
-        /**
-         * Both concrete implementations of the abstract `earphone/b;->v0` contract recorded for 17.6.3
-         * (`EarphoneRepositoryClientImpl` serves `:fg`, `J` serves the main process). Hooking only the
-         * client left the whole main process - `setgate`, the desktop card, XiaoBu - on the official
-         * path, which is exactly the "OneSpace click does nothing" failure. A missing baseline makes the
-         * resolver run its DexKit level, so a renamed pair is still picked up.
-         */
-        val BASELINE_CLASSES: List<String> = listOf(
-            "$PACKAGE.EarphoneRepositoryClientImpl",
-            "$PACKAGE.J",
-        )
-        val PARAMS: Array<Class<*>> = arrayOf(Int::class.javaPrimitiveType!!, String::class.java)
     }
 }
 
@@ -247,9 +222,7 @@ internal class MelodyAncRedirectDispatcher(
 
 /** Production [MelodyAncRedirectHost]: wraps the shared bridge client and the return-value reflection. */
 private class BridgeHost(
-    private val method: Method,
     private val loader: ClassLoader,
-    private val hostApkPath: String?,
     private val log: MelodyLog,
 ) : MelodyAncRedirectHost {
 
@@ -276,7 +249,7 @@ private class BridgeHost(
     ): Any? {
         // Probe the return value first: an unbuildable DTO must fall back to the official path *before*
         // any write happens (otherwise we would write once and let the host write again).
-        val dtoClass = MelodyAncStateDto.resolve(method, loader, hostApkPath) ?: return null
+        val dtoClass = MelodyAncStateDto.resolve(loader) ?: return null
         if (MelodyAncStateDto.create(dtoClass, rawMac, MelodyBridgeResult.OK) == null) return null
 
         val future = CompletableFuture<Any?>()
@@ -311,25 +284,11 @@ private class BridgeHost(
  */
 private object MelodyAncStateDto {
 
-    const val PACKAGE = "com.oplus.melody.model.repository.earphone"
-    const val BASELINE_CLASS = "$PACKAGE.O"
-    const val STATUS_ACCESSOR = "getSetCommandStatus"
     const val ADDRESS_SETTER = "setAddress"
     const val STATUS_SETTER = "setSetCommandStatus"
 
-    fun resolve(method: Method, loader: ClassLoader, hostApkPath: String?): Class<*>? {
-        // 1. The method's own generic return type `CompletableFuture<O>`, when the host kept the
-        //    signature attribute (the most precise answer).
-        ((method.genericReturnType as? ParameterizedType)?.actualTypeArguments?.firstOrNull() as? Class<*>)
-            ?.let { return it }
-        // 2. The DTO lives in the same package as the intercepted implementation in 17.6.3.
-        val pkg = method.declaringClass.name.substringBeforeLast('.', "")
-        if (pkg.isNotEmpty()) Reflect.loadClass("$pkg.O", loader)?.let { return it }
-        // 3. The catalog anchor resolved by the DTO's own accessor, so a renamed class is still found.
-        MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.REDIRECT_V0_RESULT, loader)?.let { return it }
-        // 4. Recorded baseline class name.
-        return Reflect.loadClass(BASELINE_CLASS, loader)
-    }
+    fun resolve(loader: ClassLoader) =
+        MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.REDIRECT_V0_RESULT, loader)
 
     fun create(clazz: Class<*>, mac: String, status: Int): Any? {
         runCatching {

@@ -65,7 +65,7 @@ class MelodyBridgeEntry : XposedModule() {
             log.event("melody.scope.skipped", "package" to packageName)
             return
         }
-        val processName = runCatching { param.applicationInfo.processName }.getOrNull()
+        val processName = actualProcess ?: runCatching { param.applicationInfo.processName }.getOrNull()
         log.event(
             "melody.scope.loaded",
             "stage" to "package",
@@ -155,8 +155,7 @@ class MelodyBridgeEntry : XposedModule() {
         val computed = MelodyInstallId.of(applicationInfo)
         val hasOverride = MelodyHostGateOverrides.installId != null
         val installId = MelodyHostGateOverrides.installId ?: computed
-        val processName = runCatching { applicationInfo?.processName }.getOrNull()
-            ?: runCatching { param.applicationInfo.processName }.getOrNull()
+        val processName = actualProcess ?: applicationInfo?.processName
             ?: host.hostPackage
         val localCached = if (!hasOverride) {
             MelodyHostAnchorCache.read(dataDirs, host, processName, installId)
@@ -169,7 +168,6 @@ class MelodyBridgeEntry : XposedModule() {
         } else {
             null
         }
-        val sameInstall = persisted?.takeIf { it.installId == installId && it.hostPackage == host.hostPackage }
         if (localCached == null && persisted != null && persisted.installId != installId) {
             log.event(
                 "melody.host.update",
@@ -186,7 +184,7 @@ class MelodyBridgeEntry : XposedModule() {
                 processName = processName,
                 host = host,
                 installId = installId,
-                cached = localCached ?: sameInstall?.process(processName),
+                cached = localCached,
                 apkPath = applicationInfo?.sourceDir,
             )
         }.onFailure { log.warn("melody.anchor.session_failed", it) }

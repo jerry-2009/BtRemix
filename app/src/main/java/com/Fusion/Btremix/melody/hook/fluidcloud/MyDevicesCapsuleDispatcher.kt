@@ -9,6 +9,16 @@ class MyDevicesCapsuleDispatcher(
     private val action: () -> Class<*>,
     private val context: Any,
 ) {
+    private val string = String::class.java
+    private val flag = Boolean::class.javaPrimitiveType!!
+    private val signature = arrayOf(string, string, string, IntArray::class.java, flag)
+    internal val showMethod = helper.declaredMethods.singleOrNull {
+        it.parameterTypes.contentEquals(arrayOf(*signature, flag)) && it.returnType in listOf(Void.TYPE, flag)
+    }
+    private val jsonMethod = helper.declaredMethods.singleOrNull {
+        it.parameterTypes.contentEquals(signature) && it.returnType == string
+    }
+
     @Volatile var captured: Any? = null
 
     private fun instance(type: Class<*>): Any {
@@ -33,17 +43,21 @@ class MyDevicesCapsuleDispatcher(
     }
 
     fun dispatch(mode: Int, mac: String, model: String, name: String, battery: IntArray): Boolean {
-        val target = captured ?: instance(helper).also { captured = it }
-        val string = String::class.java
-        val signature = arrayOf(string, string, string, IntArray::class.java, Boolean::class.javaPrimitiveType!!)
-        runCatching { helper.getDeclaredField("b").apply { isAccessible = true }.setLong(target, 0L) }
+        if (showMethod == null && jsonMethod == null) return false
+        val target = captured ?: runCatching { instance(helper) }.getOrNull()?.also { captured = it } ?: return false
+        runCatching {
+            helper.declaredFields.singleOrNull {
+                it.type == Long::class.javaPrimitiveType && !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                    !java.lang.reflect.Modifier.isFinal(it.modifiers)
+            }?.apply { isAccessible = true }?.setLong(target, 0L)
+        }
         fun show() = runCatching {
-            helper.getDeclaredMethod("f", *signature, Boolean::class.javaPrimitiveType!!)
+            (showMethod ?: return@runCatching false)
                 .apply { isAccessible = true }.invoke(target, mac, model, name, battery, false, false) != false
         }.getOrDefault(false)
 
         fun update() = runCatching {
-            val json = helper.getDeclaredMethod("b", *signature).apply { isAccessible = true }
+            val json = (jsonMethod ?: return@runCatching false).apply { isAccessible = true }
                 .invoke(target, mac, model, name, battery, false)?.toString()?.takeIf { it.isNotBlank() }
                 ?: return@runCatching false
             val type = action()

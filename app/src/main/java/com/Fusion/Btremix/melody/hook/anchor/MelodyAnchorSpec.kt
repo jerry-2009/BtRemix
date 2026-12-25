@@ -47,6 +47,10 @@ internal data class MelodyMethodShape(
 
 /** How a DexKit scan locates the class. */
 internal sealed interface MelodyAnchorQuery {
+    data class Graph(val id: String, val resource: String? = null, val revision: Int = 4) : MelodyAnchorQuery
+    data class ManifestComponent(val key: String) : MelodyAnchorQuery
+    data class Fallback(val queries: List<MelodyAnchorQuery>) : MelodyAnchorQuery
+
 
     /**
      * Match the class declaring a method with exactly [params] and [returnType]. A `null` entry is a

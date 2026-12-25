@@ -16,6 +16,9 @@ object MelodyFileArtworkPolicy {
     const val FILE_PREFIX: String = "btremix_icon_"
     const val FILE_SUFFIX: String = ".png"
     const val FILE_PROVIDER_SUFFIX: String = ".fileProvider"
+    const val CONTROL_DIR_PREFIX: String = "btremix_control_"
+    const val CONTROL_CONFIG_FILE: String = "config.json"
+    const val CONTROL_ICON_FILE: String = "icon.png"
 
     val GRANT_PACKAGES: List<String> = listOf(
         "com.heytap.mydevices",
@@ -51,6 +54,43 @@ object MelodyFileArtworkPolicy {
         if (name.contains('/') || name.contains('\\') || name.contains("..")) return false
         val hashPart = name.substring(prefix.length, name.length - FILE_SUFFIX.length)
         return HEX8_REGEX.matches(hashPart)
+    }
+
+    fun hash8OfManagedExportFileName(name: String, mac: String): String? {
+        if (!isManagedExportFileName(name, mac)) return null
+        val prefix = filePrefixForMac(mac)
+        return name.substring(prefix.length, name.length - FILE_SUFFIX.length)
+    }
+
+    fun controlDirPrefixForMac(mac: String): String =
+        "$CONTROL_DIR_PREFIX${MelodyArtworkContract.compactMac(mac)}_"
+
+    fun controlDirName(mac: String, sha256Hex8: String): String =
+        "${controlDirPrefixForMac(mac)}${sha256Hex8.lowercase()}"
+
+    fun isManagedControlDirName(name: String, mac: String): Boolean {
+        if (!MelodyMac.isMacAddress(mac)) return false
+        val prefix = controlDirPrefixForMac(mac)
+        if (!name.startsWith(prefix)) return false
+        if (name.contains('/') || name.contains('\\') || name.contains("..")) return false
+        val hashPart = name.substring(prefix.length)
+        return HEX8_REGEX.matches(hashPart)
+    }
+
+    fun buildControlConfigJson(iconFileName: String = CONTROL_ICON_FILE): String {
+        val safeName = if (
+            iconFileName.isNotBlank() &&
+            !iconFileName.contains('/') &&
+            !iconFileName.contains('\\') &&
+            !iconFileName.contains('"') &&
+            !iconFileName.contains("..")
+        ) {
+            iconFileName
+        } else {
+            CONTROL_ICON_FILE
+        }
+        val entry = """{"path":"$safeName"}"""
+        return """{"detailImageRes":$entry,"boxImageRes":$entry,"capsuleImageRes":$entry,"leftImageRes":$entry,"rightImageRes":$entry}"""
     }
 
     fun buildFallbackFileProviderUri(hostPackage: String, fileName: String): String =

@@ -105,10 +105,7 @@ internal class MelodyAncRefreshInjection(
 
     private fun hookDetailItem(): Boolean {
         val cls = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.ANC_REFRESH_ITEM, loader) ?: return false
-        val vo = voClass ?: return false
-        val method = Reflect.findMethod(cls, ITEM_METHOD, arrayOf(vo))
-            ?: Reflect.findUniqueMethodByParams(cls, arrayOf(vo))
-            ?: return false
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.ANC_REFRESH_ITEM, "changed") ?: return false
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
             val result = chain.proceed()
             // The host calls this once per data dispatch, which is exactly when the item becomes live.
@@ -132,7 +129,7 @@ internal class MelodyAncRefreshInjection(
 
     private fun hookOneSpace(): Boolean {
         val cls = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, loader) ?: return false
-        val update = Reflect.findMethod(cls, ONE_SPACE_UPDATE, emptyArray()) ?: return false
+        val update = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, "refresh") ?: return false
         module.hook(update).intercept(XposedInterface.Hooker { chain ->
             val result = chain.proceed()
             runCatching {
@@ -278,12 +275,12 @@ internal class MelodyAncRefreshInjection(
                 for (reference in snapshot(detailItems)) {
                     val item = reference.get() ?: continue
                     if (macFor(item, managedSet) != mac) continue
-                    if (refreshDetailItem(item, index)) changed++
+                    if (runCatching { refreshDetailItem(item, index) }.getOrDefault(false)) changed++
                 }
                 for (reference in snapshot(oneSpaceFragments)) {
                     val fragment = reference.get() ?: continue
                     if (macFor(fragment, managedSet) != mac) continue
-                    if (refreshOneSpace(fragment, mac, index)) changed++
+                    if (runCatching { refreshOneSpace(fragment, mac, index) }.getOrDefault(false)) changed++
                 }
             }
             // The device-centre card's row is stored in the SDK repository; replay the host's own
@@ -315,7 +312,7 @@ internal class MelodyAncRefreshInjection(
         val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
         var posted = 0
         for (name in LIVE_DATA_METHODS) {
-            val method = Reflect.findMethod(repoClass, name, arrayOf(String::class.java)) ?: continue
+            val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.EARPHONE_REPOSITORY, name) ?: continue
             val live = runCatching {
                 method.isAccessible = true
                 method.invoke(repo, mac)
@@ -331,7 +328,7 @@ internal class MelodyAncRefreshInjection(
         val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
         var posted = 0
         for (name in ACTIVE_LIVE_DATA_METHODS) {
-            val method = Reflect.findNoArgMethod(repoClass, name) ?: continue
+            val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.EARPHONE_REPOSITORY, name) ?: continue
             val live = runCatching {
                 method.isAccessible = true
                 method.invoke(repo)
@@ -460,7 +457,7 @@ internal class MelodyAncRefreshInjection(
     }
 
     private fun repoInstance(repoClass: Class<*>): Any? = runCatching {
-        val instance = Reflect.findNoArgMethod(repoClass, REPO_INSTANCE) ?: return null
+        val instance = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.EARPHONE_REPOSITORY, "instance") ?: return null
         instance.isAccessible = true
         instance.invoke(null)
     }.getOrNull()
@@ -470,27 +467,27 @@ internal class MelodyAncRefreshInjection(
      * child item's `c(vo)`, so mutating the VO's index and re-dispatching is the host's own refresh path.
      */
     private fun refreshDetailItem(item: Any, index: Int): Boolean {
-        val vo = Reflect.readField(item, VO_FIELD_ITEM) ?: return false
-        if (Reflect.readField(vo, VO_FIELD_INDEX) as? Int == index) return false
-        if (!Reflect.writeField(vo, arrayOf(VO_FIELD_INDEX), index)) return false
-        Reflect.invokeSingleArg(item, ITEM_METHOD, vo)
+        val vo = MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_ITEM, "vo")?.get(item) ?: return false
+        if (MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_VO, "index")?.getInt(vo) == index) return false
+        MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_VO, "index")?.setInt(vo, index) ?: return false
+        MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.ANC_REFRESH_ITEM, "changed")?.invoke(item, vo)
         return true
     }
 
-    /** OneSpace keeps its VO in field `F`; `z()` is `updateNoiseMenuCheckState`. */
+    /** Refresh only the matched OneSpace VO and its menu. */
     private fun refreshOneSpace(fragment: Any, mac: String, index: Int): Boolean {
-        val existing = Reflect.readField(fragment, VO_FIELD_ONE_SPACE)
+        val existing = MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, "vo")?.get(fragment)
         val vo = existing ?: buildVo(mac) ?: run {
             log.event("melody.anc.refresh.onespace", "mac" to mac, "index" to index, "vo" to false)
             return false
         }
-        val previous = Reflect.readField(vo, VO_FIELD_INDEX) as? Int
+        val previous = MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_VO, "index")?.getInt(vo)
         if (previous == index && existing != null) return false
-        if (!Reflect.writeField(vo, arrayOf(VO_FIELD_INDEX), index)) return false
-        Reflect.writeField(fragment, arrayOf(VO_FIELD_ONE_SPACE), vo)
+        MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_VO, "index")?.setInt(vo, index) ?: return false
+        MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, "vo")?.set(fragment, vo) ?: return false
         // `z()` silently returns when the parent `G` (or its `childrenMode`) is missing, in which case
         // the row would never move; report the pieces so a real device run explains the no-op.
-        val parent = Reflect.readField(fragment, VO_FIELD_ONE_SPACE_PARENT)
+        val parent = MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, "mode")?.get(fragment)
         val children = parent?.let { Reflect.call(it, "getChildrenMode") } as? List<*>
         log.event(
             "melody.anc.refresh.onespace",
@@ -498,11 +495,11 @@ internal class MelodyAncRefreshInjection(
             "index" to index,
             "previous" to previous,
             "built" to (existing == null),
-            "menu" to (Reflect.readField(fragment, VO_FIELD_ONE_SPACE_MENU) != null),
+            "menu" to (MelodyAnchorSession.memberField(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, "menu")?.get(fragment) != null),
             "parent" to (parent != null),
             "children" to (children?.size ?: -1),
         )
-        val update = Reflect.findNoArgMethod(fragment.javaClass, ONE_SPACE_UPDATE) ?: return false
+        val update = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.ANC_REFRESH_ONE_SPACE, "refresh") ?: return false
         return runCatching {
             update.isAccessible = true
             update.invoke(fragment)
@@ -514,24 +511,8 @@ internal class MelodyAncRefreshInjection(
         val cls = voClass ?: return null
         val repoClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.EARPHONE_REPOSITORY, loader) ?: return null
         val repo = repoInstance(repoClass) ?: return null
-        val dto = callStringArgReturning(repo, DTO_CLASS, mac) ?: return null
+        val dto = runCatching { MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.EARPHONE_REPOSITORY, "current")?.invoke(repo, mac) }.getOrNull() ?: return null
         return Reflect.newInstanceArgs(cls, dto.javaClass to dto)
-    }
-
-    private fun callStringArgReturning(target: Any, returnClassName: String, arg: String): Any? {
-        val expected = Reflect.loadClass(returnClassName, loader) ?: return null
-        for (owner in Reflect.hierarchyOf(target.javaClass)) {
-            for (method in runCatching { owner.declaredMethods }.getOrNull().orEmpty()) {
-                if (method.parameterTypes.size != 1 || method.parameterTypes[0] != String::class.java) continue
-                if (!expected.isAssignableFrom(method.returnType)) continue
-                val result = runCatching {
-                    method.isAccessible = true
-                    method.invoke(target, arg)
-                }.getOrNull() ?: continue
-                return result
-            }
-        }
-        return null
     }
 
     /**
@@ -566,24 +547,14 @@ internal class MelodyAncRefreshInjection(
     private companion object {
         const val HOOK = "inject.anc_refresh"
         const val ITEM_CLASS = "com.oplus.melody.ui.component.detail.noisereduction.NoiseReductionItem"
-        const val ITEM_METHOD = "onEarphoneDataChanged"
-        const val ONE_SPACE_CLASS = "com.oplus.melody.onespace.b"
-        const val ONE_SPACE_UPDATE = "z"
         const val VO_CLASS = "Ba.z"
-        const val VO_FIELD_ITEM = "mNoiseReductionVO"
-        const val VO_FIELD_ONE_SPACE = "F"
-        const val VO_FIELD_ONE_SPACE_PARENT = "G"
-        const val VO_FIELD_ONE_SPACE_MENU = "w"
-        const val VO_FIELD_INDEX = "mCurrentNoiseReductionModeIndex"
-        const val REPO_CLASS = "com.oplus.melody.model.repository.earphone.b"
-        const val REPO_INSTANCE = "I"
         const val DTO_CLASS = "com.oplus.melody.model.repository.earphone.EarphoneDTO"
         /** The DTO's own real noise field; [projectedCopy] stamps it so the host's dedupe lets the post through. */
         const val FIELD_NOISE_INDEX = "noiseReductionModeIndex"
         const val CARD_PROVIDER_CLASS = "com.oplus.melody.card.MelodyCardWidgetProvider"
 
         /** Per-MAC `LiveData` getters recorded for the repository's earphone DTO (17.6.3). */
-        val LIVE_DATA_METHODS = listOf("A", "L", "x")
+        val LIVE_DATA_METHODS = listOf("raw", "stream", "derived")
 
         /**
          * No-argument `LiveData` getters recorded for the *active* earphone (17.6.3): `p()` is what
@@ -591,7 +562,7 @@ internal class MelodyAncRefreshInjection(
          * modules and `EarphoneControlProvider` observe. Kept to the one accessor with hard evidence -
          * re-posting an unrelated "command result" LiveData could re-trigger its consumers.
          */
-        val ACTIVE_LIVE_DATA_METHODS = listOf("p")
+        val ACTIVE_LIVE_DATA_METHODS = listOf("active")
 
         /** Coalesces a burst of pushes (the host pushes several per write) into one main-thread pass. */
         const val DEBOUNCE_MS = 200L

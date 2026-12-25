@@ -87,6 +87,7 @@ dependencies {
     // Host (com.oplus.melody) class lookup for R8-renamed anchors; used from M1 onwards.
     implementation(libs.dexkit)
     testImplementation(libs.junit)
+    testImplementation("org.smali:dexlib2:2.5.2")
     testImplementation(project(":tools:btxc"))
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -103,6 +104,9 @@ tasks.withType<Test>().configureEach {
     if (javaLauncher.get().metadata.languageVersion.asInt() >= 24) {
         jvmArgs("--enable-native-access=ALL-UNNAMED")
     }
+    inputs.files(rootProject.fileTree("../extra") {
+        include("无线耳机_17.6.3.apk", "无线耳机_17.8.1.apk")
+    })
     inputs.dir(rootProject.file("packs/examples/sandbox-earbuds"))
     inputs.dir(rootProject.file("packs/cleer.arc3"))
     inputs.dir(rootProject.file("packs/drivers"))

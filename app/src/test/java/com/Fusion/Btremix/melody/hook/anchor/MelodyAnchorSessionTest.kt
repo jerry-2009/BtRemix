@@ -25,6 +25,11 @@ class MelodyAnchorSessionTest {
             return answers[spec.id].orEmpty()
         }
 
+        override fun symbols(spec: MelodyAnchorSpec): List<SymbolBundle> {
+            calls++
+            return emptyList()
+        }
+
         override fun close() = Unit
     }
 
@@ -205,15 +210,15 @@ class MelodyAnchorSessionTest {
      * `i9.c`, `Ba.z`, `n7.e$a`), which the first M6 cut rejected with its `com.oplus.` allow list.
      */
     @Test
-    fun shortPackageBaseline_isAccepted() {
+    fun shortPackageBaseline_evenMatchingSignatureRequiresEvidence() {
         MelodyAnchorSession.beginForTest(
             specs = listOf(spec("a", listOf("c7.b"), methodName = "o", methodAnchor = true)),
             loader = javaClass.classLoader,
             lookup = FakeLookup(emptyMap()),
         )
 
-        assertEquals("o", MelodyAnchorSession.anchor("a")?.method?.name)
-        assertEquals(MelodyAnchorLevel.Baseline, requireNotNull(MelodyAnchorSession.finish()).anchors.single().level)
+        assertNull(MelodyAnchorSession.anchor("a"))
+        assertEquals(MelodyAnchorLevel.Missing, requireNotNull(MelodyAnchorSession.finish()).anchors.single().level)
     }
 
     /** Same for a class name cached from a previous install (DexKit answer echoed back in the report). */
@@ -269,8 +274,9 @@ class MelodyAnchorSessionTest {
                     MelodyAnchorEntry(
                         MelodyAnchorCatalog.TRANSPORT_CLIENT,
                         "com.oplus.test.AlphaTarget",
-                        "o",
+                        "probe",
                         MelodyAnchorLevel.Dexkit,
+                        mapOf("target" to "Lcom/oplus/test/AlphaTarget;->probe(Ljava/util/UUID;)V"),
                     ),
                 ),
             ),
@@ -330,5 +336,22 @@ class MelodyAnchorSessionTest {
         val report = requireNotNull(MelodyAnchorSession.finish())
         assertEquals(2, report.anchors.size)
         assertTrue(report.anchors.all { it.level == MelodyAnchorLevel.Cache })
+    }
+
+    @Test
+    fun partialCacheAndAmbiguousGraph_neverPublishAHook() {
+        val id = MelodyAnchorCatalog.TRANSPORT_CLIENT
+        val target = requireNotNull(MelodyAnchorCatalog.spec(id))
+        val lookup = object : DexAnchorLookup by NoDexAnchorLookup {
+            override fun symbols(spec: MelodyAnchorSpec): List<SymbolBundle> = throw CandidateMismatch(2)
+        }
+        MelodyAnchorSession.beginForTest(
+            listOf(target), requireNotNull(javaClass.classLoader), lookup,
+            cached = mapOf(id to MelodyAnchorEntry(id, "c7.b", "o", MelodyAnchorLevel.Cache)),
+        )
+        assertNull(MelodyAnchorSession.anchor(id))
+        val row = requireNotNull(MelodyAnchorSession.finish()).anchors.single()
+        assertTrue(row.missing)
+        assertEquals(2, row.candidates)
     }
 }

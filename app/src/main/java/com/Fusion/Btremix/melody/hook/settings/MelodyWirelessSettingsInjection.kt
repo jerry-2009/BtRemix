@@ -76,9 +76,7 @@ internal class MelodyWirelessSettingsInjection(
     private fun injectDynamicEntry(fragment: Any?) {
         val screen = PreferenceTree.findScreen(fragment) ?: return logMissing("screen")
         val staticCategory = Reflect.callSingleArg(fragment, "findPreference", STATIC_CATEGORY_KEY)
-            ?: Reflect.readField(fragment, "d0")
         val staticRow = Reflect.callSingleArg(fragment, "findPreference", STATIC_ROW_KEY)
-            ?: Reflect.readField(fragment, "e0")
 
         val existing = findChild(screen, DYNAMIC_CATEGORY_KEY)
         if (existing != null && findChild(existing, DYNAMIC_ITEM_KEY) != null) {
@@ -139,15 +137,21 @@ internal class MelodyWirelessSettingsInjection(
      */
     private fun supportedWhitelistRow(query: String): String? {
         val manager = dataManager() ?: return null
-        if (Reflect.callSingleArg(manager, WHITELIST_METHOD, query) == true) return query
+        if (runCatching { MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.SETTINGS_PODS_DATA_MANAGER, "check")?.invoke(manager, query) }.getOrNull() == true) return query
         return looseMatch(manager, query)
     }
 
     private fun looseMatch(manager: Any?, query: String?): String? {
         if (query.isNullOrBlank()) return null
-        val rows = Reflect.readField(manager, ROWS_FIELD) as? List<*> ?: return null
+        val rows = MelodyAnchorSession.memberField(MelodyAnchorCatalog.SETTINGS_PODS_DATA_MANAGER, "rows")?.get(manager) as? List<*> ?: return null
         for (row in rows) {
-            val name = Reflect.readField(row, NAME_FIELD) as? String ?: continue
+            val name = runCatching {
+                val field = row?.javaClass?.declaredFields?.singleOrNull {
+                    it.type == String::class.java && !Modifier.isStatic(it.modifiers)
+                } ?: return@runCatching null
+                field.isAccessible = true
+                field.get(row) as? String
+            }.getOrNull() ?: continue
             if (wirelessSettingsNameMatches(query, name)) return name
         }
         return null
@@ -155,7 +159,7 @@ internal class MelodyWirelessSettingsInjection(
 
     private fun dataManager(): Any? {
         val cls = dataManagerClass ?: return null
-        val method = Reflect.findMethod(cls, DATA_MANAGER_FACTORY, emptyArray()) ?: return null
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.SETTINGS_PODS_DATA_MANAGER, "factory", cls) ?: return null
         if (!Modifier.isStatic(method.modifiers)) return null
         return runCatching { method.invoke(null) }.getOrNull()
     }
@@ -257,12 +261,6 @@ internal class MelodyWirelessSettingsInjection(
     private companion object {
         const val DETAIL_CLASS = "com.oplus.wirelesssettings.bluetooth.B"
         const val DETAIL_METHOD = "onResume"
-
-        /** `com.oplus.wirelesssettings` `O3.b` = `OplusPodsDataManager` in 17.5.17. */
-        const val DATA_MANAGER_FACTORY = "b"
-        const val WHITELIST_METHOD = "c"
-        const val ROWS_FIELD = "a"
-        const val NAME_FIELD = "a"
 
         const val STATIC_CATEGORY_KEY = "headphone_function_key"
         const val STATIC_ROW_KEY = "enter_my_bluetooth_earphone_key"

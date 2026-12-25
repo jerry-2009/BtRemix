@@ -57,6 +57,10 @@ internal class MelodyEarphoneInjection(
     /** Last skip reason per MAC, so a hot getter that cannot project yet logs once instead of per call. */
     private val lastSkip = ConcurrentHashMap<String, String>()
 
+    @Volatile
+    var colorIdHooked: Boolean = false
+        private set
+
     fun install() {
         val cls = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.DTO_EARPHONE, loader)
         if (cls == null) {
@@ -85,6 +89,16 @@ internal class MelodyEarphoneInjection(
             })
             hooked++
         }
+        val colorIdMethod = Reflect.findMethod(cls, GET_COLOR_ID, emptyArray())
+        if (colorIdMethod != null) {
+            module.hook(colorIdMethod).intercept(XposedInterface.Hooker { chain ->
+                val official = chain.proceed()
+                if (official is Int && official >= 0) return@Hooker official
+                runCatching { colorIdFallback(chain.thisObject) }.getOrNull() ?: official
+            })
+            colorIdHooked = true
+            hooked++
+        }
         log.event("melody.anchor.hooked", "hook" to "inject.header", "class" to cls.name, "getters" to hooked)
     }
 
@@ -103,6 +117,14 @@ internal class MelodyEarphoneInjection(
         val client = MelodyBridgeClients.existing() ?: return null
         if (!isManaged(client, mac)) return null
         return client.whitelistIdentityFast(mac)?.hexId?.takeIf { it.isNotBlank() }
+    }
+
+    /** Negative-only fallback for `EarphoneDTO.getColorId()` so DetailMainViewModel triggers upstream source loading. */
+    private fun colorIdFallback(target: Any?): Int? {
+        val mac = macOf(target) ?: return null
+        val client = MelodyBridgeClients.existing() ?: return null
+        if (!isManaged(client, mac) || !client.hasIconFast(mac)) return null
+        return DEFAULT_COLOR_ID
     }
 
     /**
@@ -188,6 +210,8 @@ internal class MelodyEarphoneInjection(
     private companion object {
         const val DTO_CLASS = "com.oplus.melody.model.repository.earphone.EarphoneDTO"
         const val GET_PRODUCT_ID = "getProductId"
+        const val GET_COLOR_ID = "getColorId"
+        const val DEFAULT_COLOR_ID = 0
 
         /** Same window M3.4 uses: long enough to cover a burst of getter calls, short enough to notice a pairing. */
         const val MANAGED_TTL_MS = 2_000L

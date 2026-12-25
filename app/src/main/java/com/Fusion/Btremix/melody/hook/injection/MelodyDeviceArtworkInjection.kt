@@ -105,13 +105,11 @@ internal class MelodyDeviceArtworkInjection(
             log.event("melody.anchor.missing", "hook" to HOOK, "class" to RES_UTILS_CLASS)
             return
         }
-        val sig = arrayOf(Int::class.javaPrimitiveType!!, String::class.java, String::class.java)
         var hookedCount = 0
 
-        for (methodName in BOX_IMAGE_STRING_METHODS) {
-            val method = runCatching { resClass.getDeclaredMethod(methodName, *sig) }
-                .onSuccess { runCatching { it.isAccessible = true } }
-                .getOrNull() ?: continue
+        for (role in listOf("box_image_str_outer", "box_image_str_inner")) {
+            val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.DEVICE_RES_UTILS, role) ?: continue
+            val methodName = method.name
             if (method.returnType != String::class.java) continue
             module.hook(method).intercept(XposedInterface.Hooker { chain ->
                 val replaced = runCatching {
@@ -144,9 +142,7 @@ internal class MelodyDeviceArtworkInjection(
             )
         }
 
-        val futureMethod = runCatching { resClass.getDeclaredMethod(BOX_IMAGE_FUTURE_METHOD, *sig) }
-            .onSuccess { runCatching { it.isAccessible = true } }
-            .getOrNull()
+        val futureMethod = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.DEVICE_RES_UTILS, "box_image_future")
         if (futureMethod != null && CompletableFuture::class.java.isAssignableFrom(futureMethod.returnType)) {
             module.hook(futureMethod).intercept(XposedInterface.Hooker { chain ->
                 val replaced = runCatching {
@@ -163,11 +159,11 @@ internal class MelodyDeviceArtworkInjection(
                     }
                     if (cached != null) {
                         MelodyFileArtworkStore.grantReadPermissions(ctx, cached)
-                        if (lastResHitLog.put("$mac:$BOX_IMAGE_FUTURE_METHOD", cached) != cached) {
+                        if (lastResHitLog.put("$mac:${futureMethod.name}", cached) != cached) {
                             log.event(
                                 "melody.artwork.res_hit",
                                 "mac" to mac,
-                                "method" to BOX_IMAGE_FUTURE_METHOD,
+                                "method" to futureMethod.name,
                                 "uri" to cached,
                             )
                         }
@@ -184,7 +180,7 @@ internal class MelodyDeviceArtworkInjection(
             log.event(
                 "melody.anchor.hooked",
                 "hook" to HOOK,
-                "target" to "res.$BOX_IMAGE_FUTURE_METHOD",
+                "target" to "res.${futureMethod.name}",
                 "class" to resClass.name,
                 "method" to futureMethod.name,
             )
@@ -209,8 +205,9 @@ internal class MelodyDeviceArtworkInjection(
         }
         val params = arrayOf(deviceInfoClass)
         var hooked = 0
-        for (methodName in SDK_WRITE_METHODS) {
-            val method = Reflect.findHostDeclaredMethod(managerClass, methodName, params) ?: continue
+        for (role in listOf("add", "update")) {
+            val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, role) ?: continue
+            val methodName = method.name
             module.hook(method).intercept(XposedInterface.Hooker { chain ->
                 if (syncingRow.get() != true) {
                     runCatching { patchDeviceInfoIcon(chain.args.getOrNull(0)) }
@@ -338,13 +335,13 @@ internal class MelodyDeviceArtworkInjection(
     private fun syncDeviceInfoRow(mac: String, uri: String) {
         val ctx = resolveApp() ?: return
         val managerClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, loader) ?: return
-        val find = Reflect.findHostDeclaredMethod(managerClass, "d", arrayOf(String::class.java)) ?: return
+        val find = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, "find") ?: return
         val row = runCatching { find.invoke(null, mac) }.getOrNull() ?: return
         val current = Reflect.callString(row, "getIconUrl")
         MelodyFileArtworkStore.grantReadPermissions(ctx, uri)
         if (!MelodyFileArtworkPolicy.shouldReplaceIconUrl(current, uri)) return
         if (!Reflect.invokeSingleArg(row, "setIconUrl", uri)) return
-        val update = Reflect.findHostDeclaredMethod(managerClass, "h", arrayOf(row.javaClass)) ?: return
+        val update = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, "update") ?: return
         syncingRow.set(true)
         try {
             runCatching { update.invoke(null, row) }
@@ -369,8 +366,5 @@ internal class MelodyDeviceArtworkInjection(
         const val ARM_RETRY_MS = 1_500L
         const val MAX_ARM_ATTEMPTS = 6
 
-        val BOX_IMAGE_STRING_METHODS = listOf("a", "b")
-        const val BOX_IMAGE_FUTURE_METHOD = "j"
-        val SDK_WRITE_METHODS = listOf("b", "h")
     }
 }

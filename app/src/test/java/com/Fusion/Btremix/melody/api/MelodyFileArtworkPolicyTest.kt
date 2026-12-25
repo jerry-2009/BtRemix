@@ -35,6 +35,39 @@ class MelodyFileArtworkPolicyTest {
         assertFalse(MelodyFileArtworkPolicy.isManagedExportFileName("../btremix_icon_AABBCCDDEEFF_1a2b3c4d.png", mac))
         assertFalse(MelodyFileArtworkPolicy.isManagedExportFileName("btremix_icon_AABBCCDDEEFF_..1a2b3c.png", mac))
         assertFalse(MelodyFileArtworkPolicy.isManagedExportFileName(name, "not-a-mac"))
+
+        assertEquals("1a2b3c4d", MelodyFileArtworkPolicy.hash8OfManagedExportFileName(name, mac))
+        assertEquals(null, MelodyFileArtworkPolicy.hash8OfManagedExportFileName(name, "11:22:33:44:55:66"))
+        assertEquals(null, MelodyFileArtworkPolicy.hash8OfManagedExportFileName("../$name", mac))
+    }
+
+    @Test
+    fun controlDirNamingAndConfigJsonEnforceStrictValidation() {
+        val mac = "aa:bb:cc:dd:ee:ff"
+        val hash = "1A2B3C4D"
+        assertEquals("btremix_control_AABBCCDDEEFF_", MelodyFileArtworkPolicy.controlDirPrefixForMac(mac))
+
+        val dirName = MelodyFileArtworkPolicy.controlDirName(mac, hash)
+        assertEquals("btremix_control_AABBCCDDEEFF_1a2b3c4d", dirName)
+        assertTrue(MelodyFileArtworkPolicy.isManagedControlDirName(dirName, mac))
+        assertTrue(MelodyFileArtworkPolicy.isManagedControlDirName(dirName, "AA:BB:CC:DD:EE:FF"))
+
+        assertFalse(MelodyFileArtworkPolicy.isManagedControlDirName(dirName, "11:22:33:44:55:66"))
+        assertFalse(MelodyFileArtworkPolicy.isManagedControlDirName("btremix_control_AABBCCDDEEFF_1a2b", mac))
+        assertFalse(MelodyFileArtworkPolicy.isManagedControlDirName("btremix_control_AABBCCDDEEFF_1a2b3c4d.png", mac))
+        assertFalse(MelodyFileArtworkPolicy.isManagedControlDirName("../$dirName", mac))
+        assertFalse(MelodyFileArtworkPolicy.isManagedControlDirName("btremix_control_AABBCCDDEEFF_..1a2b3c", mac))
+        assertFalse(MelodyFileArtworkPolicy.isManagedControlDirName(dirName, "not-a-mac"))
+
+        val json = MelodyFileArtworkPolicy.buildControlConfigJson()
+        val expected = """{"detailImageRes":{"path":"icon.png"},"boxImageRes":{"path":"icon.png"},"capsuleImageRes":{"path":"icon.png"},"leftImageRes":{"path":"icon.png"},"rightImageRes":{"path":"icon.png"}}"""
+        assertEquals(expected, json)
+        assertEquals(expected, MelodyFileArtworkPolicy.buildControlConfigJson("../evil.png"))
+        assertEquals(expected, MelodyFileArtworkPolicy.buildControlConfigJson("""a"b.png"""))
+        assertEquals(
+            expected.replace("icon.png", "custom.png"),
+            MelodyFileArtworkPolicy.buildControlConfigJson("custom.png"),
+        )
     }
 
     @Test

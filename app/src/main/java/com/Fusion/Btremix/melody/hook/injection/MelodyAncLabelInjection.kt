@@ -55,7 +55,7 @@ internal class MelodyAncLabelInjection(
             log.event("melody.anchor.missing", "hook" to "inject.anc.label", "class" to WIDGET_CLASS)
             return
         }
-        val method = Reflect.findMethod(cls, "b", arrayOf(ArrayList::class.java))
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.PANEL_DEVICE_CONTROL_WIDGET, "bind")
         if (method == null) {
             log.event(
                 "melody.anchor.missing",
@@ -142,7 +142,8 @@ internal class MelodyAncLabelInjection(
     /** `createModeItem` writes the title through the `s(String)` setter; fields are the fallback. */
     private fun writeName(item: Any?, label: String): Boolean {
         if (item == null) return false
-        if (Reflect.invokeSingleArg(item, "s", label)) return true
+        val setter = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.PANEL_DEVICE_CONTROL_WIDGET, "label")
+        if (setter != null && runCatching { setter.invoke(item, label) }.isSuccess) return true
         if (Reflect.invokeSingleArg(item, "setName", label)) return true
         return Reflect.writeField(item, arrayOf("name", "mName"), label)
     }

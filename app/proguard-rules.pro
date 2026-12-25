@@ -1,5 +1,6 @@
 -keep class **.MelodyBridgeEntry { *; }
 -keep class **.melody.hook.** { *; }
+-keep class **.melody.api.** { *; }
 -keep class ** implements android.os.IInterface { *; }
 -keep interface ** extends android.os.IInterface { *; }
 -keep class ** extends android.os.Binder { *; }

@@ -69,9 +69,9 @@ internal class MelodyAncCardMenuInjection(
             return
         }
         noiseClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.BTSDK_NOISE_INFO, loader)
-        val method = findBuilder(cls)
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_BUILDER, "build")
         if (method == null) {
-            log.event("melody.anchor.missing", "hook" to HOOK, "class" to cls.name, "target" to METHOD)
+            log.event("melody.anchor.missing", "hook" to HOOK, "class" to cls.name, "target" to "build")
             return
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
@@ -211,47 +211,22 @@ internal class MelodyAncCardMenuInjection(
 
     private fun findRow(mac: String): Any? {
         val manager = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, loader) ?: return null
-        val find = Reflect.findMethod(manager, "d", arrayOf(String::class.java)) ?: return null
+        val find = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, "find") ?: return null
         find.isAccessible = true
         return find.invoke(null, mac)
     }
 
     /** `i9.c.d(MelodyApplication, sdk.DeviceInfo)` - the host's own "restore the card's noise menus". */
     private fun restoreMethod(row: Any): Method? =
-        runCatching { MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.CARD_MENU_BUILDER, loader) }.getOrNull()
-            ?.let { utils ->
-                runCatching { utils.declaredMethods }.getOrNull().orEmpty().firstOrNull { method ->
-                    method.name == RESTORE &&
-                        !method.isSynthetic &&
-                        method.returnType == Void.TYPE &&
-                        method.parameterTypes.size == 2 &&
-                        method.parameterTypes[1] == row.javaClass
-                }
-            }
+        MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_BUILDER, "restore")?.takeIf { it.parameterTypes[1].isInstance(row) }
 
     /** `DeviceInfoManager.h(DeviceInfo)` - SDK update + card notification. */
     private fun publish(row: Any): Boolean {
         val manager = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, loader) ?: return false
-        val update = Reflect.findMethod(manager, "h", arrayOf(row.javaClass)) ?: return false
+        val update = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.CARD_MENU_SDK_MANAGER, "update") ?: return false
         update.isAccessible = true
         update.invoke(null, row)
         return true
-    }
-
-    /**
-     * The builder is `e(MelodyApplication, String, sdk.DeviceInfo, CurrentNoiseModeInfo, List, int)`.
-     * It is resolved by shape (arity + the `CurrentNoiseModeInfo` parameter) so the SDK/application types
-     * do not have to be loaded by name.
-     */
-    private fun findBuilder(cls: Class<*>): Method? {
-        val noise = noiseClass ?: return null
-        return runCatching { cls.declaredMethods }.getOrNull().orEmpty().firstOrNull { method ->
-            method.name == METHOD &&
-                !method.isSynthetic &&
-                method.returnType == Void.TYPE &&
-                method.parameterTypes.size == PARAMS &&
-                method.parameterTypes[3] == noise
-        }?.also { runCatching { it.isAccessible = true } }
     }
 
     /** Re-dispatches the builder with a noise value carrying our index, or `null` to proceed. */
@@ -298,10 +273,8 @@ internal class MelodyAncCardMenuInjection(
     private companion object {
         const val HOOK = "inject.anc_card"
         const val UTILS_CLASS = "i9.c"
-        const val RESTORE = "d"
         const val NOISE_CLASS = "com.oplus.melody.btsdk.api.data.CurrentNoiseModeInfo"
         const val SDK_MANAGER = "com.oplus.mydevices.sdk.DeviceInfoManager"
-        const val METHOD = "e"
         const val PARAMS = 6
         const val SET_VALUE = "setCurrentNoiseReductionModeValue"
         const val PROVIDER_CLASS = "com.oplus.melody.mydevices.devicecard.MyDeviceProvider"

@@ -48,7 +48,6 @@ internal class MelodyDeviceInfoInjection(
      * hide the host's own bookkeeping from itself.
      */
     private data class Anchor(
-        val name: String,
         val params: Array<Class<*>>,
         val label: String,
         val synthesizes: Boolean,
@@ -82,34 +81,28 @@ internal class MelodyDeviceInfoInjection(
 
     private fun anchors(): List<Anchor> = listOf(
         Anchor(
-            "f",
             arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java, String::class.java, String::class.java),
             "create",
             synthesizes = false,
         ),
-        Anchor("h", arrayOf(String::class.java), "findByAddress", synthesizes = true),
-        Anchor("d", arrayOf(BluetoothDevice::class.java), "checkGet", synthesizes = true),
-        Anchor("i", arrayOf(BluetoothDevice::class.java), "getOrGenerate", synthesizes = true),
-        Anchor("a", arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java), "addWithProductId", synthesizes = false),
-        Anchor("b", arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "addAddressWithProductId", synthesizes = false),
-        Anchor("j", arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "setProductId", synthesizes = false),
+        Anchor(arrayOf(String::class.java), "findByAddress", synthesizes = true),
+        Anchor(arrayOf(BluetoothDevice::class.java), "checkGet", synthesizes = true),
+        Anchor(arrayOf(BluetoothDevice::class.java), "getOrGenerate", synthesizes = true),
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java), "addWithProductId", synthesizes = false),
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "addAddressWithProductId", synthesizes = false),
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "setProductId", synthesizes = false),
     )
 
     private fun hook(managerClass: Class<*>, anchor: Anchor) {
-        val method = Reflect.findMethod(managerClass, anchor.name, anchor.params)
-            ?: Reflect.findUniqueMethodByParams(managerClass, anchor.params)
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.BTSDK_DEVICE_INFO_MANAGER, anchor.label, managerClass)
         if (method == null) {
             log.event(
                 "melody.anchor.missing",
                 "hook" to "inject.deviceinfo",
                 "target" to anchor.label,
-                "name" to anchor.name,
                 "arity" to anchor.params.size,
             )
             return
-        }
-        if (method.name != anchor.name) {
-            log.event("melody.anchor.renamed", "target" to anchor.label, "expected" to anchor.name, "resolved" to method.name)
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
             val official = chain.proceed()

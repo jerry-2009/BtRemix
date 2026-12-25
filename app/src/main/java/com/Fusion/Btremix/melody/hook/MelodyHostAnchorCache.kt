@@ -38,6 +38,7 @@ internal object MelodyHostAnchorCache {
                 append(spec.methodAnchor).append('|')
                 append(spec.allowMultiple).append('|')
                 append(spec.allowAbstract).append('|')
+                append(MelodyAnchorCatalog.roles.getValue(spec.id).sorted()).append('|')
                 append(spec.query.toString()).append('\n')
             }
             digest.update(line.toByteArray(Charsets.UTF_8))
@@ -142,6 +143,8 @@ internal object MelodyHostAnchorCache {
                                 "class" to (entry.className?.let { JsonValue.StringValue(it) } ?: JsonValue.NullValue),
                                 "method" to (entry.methodName?.let { JsonValue.StringValue(it) } ?: JsonValue.NullValue),
                                 "level" to JsonValue.StringValue(entry.level.wire),
+                                "members" to JsonValue.Object(entry.members.mapValues { JsonValue.StringValue(it.value) }.toMap(linkedMapOf())),
+                                "candidates" to JsonValue.NumberValue(entry.candidates.toString()),
                             ),
                         )
                     },
@@ -169,6 +172,10 @@ internal object MelodyHostAnchorCache {
                 className = obj.string("class"),
                 methodName = obj.string("method"),
                 level = level,
+                members = (obj.values["members"] as? JsonValue.Object)?.values.orEmpty().mapNotNull { (role, value) ->
+                    (value as? JsonValue.StringValue)?.value?.let { role to it }
+                }.toMap(),
+                candidates = (obj.values["candidates"] as? JsonValue.NumberValue)?.raw?.toIntOrNull() ?: 0,
             )
         }
         if (anchors.isEmpty()) return null

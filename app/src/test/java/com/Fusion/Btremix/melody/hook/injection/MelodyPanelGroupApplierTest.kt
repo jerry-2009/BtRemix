@@ -15,6 +15,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Before
+import org.junit.After
+import com.Fusion.Btremix.melody.hook.MelodyAnchorSession
+import com.Fusion.Btremix.melody.hook.anchor.MelodyAnchorCatalog
+import com.Fusion.Btremix.melody.hook.anchor.NoDexAnchorLookup
+import com.Fusion.Btremix.melody.api.MelodyAnchorEntry
+import com.Fusion.Btremix.melody.api.MelodyAnchorLevel
 
 /**
  * M4.3c wiring check for the group applier (plan §3 M4.3c): the new「高级功能」category is built from
@@ -24,6 +31,32 @@ import org.junit.Test
  * performs is exercised exactly as it is on a phone.
  */
 class MelodyPanelGroupApplierTest {
+
+    @Before fun installPanelSymbols() {
+        val category = MelodyAnchorCatalog.PANEL_PREFERENCE_CATEGORY
+        val menu = MelodyAnchorCatalog.PANEL_COUI_MENU_PREFERENCE
+        val entries = listOf(
+            MelodyAnchorEntry(category, "com.oplus.melody.common.widget.MelodyCOUIPreferenceCategory",
+                null, MelodyAnchorLevel.Dexkit, mapOf(
+                    "onAttached" to "Lcom/oplus/melody/common/widget/MelodyCOUIPreferenceCategory;->onAttached()V",
+                )),
+            MelodyAnchorEntry(menu, COUIMenuPreference::class.java.name, null, MelodyAnchorLevel.Dexkit,
+                mapOf(
+                    "entries" to "Lcom/coui/appcompat/preference/COUIMenuPreference;->f([Ljava/lang/CharSequence;)V",
+                    "values" to "Lcom/coui/appcompat/preference/COUIMenuPreference;->g([Ljava/lang/CharSequence;)V",
+                    "value" to "Lcom/coui/appcompat/preference/COUIMenuPreference;->i(Ljava/lang/String;)V",
+                )),
+        )
+        MelodyAnchorSession.beginForTest(
+            entries.map { requireNotNull(MelodyAnchorCatalog.spec(it.id)) },
+            requireNotNull(javaClass.classLoader), NoDexAnchorLookup, entries.associateBy { it.id },
+        )
+        // Row rebuilding happens after the host installation pass has closed the graph.
+        MelodyAnchorSession.finish()
+    }
+
+    @After fun clearPanelSymbols() = MelodyAnchorSession.reset()
+
 
     @Test
     fun apply_supportsMultipleGroupsAndLinkRows_andHidesDroppedGroup() {

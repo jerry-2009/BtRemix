@@ -345,7 +345,7 @@ internal class MelodyPanelInjection(
         }
         var hooked = false
         for (cls in classes) {
-            val method = Reflect.findMethod(cls, "onChanged", arrayOf(Any::class.java)) ?: continue
+            val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.PANEL_GROUP_OBSERVER, "changed") ?: continue
             module.hook(method).intercept(XposedInterface.Hooker { chain ->
                 runCatching { filterGroupModel(chain) }
                     .onFailure { log.warn("melody.panel.model_filter_failed", it) }
@@ -388,24 +388,8 @@ internal class MelodyPanelInjection(
     private fun isItemNameList(value: Any?): Boolean =
         value is List<*> && value.all { it is String }
 
-    /**
-     * `A9.f` captures its target fragment in its synthetic `b` field; [Reflect.readField] deliberately
-     * skips synthetic fields, so this is the same targeted read the whitelist-repository hook uses.
-     */
-    private fun readCaptured(callback: Any?): Any? {
-        var type: Class<*>? = callback?.javaClass
-        while (type != null && type != Any::class.java) {
-            val field = runCatching { type.getDeclaredField(CAPTURE_FIELD) }.getOrNull()
-            if (field != null) {
-                return runCatching {
-                    field.isAccessible = true
-                    field.get(callback)
-                }.getOrNull()
-            }
-            type = type.superclass
-        }
-        return null
-    }
+    private fun readCaptured(callback: Any?): Any? =
+        MelodyAnchorSession.memberField(MelodyAnchorCatalog.PANEL_GROUP_OBSERVER, "capture")?.get(callback)
 
     // --- apply scheduling -------------------------------------------------------------------------
 
@@ -819,7 +803,7 @@ internal class MelodyPanelInjection(
         const val GROUP_OBSERVER_CLASS = "A9.f"
 
         /** Synthetic capture slot of [GROUP_OBSERVER_CLASS] (the observing fragment). */
-        const val CAPTURE_FIELD = "b"
+
 
         /** Re-apply cadence while a relevant page is resumed; cheap (top-level rows only). */
         const val POLL_INTERVAL_MS = 1000L

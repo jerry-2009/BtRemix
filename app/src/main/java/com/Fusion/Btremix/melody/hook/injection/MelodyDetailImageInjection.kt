@@ -44,11 +44,16 @@ import java.util.concurrent.Executors
  * fail-open: an unresolved anchor, a page whose view-model carries no MAC-shaped address, an unmanaged
  * MAC, a cold binder, undecodable bytes or a degenerate (tiny) picture all leave the host's own
  * placeholder **and its spinner** alone.
+ * Fail-open fallback behind [MelodySourceArtworkInjection]: when upstream `DetailRepository` /
+ * `DownloadRepository` injection succeeds, Melody paints the exported image natively and these
+ * placeholder branches never fire. If an upstream anchor is missing or an export fails, they still
+ * rescue the header instead of showing the generic placeholder.
  */
 internal class MelodyDetailImageInjection(
     private val module: XposedInterface,
     private val log: MelodyLog,
     private val loader: ClassLoader,
+    private val upstreamDetailActive: Boolean = false,
 ) {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -68,7 +73,9 @@ internal class MelodyDetailImageInjection(
     private val painted = ConcurrentHashMap<String, String>()
 
     fun install() {
-        installDetailBind()
+        if (!upstreamDetailActive) {
+            installDetailBind()
+        }
         installDetailPlaceholder()
         installOneSpacePlaceholder()
     }
@@ -103,10 +110,10 @@ internal class MelodyDetailImageInjection(
     /** `MelodyDetailModelView`, freshly bound: `d` is the picture, `e` the loading animation, `g` the device. */
     private fun detailBound(header: Any?) {
         if (header == null) return
-        val imageView = Reflect.readField(header, "d") as? ImageView ?: return
-        val mac = MelodyHeaderArtwork.macOf(Reflect.readField(header, "g")) ?: return
+        val imageView = MelodyAnchorSession.memberField(MelodyAnchorCatalog.DETAIL_IMAGE_PLACEHOLDER, "image")?.get(header) as? ImageView ?: return
+        val mac = MelodyHeaderArtwork.macOf(MelodyAnchorSession.memberField(MelodyAnchorCatalog.DETAIL_IMAGE_PLACEHOLDER, "vm")?.get(header)) ?: return
         // Only a page this module owns may stop the host's own loading animation.
-        apply(imageView, mac, WHERE_DETAIL, loading = Reflect.readField(header, "e"))
+        apply(imageView, mac, WHERE_DETAIL, loading = MelodyAnchorSession.memberField(MelodyAnchorCatalog.DETAIL_IMAGE_PLACEHOLDER, "loading")?.get(header))
     }
 
     private fun installDetailPlaceholder() {
@@ -133,9 +140,9 @@ internal class MelodyDetailImageInjection(
     /** `MelodyDetailModelView`: the host just wrote its own default picture, so replace it in-frame. */
     private fun detailPlaceholder(header: Any?) {
         if (header == null) return
-        val imageView = Reflect.readField(header, "d") as? ImageView ?: return
+        val imageView = MelodyAnchorSession.memberField(MelodyAnchorCatalog.DETAIL_IMAGE_PLACEHOLDER, "image")?.get(header) as? ImageView ?: return
         // The view-model is the header's own field; it carries the address the page was opened for.
-        val mac = MelodyHeaderArtwork.macOf(Reflect.readField(header, "g")) ?: return
+        val mac = MelodyHeaderArtwork.macOf(MelodyAnchorSession.memberField(MelodyAnchorCatalog.DETAIL_IMAGE_PLACEHOLDER, "vm")?.get(header)) ?: return
         // The animation is already gone on this path, so no spinner to stop.
         apply(imageView, mac, WHERE_DETAIL, loading = null)
     }
@@ -155,7 +162,8 @@ internal class MelodyDetailImageInjection(
                 val imageView = chain.args.getOrNull(0) as? ImageView ?: return@runCatching
                 val preference = chain.thisObject
                 // `b` is the preference's `OneSpaceVM`; `f()` is the accessor the host itself uses.
-                val viewModel = Reflect.readField(preference, "b") ?: Reflect.call(preference, "f")
+                val viewModel = MelodyAnchorSession.memberField(MelodyAnchorCatalog.ONESPACE_IMAGE_PLACEHOLDER, "vm")?.get(preference)
+                    ?: MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.ONESPACE_IMAGE_PLACEHOLDER, "getVm")?.invoke(preference)
                 val mac = MelodyHeaderArtwork.macOf(viewModel) ?: return@runCatching
                 apply(imageView, mac, WHERE_ONE_SPACE, loading = null, repaint = true)
             }

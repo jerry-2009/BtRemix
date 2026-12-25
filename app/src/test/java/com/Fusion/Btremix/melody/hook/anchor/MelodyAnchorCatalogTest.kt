@@ -14,6 +14,7 @@ class MelodyAnchorCatalogTest {
     fun idsAreUnique() {
         val ids = MelodyAnchorCatalog.all.map { it.id }
         assertEquals(ids.size, ids.distinct().size)
+        assertEquals(ids.toSet(), MelodyAnchorCatalog.roles.keys)
     }
 
     @Test
@@ -24,7 +25,7 @@ class MelodyAnchorCatalogTest {
                 assertTrue(
                     "${spec.id} baseline $name must be an Oplus/COUI class",
                     name.startsWith("com.oplus.") || name.startsWith("com.coui.") ||
-                        name.substringBeforeLast('.').substringBefore('.') in setOf("A9", "D0", "E2", "O3", "Ba", "c7", "d7", "c9", "e9", "i9", "n7"),
+                        name.substringBeforeLast('.').substringBefore('.') in setOf("A9", "D0", "E2", "F8", "J8", "O3", "Ba", "c7", "d7", "c9", "e9", "i9", "n7"),
                 )
             }
         }
@@ -43,7 +44,8 @@ class MelodyAnchorCatalogTest {
         for (spec in MelodyAnchorCatalog.all.filter { it.methodAnchor }) {
             assertTrue(
                 "${spec.id} is a method anchor but its query is ${spec.query}",
-                spec.query is MelodyAnchorQuery.MethodSignature,
+                spec.query is MelodyAnchorQuery.Graph || spec.query is MelodyAnchorQuery.ManifestComponent ||
+                    spec.query is MelodyAnchorQuery.Fallback,
             )
         }
     }
@@ -91,6 +93,9 @@ class MelodyAnchorCatalogTest {
             MelodyAnchorCatalog.ONESPACE_IMAGE_PLACEHOLDER,
             MelodyAnchorCatalog.DETAIL_HEADER_BIND,
             MelodyAnchorCatalog.DEVICE_RES_UTILS,
+            MelodyAnchorCatalog.DTO_DETAIL_SOURCE,
+            MelodyAnchorCatalog.DETAIL_REPOSITORY,
+            MelodyAnchorCatalog.DOWNLOAD_REPOSITORY,
             MelodyAnchorCatalog.SETTINGS_PODS_DATA_MANAGER,
             MelodyAnchorCatalog.SETTINGS_DEVICE_DETAIL,
         )) {
@@ -125,17 +130,13 @@ class MelodyAnchorCatalogTest {
 
         assertEquals(listOf("O3.b"), spec.baselineClasses)
         assertEquals(listOf("O3"), spec.packages)
-        assertEquals(MelodyAnchorQuery.MethodName("c", 1), spec.query)
+        assertEquals(MelodyAnchorQuery.Graph(spec.id), spec.query)
     }
 
     @Test
     fun settingsDeviceDetailAnchorUsesResumeLifecycle() {
         val spec = requireNotNull(MelodyAnchorCatalog.spec(MelodyAnchorCatalog.SETTINGS_DEVICE_DETAIL))
-        val query = spec.query as MelodyAnchorQuery.MethodSignature
-
-        assertEquals(listOf("com.oplus.wirelesssettings.bluetooth.B"), spec.baselineClasses)
-        assertEquals("onResume", query.methodName)
-        assertTrue(query.params.isEmpty())
-        assertEquals(MelodyTypeRef.Of(Void.TYPE), query.returnType)
+        assertEquals(MelodyAnchorQuery.Graph(spec.id), spec.query)
+        assertTrue(spec.methodAnchor)
     }
 }

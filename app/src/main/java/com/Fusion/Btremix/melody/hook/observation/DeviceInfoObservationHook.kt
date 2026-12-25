@@ -34,7 +34,6 @@ internal class DeviceInfoObservationHook(
      * an unthrottled log stream rate-limits logd so badly that unrelated diagnostics are dropped.
      */
     private data class Anchor(
-        val name: String,
         val params: Array<Class<*>>,
         val label: String,
         val polling: Boolean = false,
@@ -56,32 +55,27 @@ internal class DeviceInfoObservationHook(
     }
 
     private fun anchors(deviceInfoClass: Class<*>?): List<Anchor> = listOfNotNull(
-        Anchor("f", arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java, String::class.java, String::class.java), "create"),
-        Anchor("h", arrayOf(String::class.java), "findByAddress", polling = true),
-        Anchor("d", arrayOf(BluetoothDevice::class.java), "checkGet", polling = true),
-        Anchor("i", arrayOf(BluetoothDevice::class.java), "getOrGenerate", polling = true),
-        Anchor("a", arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java), "addWithProductId"),
-        Anchor("b", arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "addAddressWithProductId"),
-        Anchor("j", arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "setProductId"),
-        deviceInfoClass?.let { Anchor("c", arrayOf(it), "updateStateC") },
-        deviceInfoClass?.let { Anchor("e", arrayOf(it), "updateStateE") },
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java, String::class.java, String::class.java), "create"),
+        Anchor(arrayOf(String::class.java), "findByAddress", polling = true),
+        Anchor(arrayOf(BluetoothDevice::class.java), "checkGet", polling = true),
+        Anchor(arrayOf(BluetoothDevice::class.java), "getOrGenerate", polling = true),
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, BluetoothDevice::class.java), "addWithProductId"),
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "addAddressWithProductId"),
+        Anchor(arrayOf(Int::class.javaPrimitiveType!!, String::class.java), "setProductId"),
+        deviceInfoClass?.let { Anchor(arrayOf(it), "updateStateC") },
+        deviceInfoClass?.let { Anchor(arrayOf(it), "updateStateE") },
     )
 
     private fun hookAnchor(managerClass: Class<*>, anchor: Anchor) {
-        val method = Reflect.findMethod(managerClass, anchor.name, anchor.params)
-            ?: Reflect.findUniqueMethodByParams(managerClass, anchor.params)
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.BTSDK_DEVICE_INFO_MANAGER, anchor.label, managerClass)
         if (method == null) {
             log.event(
                 "melody.anchor.missing",
                 "hook" to "deviceinfo",
                 "target" to anchor.label,
-                "name" to anchor.name,
                 "arity" to anchor.params.size,
             )
             return
-        }
-        if (method.name != anchor.name) {
-            log.event("melody.anchor.renamed", "target" to anchor.label, "expected" to anchor.name, "resolved" to method.name)
         }
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
             if (!log.diagnosticsEnabled) return@Hooker chain.proceed()

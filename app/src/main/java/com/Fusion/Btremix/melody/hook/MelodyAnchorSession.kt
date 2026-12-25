@@ -13,7 +13,13 @@ import com.Fusion.Btremix.melody.hook.anchor.MelodyAnchorSpec
 import com.Fusion.Btremix.melody.hook.anchor.MelodyMethodShape
 import com.Fusion.Btremix.melody.hook.anchor.MelodyTypeRef
 import com.Fusion.Btremix.melody.hook.anchor.NoDexAnchorLookup
+import com.Fusion.Btremix.melody.hook.anchor.CandidateMismatch
+import com.Fusion.Btremix.melody.hook.anchor.SymbolBundle
+import com.Fusion.Btremix.melody.hook.anchor.dexType
+import com.Fusion.Btremix.melody.hook.anchor.owner
+import com.Fusion.Btremix.melody.hook.anchor.memberName
 import java.lang.reflect.Method
+import java.lang.reflect.Field
 
 /**
  * Process-scoped host anchor resolution (M6, `HANDOFF_MELODY_M6_PLAN.md` §1/§2, revised after the first
@@ -23,17 +29,8 @@ import java.lang.reflect.Method
  * install fingerprint is known; every hook then resolves its class through [classes] / [classOrNull] (or
  * its method through [anchor] / [anchors]).
  *
- * Resolution order per anchor:
- *
- *  1. the persisted report written for the *same install fingerprint* (a previous process already paid
- *     for DexKit, so reuse the name - still verified by actually loading it);
- *  2. the recorded 17.6.3 baseline names (steady state: no DexKit cost at all);
- *  3. one global DexKit scan (one shared bridge for the whole pass).
- *
- * Baseline names are trusted as recorded (they are our own constants, and R8's short packages like `c7`
- * or `Ba` are not covered by any allow list). DexKit answers and broadcast-cached names go through the
- * platform-package denylist. An ambiguous answer is a miss unless the anchor explicitly allows several;
- * a miss is what the update prompt shows the user.
+ * Melody symbols are verified against their full descriptors before publication. Retain the
+ * verified symbols after the installation pass because refresh callbacks execute later.
  */
 internal object MelodyAnchorSession {
 
@@ -56,6 +53,9 @@ internal object MelodyAnchorSession {
         /** Report rows, in resolution order; a multi-implementation anchor contributes several rows. */
         val entries = ArrayList<MelodyAnchorEntry>()
 
+        val bundles = mutableMapOf<String, List<SymbolBundle>>()
+        val members = java.util.concurrent.ConcurrentHashMap<String, java.lang.reflect.Member>()
+        var closed = false
         var dexkitScans = 0
     }
 
@@ -90,6 +90,8 @@ internal object MelodyAnchorSession {
 
         override fun findClasses(spec: MelodyAnchorSpec, resolveType: (MelodyTypeRef) -> Class<*>?): List<String> =
             ensureDelegate().findClasses(spec, resolveType)
+
+        override fun symbols(spec: MelodyAnchorSpec) = ensureDelegate().symbols(spec)
 
         override fun close() {
             synchronized(lock) {
@@ -145,6 +147,11 @@ internal object MelodyAnchorSession {
     /** Ends the session and returns the report BtRemix should persist; the DexKit bridge is closed. */
     fun finish(): MelodyAnchorProcessReport? {
         val current = state ?: return null
+        // Pre-resolve roles used exclusively by deferred callbacks, before closing the native index.
+        current.specs.values.filter { it.usesSymbols() }
+            .forEach { resolve(it, current, current.loader) }
+        current.closed = true
+        state = current // Publish the completed symbol tables to callback threads.
         val report = MelodyAnchorProcessReport(current.processName, current.entries.toList())
         runCatching { current.lookup.close() }
         current.log.event(
@@ -155,7 +162,6 @@ internal object MelodyAnchorSession {
             "dexkit_scans" to current.dexkitScans,
             "misses" to report.misses.joinToString(",") { it.id },
         )
-        state = null
         return report
     }
 
@@ -228,9 +234,90 @@ internal object MelodyAnchorSession {
         val names = resolve(spec, current, loader) ?: return emptyList()
         return names.mapNotNull { name ->
             val cls = loadCandidate(name, loader) ?: return@mapNotNull null
-            val method = methodOf(cls, spec, cachedMethodName(current, spec.id, name), loader, 0) ?: return@mapNotNull null
+            val method = if (current?.bundles?.containsKey(id) == true) memberMethod(id, "target", cls)
+                else methodOf(cls, spec, cachedMethodName(current, spec.id, name), loader, 0)
+            if (method == null) return@mapNotNull null
             Anchor(cls, method)
         }
+    }
+
+    private fun MelodyAnchorSpec.usesSymbols() =
+        query is MelodyAnchorQuery.Graph || query is MelodyAnchorQuery.ManifestComponent ||
+            (query is MelodyAnchorQuery.Fallback && query.queries.all { it is MelodyAnchorQuery.Graph })
+
+    fun symbol(id: String, owner: Class<*>? = null): SymbolBundle? {
+        val current = state ?: return null
+        val spec = current.specs[id] ?: return null
+        resolve(spec, current, current.loader)
+        return current.bundles[id]?.singleOrNull { owner == null || it.className == owner.name }
+    }
+
+    fun memberMethod(id: String, role: String, owner: Class<*>? = null): Method? =
+        symbol(id, owner)?.members?.get(role)?.let { member(it) as? Method }
+
+    fun memberField(id: String, role: String): Field? =
+        symbol(id)?.members?.get(role)?.let { member(it) as? Field }
+
+    private fun Class<*>.descriptor(): String = when {
+        isArray -> name.replace('.', '/')
+        !isPrimitive -> name.dexType()
+        else -> "VZBCSIJFD"["void boolean byte char short int long float double".split(' ').indexOf(name)].toString()
+    }
+
+    private fun member(signature: String): java.lang.reflect.Member? = runCatching {
+        val current = state ?: return null
+        current.members[signature]?.let { return it }
+        val cls = loadCandidate(signature.owner, current.loader) ?: return null
+        val suffix = signature.substringAfter("->")
+        val found = if ('(' in suffix) {
+            cls.declaredMethods.singleOrNull { m ->
+                m.name == signature.memberName &&
+                    m.name + m.parameterTypes.joinToString("", "(", ")") { it.descriptor() } +
+                    m.returnType.descriptor() == suffix
+            }?.apply { isAccessible = true }
+        } else {
+            cls.declaredFields.singleOrNull { it.name + ":" + it.type.descriptor() == suffix }
+                ?.apply { isAccessible = true }
+        }
+        found?.also { current.members[signature] = it }
+    }.getOrNull()
+
+    private fun resolveSymbols(current: State, spec: MelodyAnchorSpec): List<String>? {
+        val id = spec.id
+        fun valid(rows: List<SymbolBundle>) =
+            rows.size == (if (spec.allowMultiple) 2 else 1) &&
+                rows.distinctBy { it.className }.size == rows.size && rows.all { row ->
+                    loadCandidate(row.className, current.loader) != null &&
+                        row.members.keys == MelodyAnchorCatalog.roles[id] &&
+                        row.members.values.any { it.owner == row.className } &&
+                        row.members.values.distinct().size == row.members.size &&
+                        row.members.values.all { member(it) != null } &&
+                        (!spec.methodAnchor || row.members["target"]?.owner == row.className)
+                }
+        var rows = current.cached[id].orEmpty().mapNotNull { entry ->
+            entry.className?.let { SymbolBundle(it, entry.members) }
+        }
+        var mismatch: Int? = null
+        var level = MelodyAnchorLevel.Cache
+        if (!valid(rows)) {
+            level = if (spec.query is MelodyAnchorQuery.ManifestComponent) MelodyAnchorLevel.Manifest else MelodyAnchorLevel.Dexkit
+            if (level == MelodyAnchorLevel.Dexkit) current.dexkitScans++
+            rows = runCatching { current.lookup.symbols(spec) }
+                .onFailure {
+                    mismatch = (it as? CandidateMismatch)?.count
+                    current.log.warn("melody.anchor.$id", it)
+                }.getOrDefault(emptyList())
+        }
+        if (!valid(rows)) {
+            current.entries += MelodyAnchorEntry(id, null, null, MelodyAnchorLevel.Missing, candidates = mismatch ?: rows.size)
+            current.resolved[id] = emptyList()
+            return null
+        }
+        current.bundles[id] = rows
+        rows.forEach {
+            current.entries += MelodyAnchorEntry(id, it.className, it.members["target"]?.memberName, level, it.members, rows.size)
+        }
+        return rows.map { it.className }.also { current.resolved[id] = it }
     }
 
     // --- resolution ---------------------------------------------------------------------------------
@@ -243,10 +330,9 @@ internal object MelodyAnchorSession {
         val cachedNames = current?.resolved?.get(spec.id)
         if (cachedNames != null) return cachedNames.takeIf { it.isNotEmpty() }
 
-        if (current == null) {
-            // No session (defensive): plain baseline lookup, no report.
-            val cls = spec.baselineClasses.firstNotNullOfOrNull { loadBaseline(it, loader) } ?: return null
-            return listOf(cls.name)
+        if (current == null || current.closed) return null
+        if (spec.usesSymbols()) {
+            return resolveSymbols(current, spec)
         }
 
         // 1. persisted cache for the same install fingerprint.
@@ -283,12 +369,14 @@ internal object MelodyAnchorSession {
             }
         }
 
-        // 2. baseline names (trusted as recorded).
+        // Legacy signature queries still require a stable owner and a verified shape.
         val baselineNames = ArrayList<String>()
         val baselineMethods = ArrayList<String?>()
         var renamed = false
         for (name in spec.baselineClasses) {
+            if (name.substringAfterLast('.').length <= 2 || name.substringBefore('.').length <= 2) continue
             val cls = loadBaseline(name, loader) ?: continue
+            if (!matchesShape(cls, spec, loader)) continue
             if (spec.methodAnchor) {
                 val method = baselineMethod(cls, spec, loader) ?: continue
                 val expected = (spec.query as? MelodyAnchorQuery.MethodSignature)?.methodName
@@ -318,11 +406,6 @@ internal object MelodyAnchorSession {
         if (chosen.isNotEmpty()) {
             val methods = chosen.map { methodOf(it, spec, null, loader, 0)?.name }
             return record(current, spec, chosen.map { it.name }, MelodyAnchorLevel.Dexkit, methods)
-        }
-
-        // Several baseline classes resolved but the anchor does not allow multiple; keep them.
-        if (baselineNames.isNotEmpty()) {
-            return record(current, spec, baselineNames, MelodyAnchorLevel.Baseline, baselineMethods)
         }
 
         current.resolved[spec.id] = emptyList()
@@ -456,7 +539,12 @@ internal object MelodyAnchorSession {
 
     /** Light verification for [MelodyAnchorQuery.Structural] class anchors (method names/arities). */
     private fun matchesShape(cls: Class<*>, spec: MelodyAnchorSpec, loader: ClassLoader): Boolean {
-        val query = spec.query as? MelodyAnchorQuery.Structural ?: return true
+        val signature = spec.query as? MelodyAnchorQuery.MethodSignature
+        if (signature != null) {
+            val method = findMethodFor(cls, signature.methodName, signature.params, loader) ?: return false
+            return signature.returnType == null || resolveType(signature.returnType, loader, 0) == method.returnType
+        }
+        val query = spec.query as? MelodyAnchorQuery.Structural ?: return false
         for (shape in query.methods) {
             if (!declaresShape(cls, shape, loader)) return false
         }

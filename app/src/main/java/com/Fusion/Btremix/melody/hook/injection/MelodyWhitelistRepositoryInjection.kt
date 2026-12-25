@@ -36,13 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
  * envelope's `whitelist` JSON by the **host's own parser** (`JsonUtils.c(String, Type)`), so the
  * object is indistinguishable from one the host loaded itself.
  *
- * M4.1 追加（真机对照实验的必需前置）：详情页的能力表**不经过**上面两条同步查询。它观察的是
- * `WhitelistRepository.h(productId, deviceName)` 返回的 `LiveData`，而该 LiveData 的实现是
- * `k()`（官方白名单 `WhitelistContentDO` 流）经 `D0.d(0x12, productId, name).apply(content)`
- * 映射而来 —— 一个纯本地查询，永远不会问 `c(...)`。因此只注入 `a`/`c` 的设备在详情页上
- * 必然拿到 `function == null` 的空面板（真机日志 `refreshListView function is null!`），
- * 任何能力位都不会渲染。这里补上那个映射器的 hook：官方映射结果为 `null` 且请求指向托管设备时，
- * 用宿主自己的解析器重建的 DTO 顶上。
+ * The panel observes a separate LiveData stream. Wrap it lazily on emission, forwarding every
+ * non-null official value unchanged so a cold bridge cannot skip wrapping. Never hook the global merged mapper.
  */
 internal class MelodyWhitelistRepositoryInjection(
     private val module: XposedInterface,
@@ -55,17 +50,12 @@ internal class MelodyWhitelistRepositoryInjection(
     @Volatile
     private var managed: Pair<Long, Set<String>>? = null
 
-    /** Resolved once at install time; the mapper hook fires on every panel refresh. */
-    @Volatile
-    private var contentClassName: String? = null
-
     fun install() {
         val dtoClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.DTO_WHITELIST_CONFIG, loader)
         if (dtoClass == null) {
             log.event("melody.anchor.missing", "hook" to "whitelist_repo", "class" to DTO_CLASS)
             return
         }
-        contentClassName = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.DTO_WHITELIST_CONTENT, loader)?.name
         var installed = false
         for (cls in MelodyAnchorSession.classes(MelodyAnchorCatalog.WHITELIST_REPO_IMPL, loader)) {
             installed = hookByMac(cls) || installed
@@ -77,92 +67,49 @@ internal class MelodyWhitelistRepositoryInjection(
         }
     }
 
-    /**
-     * `c9.a.h(productId, deviceName)` = `LiveData.map(k()) { D0.d(0x12, productId, name).apply(it) }`.
-     *
-     * The mapper's `apply` is what the detail page's capability table actually comes from, so hooking it
-     * is the difference between "the panel asks us and we answer" and "the panel never asks". The hook
-     * only fires for a mapper carrying a `WhitelistContentDO` argument and whose official answer is
-     * `null`; anything else is passed through untouched.
-     */
+    /** Use the host's own transformation so lifecycle ownership stays with its LiveData. */
     private fun hookPanelLiveDataMapper(): Boolean {
-        val classes = MelodyAnchorSession.classes(MelodyAnchorCatalog.WHITELIST_REPO_MAPPER, loader)
-        if (classes.isEmpty()) {
-            log.event("melody.anchor.missing", "hook" to "whitelist_repo.liveData", "class" to MAPPER_CLASS)
-            return false
-        }
-        var hooked = false
-        // Several merged synthetic lambdas can declare `apply`/`accept`; every one is hooked, and the
-        // per-call guard below (`WhitelistContentDO` argument + official answer null) picks the real one.
-        for (cls in classes) {
-            val method = Reflect.findMethod(cls, "apply", arrayOf(Any::class.java)) ?: continue
-            if (method.returnType != Any::class.java) continue
-            module.hook(method).intercept(XposedInterface.Hooker { chain ->
-                val official = chain.proceed()
-                val content = chain.args.getOrNull(0)
-                if (official != null || !isPanelMapper(chain.thisObject, content)) {
-                    official
-                } else {
-                    answer(
-                        via = "byLiveData",
-                        key = capturedString(chain.thisObject, CAPTURE_KEY_FIELD),
-                        selection = capturedString(chain.thisObject, CAPTURE_NAME_FIELD),
-                        owner = MAPPER_CLASS,
-                    ) ?: official
+        val id = MelodyAnchorCatalog.WHITELIST_REPO_MAPPER
+        val source = MelodyAnchorSession.memberMethod(id, "liveData") ?: return false
+        val map = MelodyAnchorSession.memberMethod(id, "map") ?: return false
+        val mapper = map.parameterTypes.getOrNull(1)?.takeIf { it.isInterface } ?: return false
+        val apply = mapper.methods.singleOrNull { it.name == "apply" && it.parameterCount == 1 } ?: return false
+        module.hook(source).intercept(XposedInterface.Hooker { chain ->
+            val official = chain.proceed() ?: return@Hooker null
+            runCatching {
+                val key = chain.args.getOrNull(0) as? String
+                val name = chain.args.getOrNull(1) as? String
+                val transform = java.lang.reflect.Proxy.newProxyInstance(loader, arrayOf(mapper)) { proxy, m, args ->
+                    when {
+                        m == apply -> args?.firstOrNull() ?: runCatching {
+                            answer("byLiveData", key, name, source.declaringClass.name)
+                        }.getOrNull()
+                        m.name == "equals" -> proxy === args?.firstOrNull()
+                        m.name == "hashCode" -> System.identityHashCode(proxy)
+                        m.name == "toString" -> "WhitelistTransform"
+                        else -> null
+                    }
                 }
-            })
-            log.event("melody.anchor.hooked", "hook" to "whitelist_repo.liveData", "class" to cls.name, "method" to method.name)
-            hooked = true
-        }
-        if (!hooked) {
-            log.event("melody.anchor.missing", "hook" to "whitelist_repo.liveData", "class" to MAPPER_CLASS)
-        }
-        return hooked
-    }
-
-    /** True for the `h(...)` mapper: it consumes the whole official whitelist (`WhitelistContentDO`). */
-    private fun isPanelMapper(mapper: Any?, content: Any?): Boolean {
-        if (content == null || mapper == null) return false
-        return content.javaClass.name == (contentClassName ?: CONTENT_CLASS)
-    }
-
-    /**
-     * Reads one R8 lambda capture field.
-     *
-     * [Reflect.readField] deliberately skips synthetic fields (they are usually compiler noise), but an
-     * R8-merged synthetic class stores its captures exactly there, so the mapper needs its own read.
-     */
-    private fun capturedString(mapper: Any?, name: String): String? {
-        var type: Class<*>? = mapper?.javaClass
-        while (type != null && type != Any::class.java) {
-            val field = runCatching { type.getDeclaredField(name) }.getOrNull()
-            if (field != null) {
-                return runCatching {
-                    field.isAccessible = true
-                    field.get(mapper) as? String
-                }.getOrNull()
-            }
-            type = type.superclass
-        }
-        return null
+                map.invoke(null, official, transform)?.takeIf { source.returnType.isInstance(it) }
+            }.getOrNull() ?: official
+        })
+        log.event("melody.anchor.hooked", "hook" to "whitelist_repo.liveData", "class" to source.declaringClass.name, "method" to source.name)
+        return true
     }
 
     /** `a(String macAddress) -> WhitelistConfigDTO` */
     private fun hookByMac(cls: Class<*>): Boolean {
-        val method = Reflect.findMethod(cls, "a", arrayOf(String::class.java)) ?: return false
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.WHITELIST_REPO_IMPL, "byMac", cls) ?: return false
         if (method.returnType.name != DTO_CLASS) return false
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
-            // 2026-10-06: answer *first*. The official implementation logs its own
-            // `findWhitelistConfig failed … 404` (WhitelistUtils.a) before returning null, so a
-            // post-proceed fallback always leaves that line in the host log even when we do answer -
-            // which is exactly what made the desktop card look broken. Answering first also keeps the
-            // host from walking its own (empty) whitelist for a device we manage.
-            answer(
-                via = "byMac",
-                key = chain.args.getOrNull(0) as? String,
-                selection = null,
-                owner = cls.simpleName,
-            ) ?: chain.proceed()
+            chain.proceed() ?: runCatching {
+                answer(
+                    via = "byMac",
+                    key = chain.args.getOrNull(0) as? String,
+                    selection = null,
+                    owner = cls.simpleName,
+                )
+            }.getOrNull()
         })
         log.event("melody.anchor.hooked", "hook" to "whitelist_repo.byMac", "class" to cls.name, "method" to method.name)
         return true
@@ -170,19 +117,17 @@ internal class MelodyWhitelistRepositoryInjection(
 
     /** `c(String productId, String deviceName) -> WhitelistConfigDTO` */
     private fun hookByIdOrName(cls: Class<*>): Boolean {
-        val params: Array<Class<*>> = arrayOf(String::class.java, String::class.java)
-        val method = Reflect.findMethod(cls, "c", params) ?: return false
+        val method = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.WHITELIST_REPO_IMPL, "byIdName", cls) ?: return false
         if (method.returnType.name != DTO_CLASS) return false
         module.hook(method).intercept(XposedInterface.Hooker { chain ->
-            // Answer first, for the same reason as [hookByMac]: this is the call the device-centre card
-            // rebuild (`i9/c.d` -> `c9.a.b` -> `c`) makes, and its own 404 line is the signal the card
-            // debug recorded.
-            answer(
-                via = "byProduct",
-                key = chain.args.getOrNull(0) as? String,
-                selection = chain.args.getOrNull(1) as? String,
-                owner = cls.simpleName,
-            ) ?: chain.proceed()
+            chain.proceed() ?: runCatching {
+                answer(
+                    via = "byProduct",
+                    key = chain.args.getOrNull(0) as? String,
+                    selection = chain.args.getOrNull(1) as? String,
+                    owner = cls.simpleName,
+                )
+            }.getOrNull()
         })
         log.event(
             "melody.anchor.hooked",
@@ -287,9 +232,8 @@ internal class MelodyWhitelistRepositoryInjection(
 
     /** The host's own JSON helper first; a plain reflective Gson is the fallback. */
     private fun parse(identity: MelodyWhitelistIdentity, dtoClass: Class<*>): Any? {
-        Reflect.loadClass(JSON_UTILS_CLASS, loader)?.let { utils ->
-            Reflect.invokeStatic2(utils, "c", identity.whitelistJson, dtoClass)?.let { return it }
-        }
+        val parser = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.DTO_WHITELIST_CONFIG, "parse")
+        runCatching { parser?.invoke(null, identity.whitelistJson, dtoClass) }.getOrNull()?.let { return it }
         val gsonClass = Reflect.loadClass(GSON_CLASS, loader) ?: return null
         val gson = Reflect.newInstance(gsonClass) ?: return null
         return Reflect.invoke2(gson, "fromJson", identity.whitelistJson, dtoClass)
@@ -306,18 +250,7 @@ internal class MelodyWhitelistRepositoryInjection(
 
     private companion object {
         const val DTO_CLASS = "com.oplus.melody.common.data.WhitelistConfigDTO"
-        const val JSON_UTILS_CLASS = "com.oplus.melody.common.util.JsonUtils"
         const val GSON_CLASS = "com.google.gson.Gson"
-
-        /** The official whole-whitelist DO; the `h(...)` mapper is its only consumer here (M4.1). */
-        const val CONTENT_CLASS = "com.oplus.melody.common.data.WhitelistContentDO"
-
-        /** R8 name of the mapper class `c9.a.h(...)` captures its (productId, deviceName) in. */
-        const val MAPPER_CLASS = "D0.d"
-
-        /** Capture slot names of [MAPPER_CLASS] in the 17.6.3 build (both synthetic). */
-        const val CAPTURE_KEY_FIELD = "b"
-        const val CAPTURE_NAME_FIELD = "c"
 
         /**
          * `WhitelistRepositoryServerImpl` (main process, the one the card code uses) and

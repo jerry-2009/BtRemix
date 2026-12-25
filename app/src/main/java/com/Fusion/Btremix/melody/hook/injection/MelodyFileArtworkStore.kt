@@ -30,6 +30,7 @@ internal object MelodyFileArtworkStore {
 
     private val uriByMac = ConcurrentHashMap<String, String>()
     private val fileByMac = ConcurrentHashMap<String, File>()
+    private val controlDirByMac = ConcurrentHashMap<String, File>()
     private val inflight = ConcurrentHashMap<String, CompletableFuture<String?>>()
     private val refreshedThisProcess: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
@@ -37,13 +38,12 @@ internal object MelodyFileArtworkStore {
         Thread(runnable, "BtRemixMelodyArtworkExport").apply { isDaemon = true }
     }
 
-    /** Zero-IPC lookup of an already exported PNG file and its host `FileProvider` URI. */
-    fun cachedUriFast(context: Context, mac: String, loader: ClassLoader): String? {
+    /** Zero-IPC lookup of an already exported PNG file on disk. */
+    fun cachedFileFast(context: Context, mac: String): File? {
         val key = MelodyMac.normalize(mac)
         val cachedFile = fileByMac[key]
-        val cachedUri = uriByMac[key]
-        if (cachedFile != null && cachedUri != null && cachedFile.exists() && cachedFile.length() > 0L) {
-            return cachedUri
+        if (cachedFile != null && cachedFile.isFile && cachedFile.length() > 0L) {
+            return cachedFile
         }
         if (cachedFile != null && !cachedFile.exists()) {
             fileByMac.remove(key)
@@ -55,8 +55,43 @@ internal object MelodyFileArtworkStore {
                 ?.filter { it.isFile && it.length() > 0L && MelodyFileArtworkPolicy.isManagedExportFileName(it.name, key) }
                 ?.maxByOrNull { it.lastModified() }
         }.getOrNull() ?: return null
-        val uri = resolveFileProviderUri(context, existing, loader)
         fileByMac[key] = existing
+        return existing
+    }
+
+    /** Zero-IPC lookup of an already materialized synthetic `ControlSourceDO` resource directory. */
+    fun cachedControlDirFast(context: Context, mac: String): File? {
+        val key = MelodyMac.normalize(mac)
+        val cachedDir = controlDirByMac[key]
+        if (isValidControlDir(cachedDir)) {
+            return cachedDir
+        }
+        if (cachedDir != null) {
+            controlDirByMac.remove(key)
+        }
+        val exportDir = File(context.filesDir, MelodyFileArtworkPolicy.EXPORT_SUBDIR)
+        val existing = runCatching {
+            exportDir.listFiles()
+                ?.filter {
+                    it.isDirectory &&
+                        MelodyFileArtworkPolicy.isManagedControlDirName(it.name, key) &&
+                        isValidControlDir(it)
+                }
+                ?.maxByOrNull { it.lastModified() }
+        }.getOrNull() ?: return null
+        controlDirByMac[key] = existing
+        return existing
+    }
+
+    /** Zero-IPC lookup of an already exported PNG file and its host `FileProvider` URI. */
+    fun cachedUriFast(context: Context, mac: String, loader: ClassLoader): String? {
+        val key = MelodyMac.normalize(mac)
+        val existing = cachedFileFast(context, key) ?: return null
+        val cachedUri = uriByMac[key]
+        if (cachedUri != null) {
+            return cachedUri
+        }
+        val uri = resolveFileProviderUri(context, existing, loader)
         uriByMac[key] = uri
         return uri
     }
@@ -114,6 +149,40 @@ internal object MelodyFileArtworkStore {
         return future
     }
 
+    /** Async export returning the local PNG [File] for [DetailSourceDTO.picFilePath]. */
+    fun exportFileAsync(
+        context: Context,
+        mac: String,
+        loader: ClassLoader,
+        log: MelodyLog,
+    ): CompletableFuture<File?> {
+        val key = MelodyMac.normalize(mac)
+        val appCtx = context.applicationContext ?: context
+        return exportAsync(appCtx, key, loader, log)
+            .thenApplyAsync({ cachedFileFast(appCtx, key) }, exportExecutor)
+    }
+
+    /** Async export returning the synthetic `ControlSourceDO` resource directory for [DownloadRepository]. */
+    fun exportControlDirAsync(
+        context: Context,
+        mac: String,
+        loader: ClassLoader,
+        log: MelodyLog,
+    ): CompletableFuture<File?> {
+        val key = MelodyMac.normalize(mac)
+        val appCtx = context.applicationContext ?: context
+        return exportAsync(appCtx, key, loader, log).thenApplyAsync({
+            cachedControlDirFast(appCtx, key)?.let { return@thenApplyAsync it }
+            val existingFile = cachedFileFast(appCtx, key) ?: return@thenApplyAsync null
+            val bytes = runCatching { existingFile.readBytes() }.getOrNull() ?: return@thenApplyAsync null
+            if (bytes.isEmpty()) return@thenApplyAsync null
+            val hash8 = MelodyFileArtworkPolicy.hash8OfManagedExportFileName(existingFile.name, key)
+                ?: MelodyFileArtworkPolicy.sha256Hex8(bytes)
+            val exportDir = File(appCtx.filesDir, MelodyFileArtworkPolicy.EXPORT_SUBDIR)
+            materializeControlDir(exportDir, key, hash8, bytes)
+        }, exportExecutor)
+    }
+
     private fun exportBlocking(
         context: Context,
         key: String,
@@ -162,6 +231,7 @@ internal object MelodyFileArtworkStore {
         val uriStr = resolveFileProviderUri(context, targetFile, loader)
         fileByMac[key] = targetFile
         uriByMac[key] = uriStr
+        materializeControlDir(exportDir, key, hash8, bytes)
         grantReadPermissions(context, uriStr)
         log.event(
             "melody.artwork.exported",
@@ -170,6 +240,42 @@ internal object MelodyFileArtworkStore {
             "bytes" to bytes.size,
         )
         return uriStr
+    }
+
+    private fun isValidControlDir(dir: File?): Boolean {
+        if (dir == null || !dir.isDirectory) return false
+        val configFile = File(dir, MelodyFileArtworkPolicy.CONTROL_CONFIG_FILE)
+        val iconFile = File(dir, MelodyFileArtworkPolicy.CONTROL_ICON_FILE)
+        return configFile.isFile && configFile.length() > 0L && iconFile.isFile && iconFile.length() > 0L
+    }
+
+    private fun materializeControlDir(exportDir: File, key: String, hash8: String, bytes: ByteArray): File? {
+        val dirName = MelodyFileArtworkPolicy.controlDirName(key, hash8)
+        val controlDir = File(exportDir, dirName)
+        if (!controlDir.exists() && !controlDir.mkdirs()) return null
+        val iconFile = File(controlDir, MelodyFileArtworkPolicy.CONTROL_ICON_FILE)
+        if (!iconFile.isFile || iconFile.length() != bytes.size.toLong()) {
+            if (!writeAtomically(iconFile, bytes)) return null
+        }
+        val configFile = File(controlDir, MelodyFileArtworkPolicy.CONTROL_CONFIG_FILE)
+        val configBytes = MelodyFileArtworkPolicy.buildControlConfigJson().toByteArray(Charsets.UTF_8)
+        if (!configFile.isFile || configFile.length() != configBytes.size.toLong()) {
+            if (!writeAtomically(configFile, configBytes)) return null
+        }
+        if (!isValidControlDir(controlDir)) return null
+        controlDirByMac[key] = controlDir
+        cleanupOldControlDirs(exportDir, key, dirName)
+        return controlDir
+    }
+
+    private fun cleanupOldControlDirs(exportDir: File, key: String, keepName: String) {
+        runCatching {
+            exportDir.listFiles()?.forEach { file ->
+                if (file.isDirectory && file.name != keepName && MelodyFileArtworkPolicy.isManagedControlDirName(file.name, key)) {
+                    file.deleteRecursively()
+                }
+            }
+        }
     }
 
     private fun writeAtomically(target: File, bytes: ByteArray): Boolean {

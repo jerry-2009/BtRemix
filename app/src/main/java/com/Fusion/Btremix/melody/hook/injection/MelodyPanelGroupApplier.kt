@@ -387,8 +387,8 @@ internal object MelodyPanelGroupApplier {
         }
         // `f` (entries) rebuilds the popup list; `g` (entry values) is what lets the current value be
         // mapped back to its label for the checked entry, so both have to land.
-        val entriesSet = Reflect.invokeSingleArg(preference, "f", entries)
-        val valuesSet = Reflect.invokeSingleArg(preference, "g", values)
+        val entriesSet = setMenuProperty(preference, "entries", entries)
+        val valuesSet = setMenuProperty(preference, "values", values)
         return entriesSet && valuesSet
     }
 
@@ -703,7 +703,12 @@ internal object MelodyPanelGroupApplier {
      */
     private fun applyMenuValue(preference: Any, value: String): Boolean {
         if (!isMenuRow(preference)) return false
-        return Reflect.invokeSingleArg(preference, "i", value)
+        return setMenuProperty(preference, "value", value)
+    }
+
+    private fun setMenuProperty(preference: Any, role: String, value: Any): Boolean {
+        val setter = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.PANEL_COUI_MENU_PREFERENCE, role) ?: return false
+        return runCatching { setter.invoke(preference, value) }.isSuccess
     }
 
     private fun isMenuRow(preference: Any): Boolean = preference.javaClass.name == COUI_MENU_PREFERENCE

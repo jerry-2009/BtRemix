@@ -146,6 +146,15 @@ private fun HostUpdatePage(
     message: String?,
 ) {
     HostUpdateSection(state = state, onRescan = onRescan)
+    val context = LocalContext.current
+    OutlinedButton(onClick = {
+        val copied = runCatching {
+            val summary = anchorSummary(context)
+            val clipboard = requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Melody", summary))
+        }.isSuccess
+        android.widget.Toast.makeText(context, if (copied) "已复制锚点诊断摘要" else "复制失败", android.widget.Toast.LENGTH_SHORT).show()
+    }) { Text("复制锚点诊断摘要") }
     DcCard {
         Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
             KeyValue("宿主包", MelodyCallPolicy.HOST_PACKAGE)
@@ -252,6 +261,31 @@ private fun HostUpdateSection(state: MelodyHostUpdateState?, onRescan: () -> Uni
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onRescan) { Text("重新扫描锚点") }
     }
+}
+
+internal fun anchorSummary(context: android.content.Context): String {
+    val hosts = JSONObject()
+    for (pkg in com.Fusion.Btremix.melody.api.MelodyAnchorBroadcast.TRUSTED_HOSTS) {
+        val info = runCatching { context.packageManager.getPackageInfo(pkg, 0) }.getOrNull()
+        val report = com.Fusion.Btremix.melody.bridge.MelodyAnchorStore.read(context, pkg)
+        val host = JSONObject()
+            .put("versionName", info?.versionName ?: report?.version ?: JSONObject.NULL)
+            .put("versionCode", info?.longVersionCode ?: JSONObject.NULL)
+            .put("installId", report?.installId ?: JSONObject.NULL)
+        val processes = JSONObject()
+        for (process in report?.processes.orEmpty()) {
+            val rows = org.json.JSONArray()
+            for (entry in process.anchors) {
+                rows.put(JSONObject().put("id", entry.id).put("level", entry.level.wire)
+                    .put("class", entry.className ?: JSONObject.NULL).put("candidates", entry.candidates)
+                    .put("members", JSONObject(entry.members.mapValues { it.value.substringAfter("->") })))
+            }
+            processes.put(process.processName, JSONObject().put("hits", process.hits)
+                .put("missing", process.misses.size).put("anchors", rows))
+        }
+        hosts.put(pkg, host.put("processes", processes))
+    }
+    return hosts.toString()
 }
 
 internal fun redactMac(text: String): String =

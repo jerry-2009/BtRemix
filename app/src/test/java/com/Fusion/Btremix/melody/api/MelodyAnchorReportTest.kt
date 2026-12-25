@@ -12,7 +12,7 @@ class MelodyAnchorReportTest {
     private fun process(name: String = "com.oplus.melody") = MelodyAnchorProcessReport(
         processName = name,
         anchors = listOf(
-            MelodyAnchorEntry("redirect.v0", "com.oplus.melody.model.repository.earphone.J", "v0", MelodyAnchorLevel.Baseline),
+            MelodyAnchorEntry("redirect.v0", "com.oplus.melody.model.repository.earphone.J", "v0", MelodyAnchorLevel.Dexkit, mapOf("target" to "Lsample;->v0()V"), 2),
             MelodyAnchorEntry("card.menu_builder", "i9.c", "e", MelodyAnchorLevel.Dexkit),
             MelodyAnchorEntry("panel.group_observer", null, null, MelodyAnchorLevel.Missing),
         ),
@@ -129,5 +129,17 @@ class MelodyAnchorReportTest {
         val settingsKey = MelodyAnchorPrefs.reportKey("com.oplus.wirelesssettings")
         assertTrue(settingsKey != MelodyAnchorPrefs.REPORT)
         assertTrue(settingsKey.contains("com.oplus.wirelesssettings"))
+    }
+
+    @Test
+    fun oldBroadcastIsReadableButOldCacheIsNotReused() {
+        val old = """{"schema":2,"installId":"-","hostPackage":"-","processes":[{"process":"main","anchors":[{"id":"a","class":"c7.b","level":"dexkit"}]}]}"""
+        assertTrue(MelodyAnchorBroadcast.isCompatible(1))
+        assertTrue(MelodyAnchorBroadcast.isCompatible(MelodyAnchorBroadcast.PROTOCOL))
+        assertFalse(MelodyAnchorBroadcast.isCompatible(99))
+        assertNull(MelodyAnchorReport.decode(old))
+        val entry = requireNotNull(MelodyAnchorBroadcast.decodeProcess(old)).anchors.single()
+        assertEquals(1, entry.candidates)
+        assertTrue(entry.members.isEmpty())
     }
 }

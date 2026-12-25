@@ -66,16 +66,26 @@ internal class MelodyInjectionInstaller(
             .onFailure { log.warn("melody.injection.panel_failed", it) }
         // M4.3a: project the session lifecycle + battery into the `EarphoneDTO` the detail and OneSpace
         // headers read, so both show the native "connected + battery" header while our session is up.
-        runCatching { MelodyEarphoneInjection(module, log, loader).install() }
-            .onFailure { log.warn("melody.injection.header_failed", it) }
+        val earphoneInjection = runCatching { MelodyEarphoneInjection(module, log, loader) }.getOrNull()
+        earphoneInjection?.let {
+            runCatching { it.install() }.onFailure { error -> log.warn("melody.injection.header_failed", error) }
+        }
         // M4.3b D-12: rewrite the ANC mode texts at the host's `DeviceControlWidget` collection point,
         // so a mode the host's vocabulary renders as "Adaptive" shows the Definition's own wording.
         runCatching { MelodyAncLabelInjection(module, log, loader).install() }
             .onFailure { log.warn("melody.injection.anc_label_failed", it) }
-        // M7: the detail / OneSpace headers paint the host's generic placeholder picture (and spin until
-        // they do). Replace it with the DevicePackage's own `assets/icon.png` - the same file the
-        // Devices page shows - and drop the spinner as soon as that picture is in hand.
-        runCatching { MelodyDetailImageInjection(module, log, loader).install() }
+        // Upstream artwork injection: feed `DetailRepository` (`DetailSourceDTO`) and `DownloadRepository`
+        // (synthetic `ControlSourceDO` directory) directly so Detail and OneSpace load the exported PNG
+        // natively, stopping Lottie and cancelling timers without placeholder repaint races.
+        val sourceArtwork = runCatching { MelodySourceArtworkInjection(module, log, loader).install() }
+            .onFailure { log.warn("melody.injection.source_artwork_failed", it) }
+            .getOrNull()
+        val upstreamDetailActive = (sourceArtwork?.detailRepository == true) && (earphoneInjection?.colorIdHooked == true)
+        // M7 fallback: the detail / OneSpace placeholder hooks stay armed so any missing upstream anchor
+        // or failed export still paints `assets/icon.png` instead of the host's generic placeholder.
+        runCatching {
+            MelodyDetailImageInjection(module, log, loader, upstreamDetailActive = upstreamDetailActive).install()
+        }
             .onFailure { log.warn("melody.injection.artwork_failed", it) }
         // Phase D follow-up: export managed `assets/icon.png` into `com.oplus.melody.fileProvider` and
         // replace `DeviceResUtils` / `DeviceInfoManager.iconUrl` so Device Center, Control Center Device
@@ -84,7 +94,7 @@ internal class MelodyInjectionInstaller(
             .onFailure { log.warn("melody.injection.device_artwork_failed", it) }
         // M5.1: redirect every official ANC write (the single `earphone/b;->v0` collection point) into
         // `IMelodyBridge.execute`, so system/device-centre initiated controls also run through BtRemix.
-        runCatching { MelodyAncRedirectInjection(module, log, loader, hostApkPath).install() }
+        runCatching { MelodyAncRedirectInjection(module, log, loader).install() }
             .onFailure { log.warn("melody.injection.redirect_failed", it) }
         // M5.2: the `setgate` broadcast (device card / settings / OneSpace) is the second layer. It is
         // upstream of `v0`, so taking it over also skips the host's own `modeType` mapping and wear
