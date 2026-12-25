@@ -14,6 +14,11 @@ package com.Fusion.Btremix.melody.hook.anchor
  */
 internal object MelodyAnchorCatalog {
 
+    const val DISCOVERY_ROUTER = "discovery.router"
+    const val DISCOVERY_ACTION_MANAGER = "discovery.action_manager"
+    const val DISCOVERY_VIEW_MODEL = "discovery.view_model"
+    const val DISCOVERY_CONNECTED_STATE = "discovery.connected_state"
+
     // --- transport suppression (M3.4) --------------------------------------------------------------
 
     const val TRANSPORT_CLIENT = "transport.client"
@@ -89,7 +94,23 @@ internal object MelodyAnchorCatalog {
     private const val DEVICE_CONTROL_PKG = "com.oplus.melody.ui.widget.devicecontrol"
     private const val NOISE_ITEM_PKG = "com.oplus.melody.ui.component.detail.noisereduction"
 
+    private const val DISCOVERY = "com.oplus.melody.app.discovery"
+
+    // Obfuscated owners have no name fallback. Only a complete graph match can activate them.
+    private fun discovery(id: String, pkg: String, stable: String? = null) = MelodyAnchorSpec(
+        id = id,
+        host = MelodyAnchorHost.Melody,
+        feature = id,
+        baselineClasses = listOfNotNull(stable),
+        packages = listOf(pkg),
+        query = MelodyAnchorQuery.Graph(id),
+    )
+
     val all: List<MelodyAnchorSpec> = listOf(
+        discovery(DISCOVERY_ROUTER, "com.oplus.melody.ui.base"),
+        discovery(DISCOVERY_ACTION_MANAGER, "com.oplus.melody.model.scan"),
+        discovery(DISCOVERY_VIEW_MODEL, DISCOVERY, "$DISCOVERY.DiscoveryDialogViewModel"),
+        discovery(DISCOVERY_CONNECTED_STATE, DISCOVERY),
         MelodyAnchorSpec(
             id = TRANSPORT_CLIENT,
             host = MelodyAnchorHost.Melody,
@@ -477,6 +498,17 @@ internal object MelodyAnchorCatalog {
 
     /** Complete role contract for cache validation and the two independent DEX readers. */
     val roles: Map<String, Set<String>> = mapOf(
+        DISCOVERY_ROUTER to setOf("flagMethod", "extraMethod", "navigateMethod", "optionsField"),
+        DISCOVERY_ACTION_MANAGER to setOf("instance", "isShowing", "applicationCreate"),
+        DISCOVERY_VIEW_MODEL to setOf(
+            "viewModel", "create", "destroy", "load", "project", "setDiscoveryStates", "setRootPath",
+            "setConnectedState", "setBackConnectedState", "setBatteryGroupStyle", "setShowTitleRes",
+            "setShowBatteryRes", "setCloseDelay", "setFgAnimRes", "setPath",
+            "setId", "setName", "setProductId", "setProductColorId", "setConnectState", "setDiscoveryState",
+            "setDeviceBonded", "setLeftBattery", "setRightBattery", "setBoxBattery",
+            "setLeftCharging", "setRightCharging", "setBoxCharging",
+        ),
+        DISCOVERY_CONNECTED_STATE to setOf("loadImage"),
         TRANSPORT_CLIENT to setOf("target"),
         TRANSPORT_WRITE to setOf("target"),
         REDIRECT_V0 to setOf("target"),
@@ -533,6 +565,10 @@ internal object MelodyAnchorCatalog {
     fun labelOf(id: String): String = LABELS[id] ?: id
 
     private val LABELS: Map<String, String> = mapOf(
+        DISCOVERY_ROUTER to "连接弹窗路由",
+        DISCOVERY_ACTION_MANAGER to "连接弹窗显示状态",
+        DISCOVERY_VIEW_MODEL to "连接弹窗资源与电量",
+        DISCOVERY_CONNECTED_STATE to "连接弹窗主图",
         TRANSPORT_CLIENT to "传输抑制·客户端绑定",
         TRANSPORT_WRITE to "传输抑制·写入拦截",
         REDIRECT_V0 to "官方 ANC 写入收口",

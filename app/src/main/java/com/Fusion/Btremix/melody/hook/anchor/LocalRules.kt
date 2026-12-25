@@ -59,7 +59,7 @@ internal class LocalRules(private val apk: ApkBinaryInspector, graphFactory: () 
     }.also { require(it.size == 2 && it.map { m -> graph.parent(m.owner) }.distinct().size == 1) }
 
     private fun resolve(spec: MelodyAnchorSpec): List<SymbolBundle> {
-        val stable = spec.baselineClasses.first()
+        val stable = spec.baselineClasses.firstOrNull().orEmpty()
         fun bundle(cls: String, vararg roles: Pair<String, String>) = SymbolBundle(cls, mapOf(*roles))
         fun one(cls: String, vararg roles: Pair<String, String>) = listOf(bundle(cls, *roles))
         fun target(m: String) = one(m.owner, "target" to m)
@@ -82,6 +82,31 @@ internal class LocalRules(private val apk: ApkBinaryInspector, graphFactory: () 
             return target(prefix + signature)
         }
         return when (spec.id) {
+            C.DISCOVERY_ROUTER -> {
+                val route = graph.methods(MethodFilter(usingStrings = listOf("HeyRouter", "navigation to ", "route_path"))).unique()
+                val cls = route.owner
+                method(cls, "($S)V", "<init>")
+                val navigate = method(cls, "(Landroid/content/Context;)V")
+                require(route in graph.invokes(navigate))
+                one(cls, "flagMethod" to method(cls, "(I)V"), "extraMethod" to method(cls, "($S$S)V"),
+                    "navigateMethod" to navigate, "optionsField" to field(cls, BUNDLE))
+            }
+            C.DISCOVERY_ACTION_MANAGER -> {
+                val showing = find(proto = "($S)Z", text = "isDiscoveryShowing true from starting").unique()
+                val cls = showing.owner
+                val show = method(cls, "($S$S${S}IIZ)V", text = "showDiscoveryActivity pid=")
+                require(showing in graph.invokes(show))
+                val parent = requireNotNull(graph.parent(cls))
+                require(parent.startsWith("com.oplus.melody.model.scan."))
+                one(cls, "isShowing" to showing, "instance" to method(parent, "()${parent.dexType()}"),
+                    "applicationCreate" to method(APP.className(), "()V", "onCreate"))
+            }
+            C.DISCOVERY_VIEW_MODEL -> listOf(discoveryViewModel(stable))
+            C.DISCOVERY_CONNECTED_STATE -> {
+                val image = find(proto = "(${IMAGE}Ljava/io/File;Z)V", text = "DiscoveryViewStateConnectedImpl").unique()
+                find(image.owner, usingResourceNames = listOf("id/melody_app_discovery_connected_batteries_horizontal")).unique()
+                one(image.owner, "loadImage" to image)
+            }
             C.SETTINGS_PODS_DATA_MANAGER -> {
                 val check = find(proto = "($S)Z").unique { candidate ->
                     val cls = candidate.owner
@@ -311,5 +336,53 @@ internal class LocalRules(private val apk: ApkBinaryInspector, graphFactory: () 
             }
             else -> emptyList()
         }
+    }
+
+    private fun discoveryViewModel(vm: String): SymbolBundle {
+        val activity = "com.oplus.melody.app.discovery.DiscoveryDialogActivity"
+        val load = method(vm, "(I$S$S)$FUTURE")
+        val dto = owner(C.DTO_EARPHONE).dexType()
+        val project = find(vm, text = "createLiveDataHolder start").unique {
+            it.prototype.startsWith("($S$dto")
+        }
+        val vo = project.prototype.substringAfter(')').className()
+        require(project.prototype == "($S$dto${vo.dexType()})${vo.dexType()}")
+        val calls = graph.invokes(project)
+        val getStates = find(name = "getDiscoveryStates").unique { it.owner.startsWith("${vm.substringBeforeLast('.')}.") }
+        val zip = getStates.owner
+        val states = getStates.prototype.substringAfter(')').className()
+        val anim = method(states, name = "getConnectedState").prototype.substringAfter(')').className()
+        val resource = "com.oplus.melody.model.zipdata.MelodyResourceDO"
+        listOf(vo, zip, states, anim, resource).forEach { method(it, "()V", "<init>") }
+        val members = mutableMapOf(
+            "viewModel" to field(activity, vm.dexType()),
+            "create" to method(activity, "($BUNDLE)V", "onCreate"),
+            "destroy" to method(activity, "()V", "onDestroy"),
+            "load" to load,
+            "project" to project,
+        )
+        fun setter(cls: String, name: String, type: String) {
+            val descriptor = method(cls, "($type)V", name)
+            if (cls == vo) require(descriptor in calls)
+            members[name] = descriptor
+        }
+        setter(zip, "setDiscoveryStates", states.dexType())
+        setter(requireNotNull(graph.parent(zip)), "setRootPath", S)
+        setter(states, "setConnectedState", anim.dexType())
+        setter(states, "setBackConnectedState", anim.dexType())
+        setter(anim, "setBatteryGroupStyle", "I")
+        setter(anim, "setShowTitleRes", "Z")
+        setter(anim, "setShowBatteryRes", "Z")
+        setter(anim, "setCloseDelay", "J")
+        setter(anim, "setFgAnimRes", resource.dexType())
+        setter(resource, "setPath", S)
+        for (name in listOf("setId", "setName", "setProductId")) setter(vo, name, S)
+        for (name in listOf("setProductColorId", "setConnectState", "setDiscoveryState")) setter(vo, name, "I")
+        setter(vo, "setDeviceBonded", "Z")
+        for (slot in listOf("Left", "Right", "Box")) {
+            setter(vo, "set${slot}Battery", "I")
+            setter(vo, "set${slot}Charging", "Z")
+        }
+        return SymbolBundle(vm, members)
     }
 }

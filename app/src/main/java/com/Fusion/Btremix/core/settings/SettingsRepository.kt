@@ -42,6 +42,7 @@ data class AppSettings(
     val onboardingCompleted: Boolean = false,
     val startOnBoot: Boolean = true,
     val fluidCloudCapsule: Boolean = true,
+    val melodyConnectedPopup: Boolean = false,
     val autoSessionOnBluetoothConnect: Boolean = false,
     /** D-UI-3 exception: while on, leaving a device session keeps the connection alive. */
     val excludeFromRecents: Boolean = false,
@@ -64,6 +65,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setOnboardingCompleted(value: Boolean) = putBoolean(Keys.ONBOARDING_COMPLETED, value)
     suspend fun setStartOnBoot(value: Boolean) = putBoolean(Keys.START_ON_BOOT, value)
     suspend fun setFluidCloudCapsule(value: Boolean) = putBoolean(Keys.FLUID_CLOUD_CAPSULE, value)
+    suspend fun setMelodyConnectedPopup(value: Boolean) = putBoolean(Keys.MELODY_CONNECTED_POPUP, value)
     suspend fun setAutoSessionOnBluetoothConnect(value: Boolean) =
         putBoolean(Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT, value)
     suspend fun setExcludeFromRecents(value: Boolean) = putBoolean(Keys.EXCLUDE_FROM_RECENTS, value)
@@ -89,6 +91,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: true,
         fluidCloudCapsule = prefs[Keys.FLUID_CLOUD_CAPSULE] ?: true,
+        melodyConnectedPopup = prefs[Keys.MELODY_CONNECTED_POPUP] ?: false,
         autoSessionOnBluetoothConnect = prefs[Keys.AUTO_SESSION_ON_BLUETOOTH_CONNECT] ?: false,
         excludeFromRecents = prefs[Keys.EXCLUDE_FROM_RECENTS] ?: false,
         backgroundRun = prefs[Keys.BACKGROUND_RUN] ?: false,
@@ -106,6 +109,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
         // Historical key name kept on purpose: renaming it would drop the user's stored value.
         val FLUID_CLOUD_CAPSULE = booleanPreferencesKey("fluid_cloud_capsule")
+        val MELODY_CONNECTED_POPUP = booleanPreferencesKey("melody_connected_popup")
         val AUTO_SESSION_ON_BLUETOOTH_CONNECT = booleanPreferencesKey("auto_restore_session")
         val EXCLUDE_FROM_RECENTS = booleanPreferencesKey("exclude_from_recents")
         val BACKGROUND_RUN = booleanPreferencesKey("background_run")

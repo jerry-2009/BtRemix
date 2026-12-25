@@ -691,6 +691,7 @@ private fun DeviceCenterShell(
                                 ignoringBatteryOptimizations = ignoringBatteryOptimizations,
                                 onStartOnBoot = settingsViewModel::setStartOnBoot,
                                 onFluidCloudCapsule = settingsViewModel::setFluidCloudCapsule,
+                                onMelodyConnectedPopup = settingsViewModel::setMelodyConnectedPopup,
                                 onAutoSessionOnBluetoothConnect =
                                     settingsViewModel::setAutoSessionOnBluetoothConnect,
                                 onBackgroundRun = settingsViewModel::setBackgroundRun,

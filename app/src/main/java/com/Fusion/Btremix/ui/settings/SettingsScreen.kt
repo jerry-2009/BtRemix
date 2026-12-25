@@ -36,6 +36,7 @@ fun SettingsScreen(
     ignoringBatteryOptimizations: Boolean,
     onStartOnBoot: (Boolean) -> Unit,
     onFluidCloudCapsule: (Boolean) -> Unit,
+    onMelodyConnectedPopup: (Boolean) -> Unit,
     onAutoSessionOnBluetoothConnect: (Boolean) -> Unit,
     onBackgroundRun: (Boolean) -> Unit,
     onRequestBatteryOptimization: () -> Unit,
@@ -61,6 +62,13 @@ fun SettingsScreen(
                     settings.fluidCloudCapsule,
                     onFluidCloudCapsule,
                     "协议连接成功后通过设备服务弹出电量胶囊（需在 LSPosed 勾选设备服务）",
+                )
+                DcDivider()
+                SwitchRow(
+                    "设备连接弹窗",
+                    settings.melodyConnectedPopup,
+                    onMelodyConnectedPopup,
+                    "协议连接成功后调用无线耳机原生弹窗显示电量（可与流体云胶囊并存）",
                 )
                 DcDivider()
                 SwitchRow("开机启动", settings.startOnBoot, onStartOnBoot)

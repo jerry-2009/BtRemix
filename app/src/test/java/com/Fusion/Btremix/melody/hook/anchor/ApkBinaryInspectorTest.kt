@@ -64,6 +64,8 @@ class ApkBinaryInspectorTest {
             assertTrue(inspector.component("receiver:com.oplus.melody.setgate")!!.endsWith(".NoiseReductionCommand"))
             assertTrue(inspector.resolveResourceId("drawable", "melody_ui_detail_default_img") != null)
             assertTrue(inspector.resolveResourceId("drawable", "nonexistent") == null)
+            assertTrue(inspector.resolveResourceId("id", "connected_foreground_anim") != null)
+            assertTrue(inspector.resolveResourceId("layout", "melody_ui_battery_group_horizontal") != null)
         }
     }
 
@@ -91,7 +93,18 @@ class ApkBinaryInspectorTest {
             "repo.detail" to listOf("y8.b", "y8.c"),
             "repo.download" to listOf("C8.a"),
         )
+        val discovery = "com.oplus.melody.app.discovery."
+        val popupOwners = mapOf(
+            "discovery.router" to "com.oplus.melody.ui.base.h",
+            "discovery.action_manager" to if (current) "r6.i" else "r6.g",
+            "discovery.view_model" to discovery + "DiscoveryDialogViewModel",
+            "discovery.connected_state" to discovery + if (current) "j1" else "i1",
+        )
         val roles = mapOf(
+            "discovery.router" to mapOf("flagMethod" to "a", "extraMethod" to "e", "navigateMethod" to "b", "optionsField" to "g"),
+            "discovery.action_manager" to mapOf("isShowing" to "i", "instance" to "a"),
+            "discovery.view_model" to mapOf("load" to "i", "project" to "d"),
+            "discovery.connected_state" to mapOf("loadImage" to "s"),
             "detail.image_placeholder" to mapOf("target" to if (current) "g" else "e"),
             "onespace.image_placeholder" to mapOf("getVm" to if (current) "e" else "f"),
             "panel.coui_menu_preference" to mapOf("entries" to if (current) "e" else "f", "values" to "g"),
@@ -115,6 +128,7 @@ class ApkBinaryInspectorTest {
                 require(results.size == if (spec.allowMultiple) 2 else 1)
                 require(results.distinctBy { it.className }.size == results.size)
                 val expected = when {
+                    spec.id in popupOwners -> listOf(popupOwners.getValue(spec.id))
                     spec.id == "whitelist.repo_mapper" -> listOf(if (current) "V8.a" else "c9.a")
                     current && spec.id in changedOwners -> changedOwners.getValue(spec.id)
                     spec.allowMultiple -> spec.baselineClasses
@@ -122,6 +136,18 @@ class ApkBinaryInspectorTest {
                 }
                 require(results.map { it.className }.toSet() == expected.toSet()) { results }
                 for (hit in results) {
+                    if (spec.id == MelodyAnchorCatalog.DISCOVERY_VIEW_MODEL) {
+                        val project = hit.members.getValue("project")
+                        val calls = graph.invokes(project)
+                        val dto = (earphone + "EarphoneDTO").dexType()
+                        for (slot in listOf("Left", "Right", "Box")) {
+                            require("$dto->is${slot}Charging()Z" in calls)
+                            require("$dto->get${slot}Battery()I" in calls)
+                        }
+                        require("$dto->getConnectionState()I" in calls)
+                        require(hit.members.getValue("setDiscoveryStates").owner == discovery + "E1")
+                        require(hit.members.getValue("setId").owner == discovery + if (current) "H0" else "G0")
+                    }
                     roles[spec.id]?.forEach { (role, name) -> require(hit.members.getValue(role).memberName == name) }
                     require(hit.members.keys == MelodyAnchorCatalog.roles[spec.id]) { hit.members.keys }
                     require(hit.members.values.toSet().size == hit.members.size)

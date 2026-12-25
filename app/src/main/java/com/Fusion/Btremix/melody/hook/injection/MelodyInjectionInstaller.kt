@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.hook.injection
 
 import com.Fusion.Btremix.melody.hook.MelodyLog
+import com.Fusion.Btremix.melody.popup.MelodyPopupProtocol
 import io.github.libxposed.api.XposedInterface
 import java.io.File
 
@@ -33,6 +34,13 @@ internal class MelodyInjectionInstaller(
             // with the previous stamp - the fastest way to tell "code is old" from "code did nothing".
             "module_apk_ms" to moduleApkStamp(),
         )
+        runCatching {
+            when (processName) {
+                MelodyPopupProtocol.TARGET_PACKAGE -> MelodyPopupDispatchInjection(module, log).install()
+                "${MelodyPopupProtocol.TARGET_PACKAGE}:fg" -> MelodyPopupRenderInjection(module, log).install()
+                else -> Unit
+            }
+        }.onFailure { log.warn("melody.popup.install_failed", it) }
         runCatching { MelodyAliveProviderInjection(module, log, loader).install() }
             .onFailure { log.warn("melody.injection.failed", it) }
         // M3.4: the registry the detail page is actually built from, then the two transport backstops.

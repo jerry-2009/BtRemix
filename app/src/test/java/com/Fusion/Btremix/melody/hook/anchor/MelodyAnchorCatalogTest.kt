@@ -20,7 +20,11 @@ class MelodyAnchorCatalogTest {
     @Test
     fun baselineClassesAreInsideTheHostPackages() {
         for (spec in MelodyAnchorCatalog.all) {
-            assertTrue("${spec.id} has no baseline", spec.baselineClasses.isNotEmpty())
+            if (spec.id in setOf("discovery.router", "discovery.action_manager", "discovery.connected_state")) {
+                assertTrue(spec.query is MelodyAnchorQuery.Graph && spec.baselineClasses.isEmpty())
+            } else {
+                assertTrue("${spec.id} has no baseline", spec.baselineClasses.isNotEmpty())
+            }
             for (name in spec.baselineClasses) {
                 assertTrue(
                     "${spec.id} baseline $name must be an Oplus/COUI class",

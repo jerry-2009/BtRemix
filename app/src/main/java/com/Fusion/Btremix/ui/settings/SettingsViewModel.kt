@@ -97,6 +97,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
      * the shell is asked to run the runtime permission dialog first.
      */
     fun setFluidCloudCapsule(value: Boolean) = update { app.settings.setFluidCloudCapsule(value) }
+    fun setMelodyConnectedPopup(value: Boolean) = update { app.settings.setMelodyConnectedPopup(value) }
 
     fun setAutoSessionOnBluetoothConnect(value: Boolean) = update {
         if (!value) {
