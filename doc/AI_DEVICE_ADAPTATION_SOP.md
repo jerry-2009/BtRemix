@@ -1,327 +1,490 @@
-# BtRemix 设备适配、验证与发布 SOP
+# BtRemix AI 设备适配与验证 SOP
 
-给编程助手的操作教程。以仓库根目录为工作目录，无需访问仓库外的设计文档。按任务选择起点。
+本文件是给编码 AI 执行的规范，不是背景介绍。开始任何设备包、驱动、匹配、验证或连接排障工作前，必须完整读取本文件和仓库根目录 `AGENTS.md`。
 
-| 任务 | 执行范围 | 交付物 |
-| --- | --- | --- |
-| 新增或修复耳机适配 | 第 1 至 6 步 | 源码、回放用例、候选包、验证结论 |
-| 发布已验证的包 | 先执行第 2 步的环境初始化，再执行第 5 至 7 步 | 版本化归档、索引、提交记录 |
-| 只写测试群更新 | 直接执行第 8 步 | 可复制的纯文本消息，不修改文件、不发布 |
-| 从适配做到内测 | 按顺序执行全部步骤 | 上述结果及待实测项 |
+执行原则：
 
-## 制作前先确认三条要求
+- **先找证据，再改文件。** 不得凭品牌、相似型号、默认 UUID、示例字节或记忆补协议。
+- **优先复用，再做最小差异。** 能改配置就不复制驱动；能改设备包就不改宿主。
+- **先离线闭环，再声称真机可用。** 离线回放只证明回放覆盖的模型行为。
+- **源码是工程事实。** 文档用于定位，不覆盖当前解码器、校验器、编译器和测试的实际行为。
+- **保留用户工作。** 不清理、不重排、不提交与本任务无关的现有改动。
 
-1. **优先引用已有驱动包。** 先查 [已发布驱动](../repo/index.json)、[驱动源码](../packs/drivers) 和同协议的设备包。已有兼容 `.drpkg` 时，用 `driverRef.id` 引用它。只改匹配、图标、面板或型号参数时，更新设备包即可。
-2. **每个设备定义必须声明空间音频。** 新建、修改、迁移的设备包都要在最终的 `manifest.capabilities` 中包含 `"spatial"`。合集逐型号检查，覆盖只读设备和音箱。保留 Melody「音质音效 → 空间音频」入口。第 5.2 节提供成品检查命令。
-3. **设备功能调节使用 COUI 半屏页面。** 从 Melody 打开降噪强度、环境声等级、均衡器等设置时，按第 4.3 节配置分区入口，避免弹出独立窗口。
+## 0. 原材料优先级
 
-这是制作和交付要求。编译器允许读取没有该声明的旧包，编译成功仍需检查成品。独立驱动包本身没有设备 `manifest`。
+### 0.1 硬规则
 
-## 1. 确认任务和证据
-
-把下面的任务单交给 AI，已有资料可直接填文件路径。先从仓库和提供的材料补齐信息，仅对影响下一步的缺口提问。
+在目标型号、固件、传输通道和操作范围可比时，原材料权威顺序固定为：
 
 ```text
-请按 doc/AI_DEVICE_ADAPTATION_SOP.md 执行。
-目标型号、固件和蓝牙广播名 =
-任务范围 = 适配并离线验证 / 真机验证 / 发布 / 仅写更新
-协议资料、抓包与各次操作的时间段 =
-要求支持的读数和控制项 =
-已有设备 ID、复用的驱动 ID 和验证版本、无法复用时的具体差异 =
-真机与系统版本、ColorOS Melody 测试条件 =
-需要发布时的目标分支、仓库及授权范围 =
-写更新时的起始提交（不含）和截止提交（含） =
-交付时分开列出已实现、已验证、待验证、缺失证据。
+现有项目 > 从官方 App 提取的协议 > Android 抓包
 ```
 
-先执行 `git status --short --branch`、`git rev-parse HEAD`，检查 [设备和驱动源码](../packs) 与 [已发布索引](../repo/index.json)。记录基线、已有改动、当前版本和驱动依赖。保留其他人的工作。只写更新时以指定提交树为准。
+- **现有项目**包括：当前源码中的编码器/解码器/校验器、已注册驱动、现有设备包、已发布 `.drpkg`/`.dcpkg`、已有夹具、测试和仓库索引。
+- **从官方 App 提取的协议**包括：官方 Android App 的版本与摘要、对应类/方法/资源、命令构造、响应解析、状态机、枚举和常量。
+- **Android 抓包**包括：HCI btsnoop、BLE/GATT、SPP/RFCOMM、L2CAP 日志，以及每个操作对应的精确时间区间和帧。
 
-逐项建立证据表，放在交付回复中。每条记录包含「功能、方向与通道、取值或偏移、来源、对应断言、验证状态」。来源写抓包帧号及操作时间段，或协议文档、参考实现的版本与具体位置。将推断和观测分开。缺少写命令或响应证据时，先交付能确认的只读功能和所需补测操作，禁止把示例字节、默认 UUID 或猜测的命令发给真机。
+同一类材料内部再按以下顺序采用：
 
-## 2. 准备工具并复现一个样例
+1. 当前可执行源码、Schema、校验器及通过测试的包；
+2. 当前版本的已发布归档与索引；
+3. 可复现的测试、夹具和日志；
+4. 设计稿、交接文档和注释。
 
-以下命令在同一 Bash 会话执行，需可用的 Android Studio JBR 或兼容 JDK、Android SDK、CMake 和 C/C++ 工具链。SDK 通过 `ANDROID_HOME` 或本地 `local.properties` 配置。macOS 可用下列 JBR 路径，其他系统换成本机路径。Windows 可用 `gradlew.bat` 执行对应 Gradle 任务。
+### 0.2 适用性门槛
+
+优先级只在证据适用范围可比时生效：
+
+- 型号、固件代际、传输、通道和控制动作必须对应；
+- 合成示例、模板占位 UUID、演示命令和 `fixtures` 中的虚构字节只能证明工具链，不能证明真实设备；
+- 另一固件、另一硬件代际或另一传输的经验只能用于筛选候选，不能直接沿用写命令；
+- 官方 App 协议可以说明“App 预期如何工作”，但不能单独证明某个 App 版本一定向目标固件执行了该分支；
+- Android 抓包可以证明某次实际操作观察到什么，但未抓到的失败码、并发行为和其他功能不能自动补全。
+
+### 0.3 冲突处理
+
+当高优先级材料与低优先级材料矛盾时：
+
+1. 停止写入真机，不把两套字节拼接成猜测命令；
+2. 记录双方的文件、版本、固件、帧号、时间段和冲突点；
+3. 判定是型号/固件/传输不适用，还是现有项目实现缺陷；
+4. 优先寻找高优先级材料中的同范围实现或校验证据；
+5. 仍不能解释时，只交付证据支持的只读功能、候选草稿和待补测步骤。
+
+不得因为低优先级抓包看起来“更新”就静默覆盖高优先级实现；也不得因为高优先级示例是合成的就把它当真实协议证据。
+
+## 1. 任务路由
+
+先判断任务类型，只执行对应范围。
+
+| 任务类型 | 必须完成的阶段 | 默认不授权 |
+| --- | --- | --- |
+| 仅调查/诊断 | 0、2、3；给出原因与证据 | 修改代码或包 |
+| 新增或修复适配 | 0、2 至 10 的离线验证与成品检查 | 修改宿主或扩展 Schema |
+| 真机验证 | 0、2、3、5、6、10、11 | 未经要求修改协议 |
+
+## 2. 输入合同与开场检查
+
+### 2.1 从任务提取字段
+
+开始工作前整理以下字段；已有值直接用，缺失项只问会影响下一安全动作的问题。
+
+```text
+TARGET_MODEL=
+TARGET_FIRMWARE=
+ADVERTISED_NAME=
+TRANSPORT=unknown | gatt | rfcomm | l2cap | dual
+REQUIRED_READS=
+REQUIRED_CONTROLS=
+KNOWN_DEVICE_ID=
+KNOWN_DRIVER_ID_AND_VERSION=
+PROVIDED_MATERIALS=
+CAPTURE_OPERATIONS_AND_TIME_RANGES=
+ANDROID_PHONE_AND_OS=
+MELODY_TEST_ENVIRONMENT=
+TASK_SCOPE=investigate | adapt | device-test | publish | release-notes
+PUBLISH_BRANCH_AND_AUTHORIZATION=
+UPDATE_COMMIT_RANGE=
+```
+
+不要向用户询问仓库里已经能查到的事实。先检查索引、源码、测试和现有包。
+
+### 2.2 只读基线检查
+
+在 `BtRemix` 仓库根目录执行：
+
+```bash
+git status --short --branch
+git rev-parse HEAD
+```
+
+同时检查：
+
+```text
+repo/index.json
+packs/drivers/
+packs/<candidate-device>/
+packs/std/
+packs/examples/
+repo/drivers/
+repo/devices/
+```
+
+记录：
+
+- 当前提交和已有未提交改动；
+- 目标型号是否已有设备包、合集项或归档；
+- 是否有可复用驱动、兼容版本和引用方；
+- 现有夹具覆盖了哪些成功、失败和超时路径；
+- 现有仓库索引是否需要在本次适配范围内更新。
+
+禁止覆盖、格式化或删除与本任务无关的现有改动。
+
+## 3. 建立证据台账
+
+### 3.1 最低记录格式
+
+每个拟实现或修改的行为至少有一条台账：
+
+| 字段 | 要求 |
+| --- | --- |
+| `feature` | 功能，例如“读取左耳电量”“设置 ANC 模式” |
+| `direction` | TX / RX / notification / state mapping |
+| `channel` | GATT、RFCOMM、L2CAP、dual 或驱动逻辑通道 |
+| `encoding` | 命令、字段偏移、长度、字节序、位掩码、枚举、校验、序号 |
+| `source_level` | `PROJECT` / `OFFICIAL_APP` / `ANDROID_CAPTURE` |
+| `source_locator` | 文件与符号、App 版本与方法、日志帧号与时间段 |
+| `observation` | 实际看到或从实现确认的事实 |
+| `inference` | 推断内容；没有证据时必须留空 |
+| `assertion` | 对应 TX/RX/state/action 断言 |
+| `status` | implemented / replayed / device-verified / pending |
+
+至少保留一张以下形式的表：
+
+```text
+feature | dir | channel | bytes/offset | source | assertion | status
+```
+
+### 3.2 证据准入
+
+- 写命令必须同时有命令作用、参数编码、预期响应或回读方式；只有命令码不能直接发真机。
+- 枚举必须能对应到用户可见动作和真实字节；不得按数组下标猜。
+- 多字节字段必须确认大小端、符号、缩放和未知值。
+- 变长帧必须确认长度覆盖范围、转义、序号、校验覆盖区间和错误恢复。
+- 主动通知与请求响应共用通道时，必须有命令/载荷/序号等区分条件。
+- “当前状态”和“命令已接受”不是同一事实；不能只凭链路 ACK 声称物理设置成功。
+- 缺少依据时只实现能确认的只读项，并在交付中列出需要补测的操作。
+
+## 4. 架构红线与制作前检查
+
+以下规则优先级高于“模板能这样写”或“编译器目前不报错”。
+
+1. **核心零厂商化。** `app/`、`definition-core/`、`definition-runtime/`、`driver-runtime-*`、通用协议层、UI 和 Melody 不得写厂商名、型号名、厂商 UUID、Company ID、广播后缀或机型特判。
+2. **不随意扩展协议。** 优先用现有 `manifest.matchers`、DSL、通用传输和 QuickJS API。为单机型新增 Schema、Capability 或宿主 API 前必须得到用户明确确认。
+3. **可执行内容只允许沙箱 JS。** 设备/驱动包禁止 `.so`、`.dex`、`.jar`、`.class` 或动态加载器。格式 1 设备包只能是 JSON 和资源；独立 `.drpkg` 与含脚本设备包只能携带一个受限 QuickJS 脚本或设备私有 overlay。
+4. **空间音频必含。** 新建、修改或迁移的每个官方设备定义，最终 `manifest.capabilities` 必须包含 `"spatial"`。合集逐型号检查，包括只读设备和音箱。不要把它写进 `manifest.requires`。
+5. **保留 Melody 入口。** 最终定义必须有 `melody.support`，且 `sound` 分组和空间音频行不得被 `hideSections`、`hideKeys` 或 `greyKeys` 隐藏、禁用。
+6. **COUI 半屏。** 从 Melody 打开降噪强度、环境声等级、均衡器等调节区时，使用 section 的 `melodyPresentation: "link"` 和明确的合法 `linkTarget`；不要留下重复 inline 控件。
+7. **未知值诚实表达。** 没有佩戴、电量或设备侧空间音频协议证据时，不凭 UI 需要伪造状态。
+
+这些是交付门禁。`btxc` 能编译不等于官方成品检查通过。
+
+## 5. 工具准备和工具链自检
+
+### 5.1 环境
+
+需要可用的 Android Studio JBR 或兼容 JDK、Android SDK、CMake 和 C/C++ 工具链。macOS 示例：
 
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export PATH="$JAVA_HOME/bin:$PATH"
-btremix_cli() {
-    sh ./gradlew -q :tools:btxc:run --args="$1"
+sh ./gradlew -q :tools:btxc:run --args="list-templates"
+```
+
+Windows 用 `gradlew.bat`；Linux 换成本机 JDK 路径。`sh ./gradlew` 可用于干净检出没有执行位的情况。
+
+工作目录是 `BtRemix` 仓库根目录。`btxc` 由 Gradle `run` 启动后，其相对输入/输出路径从 `BtRemix/tools/btxc/` 解析：
+
+- 仓库 `packs/`：`../../packs`
+- `BtRemix/build/...`：`../../build/...`
+- 仓库外 `FusionBT/docs/...`：`../../../docs/...`
+
+为减少误判，脚本可使用绝对路径或固定 `OUT` 绝对目录。
+
+### 5.2 最小工具自检
+
+每次开始适配先复现仓库已有合成样例，不拿新建空夹具证明成功：
+
+```bash
+btxc() {
+  sh ./gradlew -q :tools:btxc:run --args="$1"
 }
+
 mkdir -p build
-OUT=$(mktemp -d build/btremix-sop.XXXXXX)
-echo "$OUT"
-btremix_cli "list-templates"
+OUT="$(mktemp -d "$PWD/build/btremix-sop.XXXXXX")"
+
+btxc "list-templates"
+btxc "compile --input ../../packs/examples/standard-earbuds --out $OUT/demo --target-schema 6"
+btxc "test --input ../../packs/examples/standard-earbuds"
 ```
 
-`sh ./gradlew` 可用于没有执行位的干净检出。[Gradle 的 run 任务](../tools/btxc/build.gradle.kts) 会构建桌面 QuickJS 库。Shell 在仓库根目录，**传给 btxc 的相对路径从 `tools/btxc/` 开始解析**，因此使用 `../../packs` 和 `../../$OUT`。每次演练使用新目录。任一命令失败时先处理错误，再继续依赖它的步骤。
+这里 `OUT` 是绝对路径，不能再拼 `../../`。预期样例编译成功且回放全部通过。若失败，先修环境或记录基线阻塞，不继续生成依赖它的候选包。
 
-先生成草稿，再编译并回放仓库里已有断言的[合成 GATT 样例](../packs/examples/standard-earbuds)。新草稿的 `fixtures/` 为空，不能用它证明适配成功。
+## 6. 选择实现方式
 
-```bash
-btremix_cli "init --family gatt-tlv --id demo.trial --name Trial --mixins battery-lrc,anc-3mode --out ../../$OUT/draft"
-btremix_cli "compile --input ../../packs/examples/standard-earbuds --out ../../$OUT/demo --target-schema 6"
-btremix_cli "test --input ../../packs/examples/standard-earbuds"
-```
+### 6.1 决策顺序
 
-预期看到 `demo.earbuds` 编译成功和 `1/1 cases passed`。打开[样例夹具](../packs/examples/standard-earbuds/fixtures/smoke.btfixture.json5)，核对分两次收到的电量帧如何得到左耳 80、右耳 65 且充电、盒子 95。以上数据只用于离线演练。
+按以下顺序检查，命中即停止向下选择：
 
-## 3. 从资料确定传输和实现方式
+1. **已有兼容 `.drpkg`**：用 v7 `driverRef.id`，通过 `driverRef.config` 配型号差异，设备包格式 1。
+2. **只需少量动作切回 DSL**：把动作列入 `driverRef.overrideActions` 并在设备 `actions` 用 transaction/script 实现。
+3. **仅一个型号需改写既有驱动行为**：格式 2，`driverRef` + `driver/overlay.js`。
+4. **固定帧、消息、事务、通知能完整声明**：v6、runtimeApi 2、纯声明式设备包格式 1。
+5. **单型号自包含复杂状态机**：v7、runtimeApi 3、`requires:["driver.sandbox.v1"]`、`driver/driver.js` standalone，格式 2；不能同时写 `driverRef`。
+6. **多型号共用新状态机**：独立 `.drpkg` 格式 1，由多个 v7 设备引用。
+7. **多型号统一安装/升级/启停**：格式 3 合集，`pack.btdsl.json5` 管理子设备和可选共享脚本。
 
-先按以下顺序判断能否复用驱动，再选容器格式。
+比较驱动是否兼容时必须比较传输、握手代际、帧格式、查询、写入和回读；相同品牌或 UUID 不足以确认。
 
-1. 对比传输通道、握手代际、帧格式、查询和写入回读。品牌、相似名称或相同 UUID 只能帮助筛选。记录实际测试的驱动 ID、版本和归档路径。
-2. 已兼容时先用 `driverRef.config` 和型号模板裁剪能力。少量动作差异用 `driverRef.overrideActions` 交给声明式动作。确需改写收发逻辑时再考虑私有 `overlay.js`。不要复制整份共享脚本。
-3. 多款设备缺少同一功能时，先评估兼容扩展原驱动。改动共享驱动要提升驱动版本，并回放所有引用方。确无兼容实现时，记录差异，再选声明式协议或新驱动。
+### 6.2 修改共享驱动的规则
 
-有 HCI 日志时，将已授权的日志放在本地 `$OUT/btsnoop_hci.log`，按实际操作替换时间段，单位为秒。多设备日志可在参数中追加 `--mac` 和目标地址。只有参考实现时，直接按第 1 步记录来源，跳过抓包命令。
+- 先查所有 `driverRef.id` 引用方和已发布版本。
+- 兼容修复通常提升驱动版本；不得用同版本不同内容覆盖已发布归档。
+- 改动共享驱动必须回放所有引用它的设备，至少覆盖受影响功能。
+- 仅设备差异优先 config，不复制整份驱动。
 
-```bash
-btremix_cli "snoop-inspect --file ../../$OUT/btsnoop_hci.log --segment off=0..5 --segment anc=10..15 --segment ambient=16..20 --out ../../$OUT/capture"
-```
+## 7. 实现设备与驱动
 
-核对 `capture/` 下的 `snoop-report.md`、`snoop-report.json`、`device.draft.btdsl.json5` 和 `fixtures/captured.btfixture.json5`。对照同一操作的多次记录，区分请求、响应和耳机主动通知。检查帧长度、大小端、序号、校验、状态位和错误码。可用 BLE Explorer 查看服务和写入、通知特征，再导出骨架到定义 Studio。ATT 句柄和 UUID 需通过服务发现结果对应。只提交脱敏且可复现的最小夹具，排除原始日志、真实地址、序列号与密钥。
+### 7.1 先实现只读
 
-| 依据 | 选择 | 从哪里开始 |
-| --- | --- | --- |
-| 已有兼容驱动，差异仅在参数和功能范围 | v7，`driverRef`，单型号格式 1，合集格式 3 | [单型号](../packs/cleer.arc3/device.btdsl.json5) 和 [合集共享模板](../packs/sony.audio/_templates/base.btdsl.json5) |
-| 固定帧、事务和通知可用模板描述 | v6，运行时 API 2，设备包格式 1 | [协议族](../packs/std/families) 和 [能力模板](../packs/std/mixins) |
-| 新协议需要多阶段握手或复杂状态机，多型号共用 | 独立 `.drpkg`，`driverFormat = 1`，各设备用 v7 引用 | [驱动清单和脚本](../packs/drivers/example.earbuds.driver) |
-| 仅某一型号需拦截或改写已有驱动的行为 | v7，`driverRef` 加 `driver/overlay.js`，设备包格式 2 | [私有补丁示例](../packs/examples/overlay-earbuds) |
-| 单型号确需自包含脚本 | v7，`driver/driver.js`，设备包格式 2 | [内联示例](../packs/examples/sandbox-earbuds) |
-| 多个型号需要一次安装、统一升级、分别启停 | 设备包格式 3，按型号声明定义和驱动 | [双型号合集](../packs/examples/multi-device-earbuds) |
-
-## 4. 编写最小可验证的设备包
-
-1. 在 `packs/<设备ID>/device.btdsl.json5` 设置唯一 ID、语义版本、显示名和 `manifest.matchers`。先验证目标设备命中、相近型号不误匹配。GATT 分别确认服务、写入和通知特征及 MTU，RFCOMM 确认服务和配对条件，L2CAP 确认 PSM 来源。
-2. **声明式路径**。按第 2 步生成骨架，替换 `--family`、`--id`、`--name`、`--mixins` 和输出目录。核对 `$extends`、`$mixins`、`$params` 中每个协议值。按需定义 `protocol.messages`、`transactions` 和 `inboundDecoders`。只保留负载布局与证据一致的模板。
-3. **驱动路径**。设 `manifest.schemaVersion: 7`、`runtimeApi: 3`、`requires: ["driver.sandbox.v1"]`。共享驱动放在 `packs/drivers/<驱动ID>/`，包含 `driver.btdsl.json5` 和 `driver/driver.js`。设备的 `driverRef.id` 与驱动清单 ID 一致。优先用 `driverRef.config` 配置差异，声明式接管的动作列入 `driverRef.overrideActions` 并在 `actions` 实现。私有脚本用 `role: "overlay"`，自包含脚本用 `role: "standalone"`。
-4. **驱动生命周期**。按 [SDK 声明](../sdk/driver-ts/btremix-driver.d.ts) 注册 `onConnected`、`onBytes`、`onDisconnected` 和 `action.on`。处理拆包、粘包和超时。握手完成调用 `btremix.runtime.markReady()`，失败调用 `failInit`。匹配成功响应后再确认写入，错误响应和超时保留原状态。断开时清理定时器、缓冲和未完成请求。
-5. **界面和系统控制**。对照[标准能力字典](../definition-core/src/main/kotlin/com/Fusion/Btremix/definition/api/StandardCapabilityCatalog.kt) 声明 `states`、`actions` 与参数。先实现电量读取，再加控制。用 Studio 预览自动生成的控件和禁用条件。需要展开调节的功能按第 4.3 节配置 COUI 半屏页面。
-
-| 能力 | 常用状态 | 动作或验收点 |
-| --- | --- | --- |
-| 电量 | `battery.left`、`battery.right`、`battery.case` | `battery.refresh`，同时检查充电标记和未知值 |
-| 降噪 | `ancMode`、`ancLevel` | `anc.setMode`、`anc.setLevel`，逐项核对协议枚举与参数 |
-| 佩戴 | `wear.left`、`wear.right`、`wear.both` | 摘戴后检查耳机上报和面板同步 |
-| 手机侧空间音频（必含） | `manifest.capabilities` 含 `"spatial"` | 检查 Melody 的 `whitelist.function.spatialTypes` 为 `[0,1]` |
-| 设备侧音效（按协议） | `eq.preset`、`audio.spatial` | 仅在有协议依据时实现 `eq.setPreset`、`audio.setSpatial` |
-
-加入 [melody-standard](../packs/std/mixins/melody-standard.mixin.btdsl.json5) 或显式声明 [melody.support](../packs/sony.audio/_templates/melody.btdsl.json5)，核对品牌、UUID、产品 ID 和绑定。提供已获授权的 `assets/icon.png` 后验证设备卡片。没有佩戴数据时不要伪造双耳佩戴状态。
-
-**架构限制**。厂商协议留在包内，通用核心、协议层、UI 和 Melody 不加厂商分支。第一方原生扩展必须隔离并显式注册。格式 1 的设备包只含 JSON 和资源，引用驱动也不能夹带脚本。独立驱动和格式 2 设备包各限一个经 SHA-256 校验的纯协议脚本，基础脚本最多 256 KiB，补丁最多 64 KiB。只能在受限 QuickJS 沙箱调用受控 API，禁止文件、网络、反射、Android API、蓝牙句柄和动态加载原生或 JVM 代码。
-
-### 4.1 将多个型号编入同一个设备包
-
-1. 参考[合集清单](../packs/examples/multi-device-earbuds/pack.btdsl.json5)新建下列目录。包 ID 用于安装、升级和卸载。各型号的 `manifest.id` 用于匹配、图标、会话和 Melody，必须全局唯一。迁移已有单包时先处理 ID 冲突，禁用旧包仍会保留其 ID。
+顺序一般为：
 
 ```text
-packs/<包ID>/
-  pack.btdsl.json5
-  _templates/earbuds.btdsl.json5
-  assets/icon.png
-  driver/shared.js
-  devices/<型号ID>/
-    device.btdsl.json5
-    assets/icon.png
-    fixtures/smoke.btfixture.json5
+匹配与连接 → 握手/代际识别 → Ready → 只读状态 → 控件 → 写后回读 → 失败/超时/重连
 ```
 
-2. 在 `pack.btdsl.json5` 填写 `id`、`version`、`displayName` 和 1 至 64 个 `devices`。每项的 `source` 填相对于包根的子设备源码路径，如 `devices/example.alpha/device.btdsl.json5`。可选 `defaults.version` 和 `defaults.author` 优先于包级同名字段，子设备显式填写的值优先级最高。修改图标或共享资源也要提升包版本。
-3. 每个型号分别设置匹配规则和 `priority`。用 `$extends` 引用 `../../_templates/earbuds.btdsl.json5`，用 `$params` 传入不同参数。可混用纯声明、外部驱动、带补丁的外部驱动和独立内联脚本。使用外部驱动时在子设备内声明 `driverRef.id` 和该型号的 `driverRef.config`。
-4. 共享脚本用清单项的 `driver: { entry: "driver/shared.js", role: "overlay" }` 显式指定。所有引用必须同角色、同内容，编译器会计算 SHA-256 并只写入一份。私有脚本放在型号目录的 `driver/overlay.js` 或 `driver/driver.js`，编译器会在归档内用型号 ID 命名。一个型号只选一份包内脚本。覆盖脚本必须引用外部驱动，独立脚本不能同时引用外部驱动。脚本总计最多 1 MiB，各连接独占 QuickJS 会话。
-5. 型号目录的 `assets/icon.png` 自动映射为 `assets/devices/<型号ID>/icon.png`。如需指定其他图标，在清单项的 `icon` 填归档内已有的 `assets/` 下 PNG 路径。未指定时先找型号图标，再找包级 `assets/icon.png`，均缺失则显示首字徽标。归档不允许未引用的 JS 或额外 JSON。
+在没有可靠写命令前，不为了“功能完整”添加猜测按钮。
 
-### 4.2 统一空间音频和降噪面板
+### 7.2 设备定义
 
-单型号在已有能力数组中追加一次 `"spatial"`，例如 `"capabilities": ["battery", "anc", "spatial"]`。不要把它写进 `requires`。合集可复用 [Sony Audio 基础模板](../packs/sony.audio/_templates/base.btdsl.json5) 的写法。子型号在 `$params.capabilities` 只填自身的其他能力，模板统一追加手机侧入口。
+- 创建 `packs/<设备ID>/device.btdsl.json5`；ID 唯一，版本与包清单一致。
+- `manifest.matchers` 证明目标命中且近似型号不误命中。
+- GATT 确认 service、write、notify、withResponse、MTU 和分包方式。
+- RFCOMM 确认 SDP UUID 或固定信道、配对要求与安全条件。
+- L2CAP 确认 PSM、LE CoC/Classic 模式和安全来源。
+- 协议值必须能回溯到阶段 3 的台账。
+- `states`、`actions`、参数类型和 enum 与用户可见语义一致。
+- 先读取，再添加控制；参数范围和步长按真实协议定义。
+- 需要多字段原子更新时用 `inboundDecoders`，不要让 UI 看到半帧状态。
 
-```json5
-{
-    manifest: {
-        capabilities: { $prepend: "$capabilities", $append: ["spatial"] },
-    },
-}
+### 7.3 QuickJS 驱动
+
+- 共享驱动放 `packs/drivers/<driverId>/`，包含 `driver.btdsl.json5` 和入口脚本。
+- 注册 `onConnected`、`onBytes`、`onDisconnected`、`action.on`。
+- 所有入站数据进入持久缓冲，按长度/定界拆帧，正确处理半帧和一块多帧。
+- 多阶段握手先识别代际，再发代际敏感命令；不能确认时 `failInit(code,message)`。
+- 必需的初始读取和版本识别完成后再 `markReady()`。
+- 同一设备控制请求串行化或维护明确的请求队列；匹配 ACK 必须检查序号和错误码。
+- 写入效果只有 ACK + 回读/通知一致才算确认。若采用乐观 UI，错误、超时和断开必须回滚旧值。
+- ACK 若只证明链路收到，不得标记为物理设置成功。
+- `onDisconnected` 清理 rx、请求、序列、定时器、缓冲与阶段，并结算所有未完成 Promise。
+- 资源限制按当前源码：基础脚本 256 KiB、overlay 64 KiB、设备包驱动总量 1 MiB、配置 32 KiB；QuickJS 堆和单轮 CPU 也受限。
+- 不访问文件、网络、反射、Android API、`BluetoothGatt`、UI 或 Melody。
+
+### 7.4 合集包
+
+- `pack.btdsl.json5` 的包 ID 用于安装升级；各子型号 `manifest.id` 必须唯一用于匹配和状态隔离。
+- 型号源文件放 `devices/<deviceId>/`，公共模板放 `_templates/`。
+- 共享脚本在清单项显式声明同一路径和角色；私有脚本放型号目录，编译器按型号 ID 命名。
+- 覆盖脚本必须同时引用 `.drpkg`；standalone 内联脚本不能引用 `.drpkg`。
+- 每个型号单独检查 `"spatial"`、Melody、匹配、图标和驱动参数。
+- 迁移单包为合集前处理已有 `manifest.id` 冲突；禁用旧包仍可能保留 ID。
+
+### 7.5 图标
+
+使用有授权的 PNG。格式 3 的默认查找顺序：
+
+```text
+清单项显式 icon
+> assets/devices/<deviceId>/icon.png
+> 包根 assets/icon.png
+> 首字徽标
 ```
 
-普通数组会覆盖继承值。检查各子定义展开后的结果，不能只看模板或索引汇总。保留 `sound` 分组和空间音频行，避免在 `melody.panel.hideSections`、`hideKeys`、`greyKeys` 中隐藏或禁用。手机侧开关由系统处理，不要为显示入口虚构耳机状态、动作或写命令。
+## 8. 界面、Melody 与特殊匹配
 
-支持主动降噪和环境声的耳机统一使用[三段模式表](../packs/sony.audio/_templates/anc.btdsl.json5)。保持 `ancMode` 枚举、`anc.setMode` 参数、`segmented.options` 和 `melody.anc.modes` 一致，保留 `noise` 分组。下表为面板映射，协议字节由驱动按代际编码。
+### 8.1 标准能力
 
-| 按钮 | 状态值 | Melody modeType | protocolIndex |
-| --- | --- | --- | --- |
+以 `definition-core/.../StandardCapabilityCatalog.kt` 为准：
+
+| 能力 | 标准状态 | 动作/注意点 |
+| --- | --- | --- |
+| 电量 | `battery.left/right/case` 与对应 `*Charging` | `battery.refresh`；未知值策略按协议，不套用别的机型 |
+| 降噪 | `ancMode`、`ancLevel` | `anc.setMode`、`anc.setLevel`；enum、UI options、Melody 表一致 |
+| 佩戴 | `wear.left/right/both` | 没有证据不伪造 `wear.both` |
+| 触控 | `controls.*` | `controls.set<Name>`，按证据声明 |
+| 均衡器/设备音效 | `eq.preset`、`audio.*` | 只有设备侧有协议证据才添加写动作 |
+| 空间音频入口 | `manifest.capabilities` 含 `"spatial"` | 系统侧入口无需虚构设备状态或写命令 |
+
+### 8.2 COUI
+
+- 把要展开的 slider、switch 放进同一个 `ui.children` 下的 `section`。
+- 分区设置唯一 `id`、明确 `title`、`melodyPresentation:"link"` 和合法 `linkTarget`。
+- 合法目标：`device`、`eq`、`gestures`、`multipoint`、`overview`；`overview` 不能用于直达具体调节项。
+- 同一设备每个目标只保留一个可见分区；删除原位置重复控件。
+- 保留 Melody 原生降噪模式按钮。
+- 验证不可用/可用状态下的 visible/enabled 和唯一入口。
+
+### 8.3 三段降噪
+
+支持降噪和环境声的耳机统一使用：
+
+| 用户按钮 | 状态 key | Melody `modeType` | Melody `protocolIndex` |
+| --- | --- | ---: | ---: |
 | 降噪 | `anc` | 5 | 0 |
 | 关闭 | `off` | 1 | 1 |
 | 环境声 | `ambient` | 2 | 2 |
 
-- **风噪上报**。WF-1000XM3 等机型曾因单独声明 `wind` 出现第四格。Sony Tandem 的三段配置不启用 `config.wind`，把耳机的风噪通知归入降噪。回放时检查关闭、收到风噪通知、切回降噪三个步骤。
-- **能力不足**。像 [WF-C510](../packs/sony.audio/_templates/ambient.btdsl.json5) 这样只支持环境声的设备仅给出关闭和环境声。没有降噪能力时不生成降噪区。若 EQ 的 `off` 被误识别为降噪按钮，参考 [LinkBuds](../packs/sony.audio/devices/sony.linkbuds/device.btdsl.json5) 使用 `ui.mode: "merge"`，确认没有重复控件。
-- **协议代际**。同一指令在不同代际可能含义相反。Sony Tandem V2 的电量查询码 `0x22` 在 V1 上可能触发关机。先握手确认代际，冲突时停止初始化。ACK 只证明收到命令，写入成功还需匹配回读。
+协议字节由驱动/事务按协议代际编码，不直接等于 `protocolIndex`。只有环境声的设备只给关闭和环境声，不伪造降噪。
 
-### 4.3 将设备调节项放入 COUI 半屏页面
+### 8.4 双 MAC / 伴随 BLE
 
-1. 保留 Melody 原生降噪模式按钮。把需要展开的滑块和关联开关放进同一个 `ui.children` 分区，移除原位置的重复控件。默认的 `inline` 会把普通滑块直接交给宿主选择器，宿主 COUI 不可用时可能回退到系统弹窗。
-2. 在 `section` 上设置唯一的 `id`、能说明功能的 `title`、`melodyPresentation: "link"` 和明确的 `linkTarget`。分区路由要求 schema 6 及以上。通用设备设置用 `device`，均衡器用 `eq`，手势用 `gestures`，多点连接用 `multipoint`。同一设备的每个目标只对应一个可见分区。半屏按 `linkTarget` 找到首个匹配分区，`overview` 打开总览，不能用于直达调节项。不要自造 `anc` 等目标。
-3. 沿用原有的可见条件、启用条件、状态和写入动作。以下为 [Sony Audio 环境声调节](../packs/sony.audio/_templates/anc.btdsl.json5) 的分区示例。这里的 `ancLevel` 控制环境声等级，范围为 1 至 20，步长为 1。其他设备按实际协议定义范围和含义。
+当系统配对的是 Classic 地址而 GATT 控制服务在伴随 BLE 地址：
 
-```json5
-{
-    type: "section",
-    id: "ambientLevel",
-    title: "环境声调节",
-    melodyPresentation: "link",
-    linkTarget: "device",
-    visibleWhen: { state: "available.anc" },
-    children: [
-        { type: "slider", state: "ancLevel", action: "anc.setLevel" },
-        { type: "switch", state: "anc.voiceFocus", action: "anc.setFocusOnVoice" },
-    ],
-}
-```
+1. 用 `manifest.matchers` 同时覆盖 Classic 音频端点和伴随 BLE 端点；条件尽量是确切名称、服务 UUID、厂商数据或其 `allOf`，避免过宽前缀吞掉近似型号。
+2. 不写入任何型号后缀特判；由宿主 `GattCompanionResolver`/`DeviceSessionOpener` 按通用顺序解析。
+3. 记录 Classic 地址、BLE 广播名、Service UUID/厂商数据与人工绑定的伴随地址是否命中 matcher。
+4. 驱动只在 GATT 建连和服务发现后加载。持续连接中或 `driver.fault: timeout` 时先区分宿主匹配/建连/CCCD 问题与驱动问题；只升级 `.drpkg` 不能修复宿主层失败。
+5. 广播名无法安全纳入通用 matcher 时，使用应用“设备覆写设置 → 伴随 BLE 地址”的人工绑定兜底，并在报告标注这是用户配置。
 
-4. 分别模拟功能不可用和可用两种状态。不可用时核对隐藏或禁用条件。可用时检查 Melody 投影只有一个可点击的 `LINK` 入口，没有同一调节项的独立 `SLIDER` 行。按目标解析到分区后，核对滑块绑定和写入参数。回放只验证协议，仍须按第 6 步检查真机交互。
+## 9. 夹具验收
 
-## 5. 用回放用例验收并编译候选包
+### 9.1 必须存在
 
-在设备源码旁新增 `fixtures/smoke.btfixture.json5`。参照[完整回放用例](../packs/cleer.arc3/fixtures/smoke.btfixture.json5) 编写 `cases[].steps`。每个用例给出输入和可观察的结果。
+在设备源码旁新增或更新 `fixtures/*.btfixture.json5`。至少覆盖：
 
-| 场景 | 操作和断言 |
+| 场景 | 必需断言 |
 | --- | --- |
-| 首次连接 | `connect`，按握手顺序交替 `assertTx` 和 `rx`，最后 `awaitReady` |
-| 读取和控制 | `action` → `assertTx` → `rx` → `awaitAction` → `assertState`，同时核对通道和字节 |
-| 通知和分帧 | 用 `rx.chunks` 拆开一帧，再用一次 `rx` 输入两帧。检查主动通知不会错误完成无关请求 |
-| 异常 | 输入错误响应，或用 `advanceTimeMs` 推进超过超时时间。断言 `awaitAction` 的 `expect: "failure"` 和状态未被误改 |
+| 正常握手 | `connect` → 有序 `assertTx`/`rx` → `awaitReady` |
+| 只读 | RX 通知或响应 → `assertState`，包含未知值 |
+| 控制 | `action` → TX 字节 → 响应/回读 → `awaitAction` → 状态 |
+| 拆包 | `rx.chunks` 在帧中间拆开 |
+| 粘包 | 一次 RX 输入多帧，断言最终状态不丢帧 |
+| 干扰 | 主动通知不错误完成无关事务 |
+| 失败 | 错误响应或状态码导致 action failure，状态不被误改或正确回滚 |
+| 超时 | `advanceTimeMs` 超过协议 timeout → failure + 回滚/保持旧值 |
+| 断开 | 清理后重连重新握手，无旧 timer/请求/缓冲污染 |
 
-下面用已发布的独立驱动加零脚本设备包演练。从索引确认版本后，直接指定对应归档回放。复制到候选目录是为了校验本地索引，发布时复用原归档。
+夹具中的十六进制输入必须来自合成证据或脱敏真实证据。真实地址、序列号、密钥不得提交。
+
+### 9.2 编译与回放
+
+声明式设备：
 
 ```bash
-DEVICE=cleer.arc3
-DRIVER=cleer.v5.driver
-ARCHIVE="$DRIVER-1.2.0.drpkg"
-mkdir -p "$OUT/drivers/$DRIVER"
-cp "repo/drivers/$DRIVER/$ARCHIVE" "$OUT/drivers/$DRIVER/"
-btremix_cli "compile --input ../../packs/$DEVICE --out ../../$OUT/devices/$DEVICE --target-schema 7"
-btremix_cli "test --input ../../packs/$DEVICE --driver-lib ../../$OUT/drivers/$DRIVER/$ARCHIVE"
-btremix_cli "index-repo --repo ../../$OUT --repo-id local-check --name LocalCheck"
+btxc "compile --input ../../packs/<device> --out $OUT/devices/<device> --target-schema 6"
+btxc "test --input ../../packs/<device>"
 ```
 
-- 纯声明式设备沿用第 2 步的 `compile` 和 `test`，把输入换成目标目录，正式候选包输出到 `../../$OUT/devices/$DEVICE`。内联驱动使用 schema 7。两者均可跳过 `compile-driver` 和 `--driver-lib`。
-- 仅在新建或修改驱动时执行 `btremix_cli "compile-driver --input ../../packs/drivers/$DRIVER --out ../../$OUT/drivers/$DRIVER"`，再用 `--driver-lib` 指向新版本归档。驱动 ID 只写在 `driverRef.id`，验证版本记录在测试报告中。
-- 检查编译诊断，确认回放总数大于零、全部通过。找不到用例时检查文件后缀和源码同级的 `fixtures/`。找不到驱动时核对 `driverRef.id`、归档 ID 和路径。失败时定位首个不一致的步骤，对照原始证据更正，再重跑。
-- 改动运行时、编译器或 App 时，补跑相关模块测试，如 `sh ./gradlew :tools:btxc:test :driver-runtime-quickjs:test :app:testDebugUnitTest assembleDebug`。有可用测试设备时可运行 `sh ./gradlew connectedAndroidTest`。
-
-### 5.1 验收合集包
-
-在第 2 步的 Bash 会话中，用 Sony Audio 1.0.4 演练复用驱动。换成自己的合集时，逐一准备依赖归档，将筛选条件改成目标型号。
+外部驱动设备：
 
 ```bash
-BUNDLE=../../packs/sony.audio
-DRIVER=sony.tandem.driver
-ARCHIVE="$DRIVER-1.0.2.drpkg"
-mkdir -p "$OUT/drivers/$DRIVER"
-cp "repo/drivers/$DRIVER/$ARCHIVE" "$OUT/drivers/$DRIVER/"
-LIB="../../$OUT/drivers/$DRIVER/$ARCHIVE"
-btremix_cli "compile --input $BUNDLE --out ../../$OUT/devices/sony.audio --target-schema 7"
-btremix_cli "test --input $BUNDLE --driver-lib $LIB"
-btremix_cli "test --input $BUNDLE --driver-lib $LIB --filter sony.wf1000xm3/*"
-sh ./gradlew :app:testDebugUnitTest --tests '*SonyAudioPackageTest'
-btremix_cli "index-repo --repo ../../$OUT --repo-id local-check --name LocalCheck"
+btxc "compile-driver --input ../../packs/drivers/<driver> --out $OUT/drivers/<driver>"
+btxc "compile --input ../../packs/<device> --out $OUT/devices/<device> --target-schema 7"
+btxc "test --input ../../packs/<device> --driver-lib $OUT/drivers/<driver>/<driver>-<version>.drpkg"
 ```
 
-该版本覆盖 63 款设备、68 项回放，筛选 WF-1000XM3 后为 1 项。[面板回归测试](../app/src/test/java/com/Fusion/Btremix/definition/packages/SonyAudioPackageTest.kt) 逐型号检查空间音频投影、降噪按钮、写入参数和环境声半屏入口。预期 18 款三段、1 款两段、44 款无降噪区。其他产品按实际能力验收。确认只生成一个合集归档，索引的 `deviceCount`、型号摘要和 `driverRefs` 与归档相符。
+内联脚本设备直接 `compile --target-schema 7`，不需要 `compile-driver`。
 
-### 5.2 检查候选索引
-
-使用 Python 3 校验本地索引和归档。这里假设仓库自包含且使用项目生成的相对路径。核对输出中包含本次目标 ID 和版本，避免旧版本被误判为成功。
+合集：
 
 ```bash
+btxc "compile --input ../../packs/<bundle> --out $OUT/devices/<bundle> --target-schema 7"
+btxc "test --input ../../packs/<bundle> --driver-lib <absolute-driver-lib>"
+btxc "test --input ../../packs/<bundle> --driver-lib <absolute-driver-lib> --filter <deviceId>/*"
+```
+
+验收门槛：
+
+- 编译零错误；默认 v6/v7 编译还会把 warning 当失败，不要靠降级关闭；
+- 回放文件被实际发现，case 数大于 0；
+- 全部 case 通过；
+- 新驱动版本至少回放所有引用方；
+- 输出归档的 packageFormat、驱动 role、SHA-256、型号数和依赖符合预期。
+
+## 10. 成品检查
+
+离线通过后、真机前检查解包结果，不只看源码：
+
+```bash
+btxc "index-repo --repo $OUT --repo-id local-candidate --name LocalCandidate"
+
 python3 - "$OUT" <<'PY'
 import hashlib, json, pathlib, sys, zipfile
+
 root = pathlib.Path(sys.argv[1])
 index = json.loads((root / "index.json").read_text(encoding="utf-8"))
-if not index["devices"] and not index["drivers"]:
-    raise SystemExit("索引中没有候选包")
 drivers = {item["id"] for item in index["drivers"]}
+
 for item in index["drivers"] + index["devices"]:
     data = (root / item["url"]).read_bytes()
-    if len(data) != item["sizeBytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
-        raise SystemExit("归档不一致 " + item["url"])
+    assert len(data) == item["sizeBytes"], item["url"]
+    assert hashlib.sha256(data).hexdigest() == item["sha256"], item["url"]
     refs = item.get("driverRefs") or ([item["driverRef"]] if item.get("driverRef") else [])
-    for ref in refs:
-        if ref not in drivers:
-            raise SystemExit("缺少驱动 " + ref)
-    if item.get("packageFormat") == 3 and len(item.get("devices", [])) != item.get("deviceCount"):
-        raise SystemExit("型号数量与摘要不一致 " + item["id"])
-    print(item["id"], item["version"], item["sha256"])
+    assert all(ref in drivers for ref in refs), item["id"]
+
 for item in index["devices"]:
     with zipfile.ZipFile(root / item["url"]) as archive:
         package = json.loads(archive.read("package.json"))
         models = package["devices"] if package["packageFormat"] == 3 else [package]
-        if len(models) != item.get("deviceCount", 1):
-            raise SystemExit("归档型号数不符 " + item["id"])
+        assert len(models) == item.get("deviceCount", 1), item["id"]
         for model in models:
             definition = json.loads(archive.read(model["entry"]))
             manifest = definition["manifest"]
-            if "spatial" not in manifest.get("capabilities", []):
-                raise SystemExit("缺少 spatial " + manifest["id"])
+            assert "spatial" in manifest.get("capabilities", []), manifest["id"]
             melody = definition.get("melody", {})
-            if not melody.get("support") or "sound" in melody.get("panel", {}).get("hideSections", []):
-                raise SystemExit("检查 Melody 音质音效入口 " + manifest["id"])
-        print(item["id"], len(models), "款已检查空间音频声明")
+            assert melody.get("support"), manifest["id"]
+            assert "sound" not in melody.get("panel", {}).get("hideSections", []), manifest["id"]
+
+print("candidate packages verified")
 PY
 ```
 
-## 6. 真机验证
+先对候选输出执行 `index-repo`，再运行检查脚本。
 
-1. 本地安装时在「定义」先导入依赖的驱动包，再导入设备包。在线安装时点「定义」右上角云下载图标，搜索目标设备，检查缺少的驱动能否自动安装。商品名相近的设备也要核对匹配结果。
-2. 连接并绑定目标定义，确认会话由 `Initializing` 进入 `Ready`。分别测试冷启动、断开重连、后台恢复，检查旧会话是否影响新连接。
-3. 比对左右耳、充电盒和充电状态。分别从 App 与耳机实体操作切换模式，观察设备实际反应及状态回读。检查未支持的功能不会误发写入。
-4. 在目标手机确认「音质音效 → 空间音频」可见、可操作，返回后检查选中状态。记录系统版本和输出设备限制。逐档切换降噪，核对耳机、App、Melody 三端同步。检查卡片图标。点击调节入口，确认 COUI 半屏直接显示目标分区，没有独立弹窗或总览回退。拖动滑块并松手，核对设备回读和界面显示，关闭半屏后应回到原 Melody 页面。具备佩戴绑定及至少两种降噪模式时，长按音量条并测试重连。
-5. 对合集使用有实测依据的型号分别连接，核对图标、驱动参数和状态隔离。在包详情关掉单个型号，确认同包其他型号仍能匹配。重启后核对开关，再测试包总开关。只升级包版本并替换图标，确认设备页和 Melody 均刷新。
-6. 记录手机、系统、耳机、固件、包版本、步骤、预期与实际结果。无硬件时标明「离线回放通过，真机待验证」，列出待测项。将脱敏证据随交付回复提供。
+## 11. 真机验证
 
-## 7. 发布到包仓库
+只有获得真机操作授权时才执行。
 
-只在任务包含发布时执行。先查 [官方仓库说明](../repo/README.md)，核对设备包与驱动各自的版本。复用已发布版本时比对摘要，同版本内容不同就停止并修正版本号。保留旧归档。
+1. 先安装依赖 `.drpkg`，再安装设备 `.dcpkg`。
+2. 核对命中定义，不只核对商品名。
+3. 连接后确认 `Initializing → Ready`。
+4. 测冷启动、断开重连、后台恢复，确认没有旧会话/timer/缓冲污染。
+5. 逐项验证台账中的读数和控制；比较 App、耳机实体和主动通知。
+6. 对写操作检查回读；未支持功能不得误发命令。
+7. 验证错误/超时路径时，优先离线；真机不做可能关机、恢复出厂或改绑定的试探。
+8. ColorOS 环境检查空间音频入口、Melody 页面、COUI 半屏、降噪三段同步和重连。
+9. 多设备合集分别测每个有证据的型号，确认图标、参数、状态和单型号开关隔离。
 
-1. 从 `$OUT` 仅复制本次要发布的归档到 `repo/devices/<包ID>/<包ID>-<版本>.dcpkg` 和 `repo/drivers/<驱动ID>/<驱动ID>-<版本>.drpkg`。已有相同归档直接复用。不要复制演练包、展开的 JSON、临时索引或调试材料。
-2. 执行 `sh ./gradlew :tools:btxc:indexOfficialRepo`，检查 `git diff -- repo/index.json`。索引按 ID 选最高语义版本。将第 5 步校验命令首行中的 `"$OUT"` 替换为 `repo` 再运行，逐项确认目标版本、摘要和依赖。
-3. 执行 `git status --short --branch`、`git diff --check`。按明确文件路径暂存源码、用例、归档和索引，检查 `git diff --cached --stat`。有其他暂存项时使用 `git commit --only -m "feat(packs): publish …" -- <本次文件路径列表>` 隔离提交，替换占位内容。
-4. 已获推送授权时核对远端和目标分支，执行 `git push origin HEAD:<目标分支>`。用 `git ls-remote origin refs/heads/<目标分支>` 与 `git rev-parse HEAD` 对照。遇到分支分叉先检查新增提交，避免强推。上线后从客户端刷新源，复测搜索、安装和依赖解析。
-
-## 8. 从 Git 生成纯文本测试群更新
-
-仅整理更新时从这里开始，无需构建或编辑设备包。把 `BASE` 换成用户给出的提交，`END` 固定为目标构建对应的提交。下面演示从某次提交之后统计到当前分支最新提交。
-
-```bash
-BASE=d70293f02181694143ad2f2e5ebebb0c000d9fcb
-END=$(git rev-parse HEAD)
-git merge-base --is-ancestor "$BASE" "$END" &&
-git log --reverse --format='%h %s' "$BASE..$END" &&
-git diff --stat "$BASE" "$END"
-git show "$END:repo/index.json"
-```
-
-1. 确认起点是终点的祖先。若不成立，先核对分支和提交范围。双点范围排除起点、包含终点。未提交改动不计入，已回滚的功能不宣传。
-2. 用 `git diff "$BASE" "$END" -- <路径>` 核对最终行为。按功能合并重复提交，优先写用户能看到的变化。以截止提交的索引和归档确认实际上架的型号、版本和能力。没有包仓库的旧版本可跳过索引检查。
-3. 分开写新增、优化、修复及待验证项。将实现细节改写为用户能执行的操作。例如把「重连时清除 ANC 缓存」写为「修复耳机断开重连后，音量面板降噪状态偶尔不刷新的问题」。避免将离线用例写成真机兼容结论。
-4. 按下面的格式输出纯文本，去掉空项、占位符、Markdown 标记和表情。公告直接交付给用户，未经授权不代发。仓库 `doc/` 只存教程，生成的公告、日志和报告不写入该目录。
+交付时记录手机、系统、耳机、固件、包版本、驱动版本、步骤、预期、实际和证据。无硬件时只能写：
 
 ```text
-BtRemix 内测更新
-
-一、主要变化
-1. [新增或改进了什么，用户从哪里进入]
-
-二、设备适配
-1. [型号、可测试功能、固件限制及是否需要更新设备包]
-
-三、问题修复
-1. [操作场景和原有异常]
-
-四、测试重点
-1. [具体操作和预期结果]
-2. [尚未实测的机型或功能]
-
-遇到异常请提供手机型号、系统版本、耳机型号与固件、设备包版本、复现步骤及脱敏日志或录屏。
+离线回放通过；真机待验证。
 ```
+
+## 12. 最终交付格式
+
+编码 AI 的最终回复必须自包含，至少包含：
+
+```text
+结果：完成 / 部分完成 / 被证据或权限阻塞
+
+采用的材料优先级：
+- PROJECT:
+- OFFICIAL_APP:
+- ANDROID_CAPTURE:
+
+实现：
+- 修改文件
+- 包 ID / 驱动 ID / 版本 / 格式
+- 可复用驱动及版本
+
+证据台账：
+feature | direction | channel | value/offset | source | assertion | status
+
+验证：
+- 编译命令与结果
+- 回放 case 数与结果
+- JVM/Android 测试（若执行）
+- 真机验证（若执行）
+
+成品门禁：
+- spatial / melody / COUI / 打包与 SHA
+
+未完成或待验证：
+- 缺失证据
+- 仅离线通过项
+- 需要用户决定的 Schema 或宿主扩展
+```
+
+不得把“未运行”“未验证”“推断”写成“已支持”。不得只说“应该可以”，必须给出状态和下一步所需的最小证据。
