@@ -1,6 +1,5 @@
 package com.Fusion.Btremix.melody.hook.injection
 
-import android.os.SystemClock
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
 import com.Fusion.Btremix.melody.api.MelodyEarphoneBattery
 import com.Fusion.Btremix.melody.api.MelodyEarphoneProjection
@@ -47,9 +46,6 @@ internal class MelodyEarphoneInjection(
     private val log: MelodyLog,
     private val loader: ClassLoader,
 ) {
-
-    @Volatile
-    private var managed: Pair<Long, Set<String>>? = null
 
     /** Last projected (connection, battery) fingerprint per MAC, so the hot getters log once per change. */
     private val lastProjected = ConcurrentHashMap<String, String>()
@@ -162,18 +158,8 @@ internal class MelodyEarphoneInjection(
         return raw?.trim()?.takeIf(MelodyMac::isMacAddress)?.let(MelodyMac::normalize)
     }
 
-    /**
-     * The managed set is a persisted list whose reader is cheap but still a copy per call, and the DTO
-     * getters are polled continuously - the same short TTL M3.4 uses keeps this allocation-free.
-     */
-    private fun isManaged(client: MelodyBridgeClient, mac: String): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        val cached = managed
-        if (cached != null && now - cached.first <= MANAGED_TTL_MS) return mac in cached.second
-        val next = runCatching { client.managedMacsFast().toSet() }.getOrDefault(emptySet())
-        managed = now to next
-        return mac in next
-    }
+    private fun isManaged(client: MelodyBridgeClient, mac: String): Boolean =
+        runCatching { client.isManagedFast(mac) }.getOrDefault(false)
 
     /**
      * One line per MAC per projected value. A connection change is what the operator looks for; the
@@ -212,8 +198,5 @@ internal class MelodyEarphoneInjection(
         const val GET_PRODUCT_ID = "getProductId"
         const val GET_COLOR_ID = "getColorId"
         const val DEFAULT_COLOR_ID = 0
-
-        /** Same window M3.4 uses: long enough to cover a burst of getter calls, short enough to notice a pairing. */
-        const val MANAGED_TTL_MS = 2_000L
     }
 }

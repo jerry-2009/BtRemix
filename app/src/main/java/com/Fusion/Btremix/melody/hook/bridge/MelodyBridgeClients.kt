@@ -18,11 +18,38 @@ internal object MelodyBridgeClients {
     @Volatile
     private var probeStarted = false
 
-    fun getOrCreate(context: Context, log: MelodyLog): MelodyBridgeClient = synchronized(this) {
-        client ?: MelodyBridgeClient(context.applicationContext ?: context, log).also {
-            client = it
-            it.start()
+    private val readyListeners = ArrayList<(MelodyBridgeClient) -> Unit>()
+
+    fun onClientReady(listener: (MelodyBridgeClient) -> Unit) {
+        val existing = synchronized(this) {
+            client ?: run {
+                readyListeners += listener
+                return
+            }
         }
+        runCatching { listener(existing) }
+    }
+
+    fun getOrCreate(context: Context, log: MelodyLog): MelodyBridgeClient {
+        val (target, toNotify, createdNow) = synchronized(this) {
+            val current = client
+            if (current != null) {
+                Triple(current, emptyList<(MelodyBridgeClient) -> Unit>(), false)
+            } else {
+                val created = MelodyBridgeClient(context.applicationContext ?: context, log)
+                client = created
+                val drained = readyListeners.toList()
+                readyListeners.clear()
+                Triple(created, drained, true)
+            }
+        }
+        if (createdNow) {
+            for (listener in toNotify) {
+                runCatching { listener(target) }
+            }
+            target.start()
+        }
+        return target
     }
 
     fun existing(): MelodyBridgeClient? = client

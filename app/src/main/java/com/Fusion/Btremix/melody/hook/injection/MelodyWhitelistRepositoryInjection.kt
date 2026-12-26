@@ -1,6 +1,5 @@
 package com.Fusion.Btremix.melody.hook.injection
 
-import android.os.SystemClock
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.api.MelodyProviderMerge
 import com.Fusion.Btremix.melody.api.MelodyWhitelistIdentity
@@ -46,9 +45,6 @@ internal class MelodyWhitelistRepositoryInjection(
 ) {
 
     private val dtos = ConcurrentHashMap<String, Any>()
-
-    @Volatile
-    private var managed: Pair<Long, Set<String>>? = null
 
     fun install() {
         val dtoClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.DTO_WHITELIST_CONFIG, loader)
@@ -239,14 +235,8 @@ internal class MelodyWhitelistRepositoryInjection(
         return Reflect.invoke2(gson, "fromJson", identity.whitelistJson, dtoClass)
     }
 
-    private fun managedMacs(client: MelodyBridgeClient): Set<String> {
-        val now = SystemClock.elapsedRealtime()
-        val cached = managed
-        if (cached != null && now - cached.first <= MANAGED_TTL_MS) return cached.second
-        val next = runCatching { client.managedMacsFast().toSet() }.getOrDefault(emptySet())
-        managed = now to next
-        return next
-    }
+    private fun managedMacs(client: MelodyBridgeClient): Set<String> =
+        runCatching { client.managedMacSetFast() }.getOrDefault(emptySet())
 
     private companion object {
         const val DTO_CLASS = "com.oplus.melody.common.data.WhitelistConfigDTO"
@@ -261,8 +251,6 @@ internal class MelodyWhitelistRepositoryInjection(
             "com.oplus.melody.model.repository.whitelist.a",
             "c9.b",
         )
-
-        const val MANAGED_TTL_MS = 2_000L
 
         /** `owner` used by [MelodyWhitelistLookupInjection]'s answers, so the log tells them apart. */
         const val LOOKUP_OWNER = "whitelist_lookup"

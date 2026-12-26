@@ -57,8 +57,12 @@ class MelodySessionService : Service() {
     /** Bound clients (onBind/onRebind minus onUnbind); the service may only stop once this reaches 0. */
     private var boundClients = 0
 
-    /** M5.4b: last hello-triggered ring, for [MelodyDoorbellProtocol.acceptsHello]. */
+    /** M5.4b: last hello-triggered ring, for [MelodyDoorbellProtocol.helloRingDelayMs]. */
+    private val helloLock = Any()
     private var lastHelloRingMs = 0L
+    private var lastHelloSender: String? = null
+    private var pendingHelloRing: Runnable? = null
+    private var pendingHelloAtMs: Long = Long.MAX_VALUE
 
     private val stopRunnable = Runnable { stopIfIdle(reason = "idle") }
 
@@ -119,6 +123,10 @@ class MelodySessionService : Service() {
     }
 
     override fun onDestroy() {
+        synchronized(helloLock) {
+            pendingHelloRing = null
+            pendingHelloAtMs = Long.MAX_VALUE
+        }
         handler.removeCallbacksAndMessages(null)
         doorbell?.stop()
         doorbell = null
@@ -139,17 +147,52 @@ class MelodySessionService : Service() {
     /**
      * M5.4b: the injected host asked for a doorbell as soon as it came up. Answering immediately is the
      * whole point - a cold host would otherwise wait for the next keepalive tick (measured 6.9 s).
+     * Coalesces hellos arriving inside the rate-limit window instead of dropping them, and uses a shorter
+     * gap when the request comes from a different host process (e.g. main vs `:fg`).
      * Returns whether a broadcast was actually queued.
      */
-    fun ringDoorbellFromHost(): Boolean {
+    fun ringDoorbellFromHost(sender: String? = null): Boolean {
         if (doorbell == null) return false
-        val now = SystemClock.elapsedRealtime()
-        if (!MelodyDoorbellProtocol.acceptsHello(serviceAlive = true, elapsedSinceLastRingMs = now - lastHelloRingMs)) {
-            return false
+        val normalizedSender = sender?.trim()?.ifEmpty { null }
+        synchronized(helloLock) {
+            if (doorbell == null) return false
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = if (lastHelloRingMs == 0L) Long.MAX_VALUE else (now - lastHelloRingMs).coerceAtLeast(0L)
+            val sameSender = normalizedSender == null || normalizedSender == lastHelloSender
+            val delay = MelodyDoorbellProtocol.helloRingDelayMs(
+                serviceAlive = true,
+                elapsedSinceLastRingMs = elapsed,
+                sameSender = sameSender,
+            ) ?: return false
+            if (delay == 0L) {
+                pendingHelloRing?.let { handler.removeCallbacks(it) }
+                pendingHelloRing = null
+                pendingHelloAtMs = Long.MAX_VALUE
+                lastHelloRingMs = now
+                lastHelloSender = normalizedSender
+                handler.post { doorbell?.ringNow("host_hello") }
+                return true
+            }
+            val targetAt = now + delay
+            val existing = pendingHelloRing
+            if (existing == null || targetAt < pendingHelloAtMs) {
+                if (existing != null) handler.removeCallbacks(existing)
+                val runnable = Runnable {
+                    val senderToRing = synchronized(helloLock) {
+                        pendingHelloRing = null
+                        pendingHelloAtMs = Long.MAX_VALUE
+                        lastHelloRingMs = SystemClock.elapsedRealtime()
+                        lastHelloSender = normalizedSender
+                        doorbell
+                    }
+                    senderToRing?.ringNow("host_hello_coalesced")
+                }
+                pendingHelloRing = runnable
+                pendingHelloAtMs = targetAt
+                handler.postDelayed(runnable, delay)
+            }
+            return true
         }
-        lastHelloRingMs = now
-        handler.post { doorbell?.ringNow("host_hello") }
-        return true
     }
 
     // --- internals ------------------------------------------------------------------------------
@@ -290,7 +333,7 @@ class MelodySessionService : Service() {
          * M5.4b entry point used by [MelodyHostHelloReceiver]. Returns false when the bridge is not
          * running - the hello is then simply dropped, which is correct: there is no binder to hand out.
          */
-        fun requestDoorbellFromHost(): Boolean =
-            current?.ringDoorbellFromHost() ?: false
+        fun requestDoorbellFromHost(sender: String? = null): Boolean =
+            current?.ringDoorbellFromHost(sender) ?: false
     }
 }

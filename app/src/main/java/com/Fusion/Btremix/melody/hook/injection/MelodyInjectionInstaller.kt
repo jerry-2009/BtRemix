@@ -127,7 +127,7 @@ internal class MelodyInjectionInstaller(
         // is fed by the suppressed official session), so re-dispatch the projected index to the live
         // detail-page item and OneSpace fragment. Snapshot-driven, fail-open.
         runCatching {
-            MelodyAncRefreshInjection(module, log, loader) { mac -> cardMenus?.republish(mac) }.install()
+            MelodyAncRefreshInjection(module, log, loader) { mac -> cardMenus?.republish(mac) == true }.install()
         }
             .onFailure { log.warn("melody.injection.anc_refresh_failed", it) }
         // M5.1 follow-up: the device-centre card is not built from the DTO - its rows read the btsdk

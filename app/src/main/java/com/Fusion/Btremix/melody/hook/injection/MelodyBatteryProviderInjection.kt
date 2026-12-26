@@ -109,7 +109,12 @@ internal class MelodyBatteryProviderInjection(
             selectionArgs = selectionArgs,
             managedMacs = managedMacs,
             snapshots = client.allSnapshotsFast(),
-        ) ?: return null
+        ) ?: run {
+            if (managedMacs.isNotEmpty()) {
+                client.requestLink("battery_query")
+            }
+            return null
+        }
 
         val cursor = MatrixCursor(result.columns, result.rows.size)
         for (row in result.rows) {

@@ -91,4 +91,18 @@ class MelodyDoorbellProtocolTest {
         assertFalse(MelodyDoorbellProtocol.acceptsHello(serviceAlive = false, elapsedSinceLastRingMs = Long.MAX_VALUE))
         assertFalse(MelodyDoorbellProtocol.acceptsHello(serviceAlive = true, elapsedSinceLastRingMs = 500L))
     }
+
+    @Test
+    fun helloRingDelayMs_coalescesSameSenderAndFastTracksCrossProcess() {
+        assertEquals(null, MelodyDoorbellProtocol.helloRingDelayMs(serviceAlive = false, elapsedSinceLastRingMs = Long.MAX_VALUE, sameSender = false))
+        assertEquals(0L, MelodyDoorbellProtocol.helloRingDelayMs(serviceAlive = true, elapsedSinceLastRingMs = 50L, sameSender = false))
+        assertEquals(30L, MelodyDoorbellProtocol.helloRingDelayMs(serviceAlive = true, elapsedSinceLastRingMs = 20L, sameSender = false))
+        assertEquals(0L, MelodyDoorbellProtocol.helloRingDelayMs(serviceAlive = true, elapsedSinceLastRingMs = 1_000L, sameSender = true))
+        assertEquals(600L, MelodyDoorbellProtocol.helloRingDelayMs(serviceAlive = true, elapsedSinceLastRingMs = 400L, sameSender = true))
+    }
+
+    @Test
+    fun coldStartRetryDelays_matchExpectedBackoff() {
+        assertEquals(listOf(1_050L, 2_500L), MelodyDoorbellProtocol.coldStartRetryDelays())
+    }
 }

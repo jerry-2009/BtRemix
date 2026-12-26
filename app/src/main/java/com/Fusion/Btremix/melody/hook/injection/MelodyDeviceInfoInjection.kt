@@ -1,7 +1,6 @@
 package com.Fusion.Btremix.melody.hook.injection
 
 import android.bluetooth.BluetoothDevice
-import android.os.SystemClock
 import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
 import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.hook.MelodyLog
@@ -63,9 +62,6 @@ internal class MelodyDeviceInfoInjection(
     /** Our synthesised `DeviceInfo` per MAC: the host must see one stable object, not a new one. */
     private val synthesized = ConcurrentHashMap<String, Any>()
 
-    @Volatile
-    private var managed: Pair<Long, Set<String>>? = null
-
     fun install() {
         val managerClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.BTSDK_DEVICE_INFO_MANAGER, loader)
         if (managerClass == null) {
@@ -77,6 +73,9 @@ internal class MelodyDeviceInfoInjection(
             log.event("melody.anchor.missing", "hook" to "inject.deviceinfo", "class" to DEVICE_INFO_CLASS)
         }
         anchors().forEach { anchor -> hook(managerClass, anchor) }
+        MelodyBridgeClients.onClientReady { client ->
+            client.addSnapshotListener { mac -> refreshCachedDeviceInfo(client, mac) }
+        }
     }
 
     private fun anchors(): List<Anchor> = listOf(
@@ -252,24 +251,23 @@ internal class MelodyDeviceInfoInjection(
         return if (MelodyMac.isMacAddress(raw)) MelodyMac.normalize(raw) else null
     }
 
-    /**
-     * `managedMacsFast()` reads the persisted projection store, which is cheap but still a copy per
-     * call; the registry is polled for every bonded device, so the answer is reused for a moment.
-     */
-    private fun isManaged(client: MelodyBridgeClient, mac: String): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        val cached = managed
-        if (cached != null && now - cached.first <= MANAGED_TTL_MS) return mac in cached.second
-        val next = runCatching { client.managedMacsFast().toSet() }.getOrDefault(emptySet())
-        managed = now to next
-        return mac in next
+    private fun refreshCachedDeviceInfo(client: MelodyBridgeClient, mac: String) {
+        val key = MelodyMac.normalize(mac)
+        val target = projected[key]?.instance ?: synthesized[key] ?: return
+        val lifecycle = client.lifecycleFast(key)
+        if (projected[key]?.lifecycle == lifecycle) return
+        val projection = client.deviceInfoFast(key) ?: return
+        runCatching {
+            MelodyDeviceInfoWriter.apply(target, projection)
+            projected[key] = Projected(target, lifecycle)
+        }.onFailure { log.warn("melody.inject.deviceinfo_failed", it) }
     }
+
+    private fun isManaged(client: MelodyBridgeClient, mac: String): Boolean =
+        runCatching { client.isManagedFast(mac) }.getOrDefault(false)
 
     private companion object {
         const val MANAGER_CLASS = "com.oplus.melody.btsdk.api.manager.DeviceInfoManager"
         const val DEVICE_INFO_CLASS = "com.oplus.melody.btsdk.api.data.DeviceInfo"
-
-        /** Long enough to keep the polling path allocation-free, short enough to notice a pairing. */
-        const val MANAGED_TTL_MS = 2_000L
     }
 }

@@ -59,7 +59,7 @@ internal class MelodyDeviceArtworkInjection(
         hookDeviceResUtils()
         hookDeviceInfoManager()
         hookMyDeviceProviderCardShow()
-        armSnapshotListener()
+        MelodyBridgeClients.onClientReady { armSnapshotListener() }
     }
 
     private fun resolveApp(fallback: Context? = null): Context? {

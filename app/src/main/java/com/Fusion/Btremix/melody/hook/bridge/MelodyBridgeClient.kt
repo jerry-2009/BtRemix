@@ -46,6 +46,7 @@ import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyHostGate
 import com.Fusion.Btremix.melody.hook.injection.MelodyPhoneSpatialBridge
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
+import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -163,6 +164,15 @@ internal class MelodyBridgeClient(
     private var emptyManagedUntilMs = 0L
     private val projectionMissUntilMs = ConcurrentHashMap<String, Long>()
 
+    @Volatile
+    private var cachedManagedSet: Set<String> = emptySet()
+
+    private val processName: String? by lazy {
+        runCatching { Application.getProcessName() }.getOrNull()?.trim()?.ifEmpty { null }
+    }
+
+    private val coldStartRetries = Collections.synchronizedList(ArrayList<Runnable>())
+
     private val lock = Any()
 
     /** Single worker: one wedged call fails the queued ones fast instead of piling up binder transactions. */
@@ -277,6 +287,11 @@ internal class MelodyBridgeClient(
                 "expected" to MelodyProjectionBuilder.ENVELOPE_VERSION,
             )
         }
+        syncManagedSet()
+    }
+
+    private fun syncManagedSet() {
+        cachedManagedSet = store.managedMacs().toSet()
     }
 
     @Volatile
@@ -288,8 +303,7 @@ internal class MelodyBridgeClient(
     @Volatile
     private var generation: Int = 0
 
-    @Volatile
-    private var started = false
+    private val started = AtomicBoolean(false)
 
     /** Fresh whenever there is no live link; counted down by [onDoorbell]. */
     private var latch = CountDownLatch(1)
@@ -373,14 +387,36 @@ internal class MelodyBridgeClient(
 
     /** Registers the doorbell receiver. Safe to call repeatedly; the registration itself is idempotent. */
     fun start() {
-        if (started) return
-        started = true
+        if (!started.compareAndSet(false, true)) return
         receiver.register(context)
         registerClearCacheReceiver()
         log.event("melody.bridge.client_started", "side" to SIDE)
         // M5.4b: our process just came up, but the binder can only arrive with the next doorbell - and
         // the sender may be deep in its 30 s keepalive by now. Ask BtRemix for one immediately.
         requestLink("process_start")
+        scheduleColdStartRetries()
+    }
+
+    private fun scheduleColdStartRetries() {
+        cancelColdStartRetries()
+        for (delay in MelodyDoorbellProtocol.coldStartRetryDelays()) {
+            val task = Runnable {
+                if (started.get() && service == null) {
+                    requestLink("cold_start_retry")
+                }
+            }
+            coldStartRetries.add(task)
+            mainHandler.postDelayed(task, delay)
+        }
+    }
+
+    private fun cancelColdStartRetries() {
+        val tasks = synchronized(coldStartRetries) {
+            coldStartRetries.toList().also { coldStartRetries.clear() }
+        }
+        for (task in tasks) {
+            mainHandler.removeCallbacks(task)
+        }
     }
 
     private fun registerClearCacheReceiver() {
@@ -434,7 +470,8 @@ internal class MelodyBridgeClient(
                     .setPackage(MelodyDoorbellProtocol.MODULE_PACKAGE)
                     .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                     .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                    .putExtra(MelodyDoorbellProtocol.EXTRA_PROTOCOL, MelodyDoorbellProtocol.VERSION),
+                    .putExtra(MelodyDoorbellProtocol.EXTRA_PROTOCOL, MelodyDoorbellProtocol.VERSION)
+                    .putExtra(MelodyDoorbellProtocol.EXTRA_SENDER, processName),
             )
         }
         if (sent.isSuccess) {
@@ -445,7 +482,8 @@ internal class MelodyBridgeClient(
     }
 
     fun stop() {
-        started = false
+        started.set(false)
+        cancelColdStartRetries()
         receiver.unregister()
         clearCacheReceiver?.let { runCatching { context.unregisterReceiver(it) } }
         clearCacheReceiver = null
@@ -484,9 +522,20 @@ internal class MelodyBridgeClient(
         emptyManagedUntilMs = if (macs.isEmpty()) SystemClock.elapsedRealtime() + NEGATIVE_CACHE_MS else 0L
         cache.noteManagedMacs(macs)
         store.noteManagedMacs(macs, MelodyProjectionBuilder.ENVELOPE_VERSION)
+        syncManagedSet()
         if (persist) storePreferences.save()
         return macs
     }
+
+    /** Zero-allocation managed-MAC set read backed by [store]. */
+    fun managedMacSetFast(): Set<String> {
+        cachedManagedSet.takeIf { it.isNotEmpty() }?.let { return it }
+        managedMacsFast()
+        return cachedManagedSet
+    }
+
+    /** Fast membership check backed by [managedMacSetFast]. */
+    fun isManagedFast(mac: String): Boolean = MelodyMac.normalize(mac) in managedMacSetFast()
 
     /**
      * Provider-path managed set: the persisted list answers immediately, and only a cold cache pays for
@@ -506,6 +555,7 @@ internal class MelodyBridgeClient(
         emptyManagedUntilMs = 0L
         cache.noteManagedMacs(macs)
         store.noteManagedMacs(macs, MelodyProjectionBuilder.ENVELOPE_VERSION)
+        syncManagedSet()
         storePreferences.save()
         return macs
     }
@@ -565,6 +615,7 @@ internal class MelodyBridgeClient(
         val json = call("resolveProjection") { bridge -> bridge.resolveProjection(key) } ?: return null
         projectionMissUntilMs.remove(key)
         store.put(key, json, MelodyProjectionBuilder.ENVELOPE_VERSION)
+        syncManagedSet()
         if (persist) storePreferences.save()
         identities.remove(key)
         policies.remove(key)
@@ -574,6 +625,9 @@ internal class MelodyBridgeClient(
         spatialTypes.remove(key)
         earphones.remove(key)
         headerSkips.remove(key)
+        if (cache.snapshot(key) != null) {
+            snapshotListeners.notifySnapshot(key)
+        }
         return json
     }
 
@@ -632,6 +686,7 @@ internal class MelodyBridgeClient(
         }
         projectionMissUntilMs.remove(key)
         store.put(key, json, MelodyProjectionBuilder.ENVELOPE_VERSION)
+        syncManagedSet()
         storePreferences.save()
         return json
     }
@@ -822,6 +877,10 @@ internal class MelodyBridgeClient(
      * no live session yet) would never see the M4.3a projection at all.
      */
     private fun requestSnapshot(mac: String) {
+        if (service == null) {
+            requestLink("snapshot_cold")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val last = snapshotPulls[mac]
         if (last != null && now - last < SNAPSHOT_PULL_INTERVAL_MS) return
@@ -1145,8 +1204,11 @@ internal class MelodyBridgeClient(
             generation = incomingGeneration
             latch.countDown()
         }
+        cancelColdStartRetries()
         emptyManagedUntilMs = 0L
         projectionMissUntilMs.clear()
+        snapshotPulls.clear()
+        firstSnapshotPulled.clear()
         log.event(
             "melody.bridge.connected",
             "side" to SIDE,
@@ -1179,7 +1241,9 @@ internal class MelodyBridgeClient(
      */
     private fun refreshFromBridge() {
         val macs = managedMacs(persist = false)
-        macs.forEach { mac ->
+        val (withSnapshot, withoutSnapshot) = macs.partition { cache.snapshot(it) != null }
+        val ordered = withSnapshot + withoutSnapshot
+        ordered.forEach { mac ->
             runCatching { projection(mac, persist = false) }.onFailure { log.warn("melody.bridge.projection_failed", it) }
             // M4.3a: warm the header cache for every managed device, not only for the MACs BtRemix has a
             // live session for - the detail/OneSpace header reads the DTO before a session may exist.
@@ -1195,7 +1259,7 @@ internal class MelodyBridgeClient(
         }
         log.configureDiagnostics(null)
         for (delay in MelodyDoorbellProtocol.reconnectDelays(reason)) {
-            mainHandler.postDelayed({ if (started) requestLink("link_lost:$reason") }, delay)
+            mainHandler.postDelayed({ if (started.get()) requestLink("link_lost:$reason") }, delay)
         }
         log.event("melody.bridge.link_lost", "side" to SIDE, "reason" to reason)
     }
@@ -1228,7 +1292,7 @@ internal class MelodyBridgeClient(
         return try {
             on.submit(Callable { block(bridge) }).get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
-            if (name == "execute") mainHandler.post { if (started) requestLink("execute_timeout") }
+            if (name == "execute") mainHandler.post { if (started.get()) requestLink("execute_timeout") }
             log.event(
                 "melody.bridge.call_timeout",
                 "side" to SIDE,

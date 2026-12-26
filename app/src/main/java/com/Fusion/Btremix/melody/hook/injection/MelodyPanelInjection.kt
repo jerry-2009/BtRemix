@@ -136,10 +136,10 @@ internal class MelodyPanelInjection(
             pollTicks++
             // Fast phase while the host is filling the page, then transition to the slow idle backstop
             // as soon as the rows stay stable (snapshot pushes still trigger immediate refreshes).
-            val interval = if (pollTicks >= MAX_POLL_TICKS || stableTicks >= STABLE_POLL_TICKS) {
-                IDLE_POLL_INTERVAL_MS
-            } else {
-                POLL_INTERVAL_MS
+            val interval = when {
+                pollTicks >= MAX_POLL_TICKS || stableTicks >= STABLE_POLL_TICKS -> IDLE_POLL_INTERVAL_MS
+                pollTicks < FAST_POLL_TICKS -> FAST_POLL_INTERVAL_MS
+                else -> POLL_INTERVAL_MS
             }
             handler.postDelayed(this, interval)
         }
@@ -150,6 +150,7 @@ internal class MelodyPanelInjection(
         val activities = hookActivities()
         val fragments = hookPreferenceFragments()
         val model = hookGroupModel()
+        MelodyBridgeClients.onClientReady { client -> ensureSnapshotListener(client) }
         if (!application && !activities && !fragments && !model) {
             log.event("melody.anchor.missing", "hook" to "inject.panel")
         }
@@ -189,9 +190,11 @@ internal class MelodyPanelInjection(
             if (!isRelevantActivity(activity.javaClass.name)) return
             // M5.4b: the page is up. If the bridge is not attached yet (cold process, or a dropped
             // link), ask BtRemix for a doorbell now instead of waiting for the next keepalive tick.
-            MelodyBridgeClients.existing()?.requestLink("panel_screen")
+            val client = MelodyBridgeClients.getOrCreate(activity, log)
+            ensureSnapshotListener(client)
+            client.requestLink("panel_screen")
             synchronized(resumedLock) { resumed[activity] = true }
-            startPolling()
+            restartFastPolling()
             val fragments = runCatching { PreferenceTree.collectFragments(activity) }.getOrDefault(emptyList())
             if (fragments.isEmpty()) {
                 scheduleApplyOnce(WeakReference<Any>(activity), reason = "activity.onResume")
@@ -219,12 +222,12 @@ internal class MelodyPanelInjection(
         if (empty) polling = false
     }
 
-    private fun startPolling() {
-        if (polling) return
+    private fun restartFastPolling() {
         polling = true
         pollTicks = 0
         stableTicks = 0
-        handler.postDelayed(poll, POLL_INTERVAL_MS)
+        handler.removeCallbacks(poll)
+        handler.postDelayed(poll, FAST_POLL_INTERVAL_MS)
     }
 
     private fun applyResumed(activities: List<Activity>, heartbeat: Boolean): Boolean {
@@ -369,7 +372,7 @@ internal class MelodyPanelInjection(
         if (model.isEmpty() || !model.values.all(::isItemNameList)) return
         val captured = readCaptured(chain.thisObject) ?: return
         val client = MelodyBridgeClients.existing() ?: return
-        val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList()).toSet()
+        val managed = runCatching { client.managedMacSetFast() }.getOrDefault(emptySet())
         if (managed.isEmpty()) return
         val mac = resolveManagedMac(captured, managed) ?: return
         val policy = client.panelFast(mac) ?: return
@@ -446,7 +449,7 @@ internal class MelodyPanelInjection(
             noteSkip(screenId, "client")
             return true
         }
-        val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList()).toSet()
+        val managed = runCatching { client.managedMacSetFast() }.getOrDefault(emptySet())
         if (managed.isEmpty()) {
             noteSkip(screenId, "no_managed")
             return false
@@ -523,7 +526,7 @@ internal class MelodyPanelInjection(
         mac = mac,
         // Spec §7.4: the click re-checks the page's device before it writes.
         currentMac = {
-            val latestManaged = runCatching { client.managedMacsFast() }.getOrDefault(emptyList()).toSet()
+            val latestManaged = runCatching { client.managedMacSetFast() }.getOrDefault(emptySet())
             resolveManagedMac(host, latestManaged)
         },
         stateText = MelodyRowStateText { state -> client.stateTextFast(mac, state) },
@@ -797,13 +800,17 @@ internal class MelodyPanelInjection(
         )
 
         const val EXTRA_DEVICE_MAC = "device_mac_info"
-        const val FIRST_DELAY_MS = 300L
+        const val FIRST_DELAY_MS = 80L
 
         /** `A9.f`, the R8 synthetic LiveData observer that materialises the detail group model. */
         const val GROUP_OBSERVER_CLASS = "A9.f"
 
         /** Synthetic capture slot of [GROUP_OBSERVER_CLASS] (the observing fragment). */
 
+
+        /** Fast initial re-apply cadence while `DetailMainViewManager` asynchronously populates rows. */
+        const val FAST_POLL_INTERVAL_MS = 250L
+        const val FAST_POLL_TICKS = 8
 
         /** Re-apply cadence while a relevant page is resumed; cheap (top-level rows only). */
         const val POLL_INTERVAL_MS = 1000L
@@ -821,7 +828,7 @@ internal class MelodyPanelInjection(
         const val HEARTBEAT_TICKS = 10
 
         /** Coalescing window for snapshot-driven re-applies (M4.4); a burst of pushes costs one walk. */
-        const val SNAPSHOT_DEBOUNCE_MS = 250L
+        const val SNAPSHOT_DEBOUNCE_MS = 60L
 
         /** Bounded fallback scan when the Intent carries no MAC; the page's device is 1~2 hops away. */
         const val MAX_MAC_SCAN_DEPTH = 3

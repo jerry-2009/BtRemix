@@ -48,7 +48,7 @@ internal class MelodyAncRefreshInjection(
      * Extra re-publish step for the device-centre card row, which lives in the SDK repository rather than
      * in the LiveData the rest of this class drives ([MelodyAncCardMenuInjection.republish]).
      */
-    private val onProjectionChanged: ((String) -> Unit)? = null,
+    private val onProjectionChanged: ((String) -> Boolean)? = null,
 ) {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -60,14 +60,17 @@ internal class MelodyAncRefreshInjection(
     /** One coalesced refresh is pending; set on the binder thread, cleared on main. */
     private val pending = AtomicBoolean(false)
 
+    /** One bounded retry for undelivered connected projections is pending. */
+    private val retryPending = AtomicBoolean(false)
+
     @Volatile
     private var listenerRegistered = false
 
-    /** Last projected state fingerprint per MAC: re-emit on connection, battery, or ANC changes. */
-    private val lastProjectionByMac = ConcurrentHashMap<String, String>()
+    /** Tracks delivered LiveData fingerprints and bounded cold-start retries per MAC. */
+    private val liveDataTracker = MelodyAncRefreshDeliveryTracker()
 
-    /** Last projected ANC index per MAC: only re-render detail/OneSpace VOs when the mode index moves. */
-    private val lastAncIndexByMac = ConcurrentHashMap<String, Int>()
+    /** Last projected state fingerprint successfully republished to the device-centre card per MAC. */
+    private val lastCardFingerprintByMac = ConcurrentHashMap<String, String>()
 
     /** Resolved `LiveData` setters per concrete class (`emptyList` = looked up, nothing matched). */
     private val cachedSetters = ConcurrentHashMap<Class<*>, List<Method>>()
@@ -83,7 +86,6 @@ internal class MelodyAncRefreshInjection(
     private var resolvedDtoClass: Class<*>? = null
 
     private var voClass: Class<*>? = null
-    private var armAttempts = 0
 
     fun install() {
         voClass = MelodyAnchorSession.classOrNull(MelodyAnchorCatalog.ANC_REFRESH_VO, loader)
@@ -92,7 +94,10 @@ internal class MelodyAncRefreshInjection(
         // The card model is built in the main process where neither of the two surfaces above exists, so
         // arming the snapshot listener must not depend on them: every host process participates.
         hookCardProvider()
-        arm()
+        MelodyBridgeClients.onClientReady { client ->
+            ensureListener(client)
+            scheduleRefresh(immediate = true)
+        }
         if (voClass == null) {
             log.event("melody.anchor.missing", "hook" to HOOK, "class" to VO_CLASS)
         }
@@ -113,7 +118,7 @@ internal class MelodyAncRefreshInjection(
                 remember(detailItems, chain.thisObject)
                 // First tracked surface also arms the snapshot listener (and corrects the index in case
                 // the page was built from a stale VO).
-                scheduleRefresh()
+                scheduleRefresh(immediate = true)
             }
             result
         })
@@ -134,7 +139,7 @@ internal class MelodyAncRefreshInjection(
             val result = chain.proceed()
             runCatching {
                 remember(oneSpaceFragments, chain.thisObject)
-                scheduleRefresh()
+                scheduleRefresh(immediate = true)
             }
             result
         })
@@ -196,21 +201,26 @@ internal class MelodyAncRefreshInjection(
         if (client != null) {
             ensureListener(client)
             scheduleRefresh()
-            return
         }
-        if (armAttempts >= MAX_ARM_ATTEMPTS) return
-        armAttempts++
-        handler.postDelayed({ runCatching { arm() } }, ARM_RETRY_MS)
     }
 
     // --- refresh --------------------------------------------------------------------------------
 
-    private fun scheduleRefresh() {
+    private fun scheduleRefresh(immediate: Boolean = false) {
         if (!pending.compareAndSet(false, true)) return
-        handler.postDelayed({
+        val task = Runnable {
             pending.set(false)
             runCatching { refresh() }.onFailure { log.warn("melody.anc.refresh_failed", it) }
-        }, DEBOUNCE_MS)
+        }
+        if (immediate) handler.post(task) else handler.postDelayed(task, DEBOUNCE_MS)
+    }
+
+    private fun scheduleRetry(delayMs: Long) {
+        if (!retryPending.compareAndSet(false, true)) return
+        handler.postDelayed({
+            retryPending.set(false)
+            runCatching { refresh() }.onFailure { log.warn("melody.anc.refresh_failed", it) }
+        }, delayMs)
     }
 
     private fun ensureListener(client: MelodyBridgeClient) {
@@ -229,16 +239,16 @@ internal class MelodyAncRefreshInjection(
         val client = MelodyBridgeClients.existing() ?: return
         ensureListener(client)
         stampedThisPass = 0
-        val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList())
-        if (managed.isEmpty()) return
+        val managedSet = runCatching { client.managedMacSetFast() }.getOrDefault(emptySet())
+        if (managedSet.isEmpty()) return
         // One line per pass: "the host received a push and reached the refresh" is otherwise
         // indistinguishable from "the push never arrived", and the card row only moves through here.
-        log.event("melody.anc.refresh.pass", "managed" to managed.size)
-        val managedSet = managed.map(MelodyMac::normalize).toSet()
+        log.event("melody.anc.refresh.pass", "managed" to managedSet.size)
         var activeReposted = false
+        var minRetryDelayMs: Long? = null
         for (mac in managedSet) {
             val projection = client.earphoneFast(mac) ?: run {
-                val previous = lastProjectionByMac[mac] ?: continue
+                val previous = liveDataTracker.deliveredFingerprint(mac) ?: continue
                 if (!previous.startsWith("${MelodyDeviceInfoProjection.STATE_CONNECTED}|")) continue
                 MelodyEarphoneProjection(
                     connectionState = MelodyDeviceInfoProjection.STATE_DISCONNECTED,
@@ -251,27 +261,33 @@ internal class MelodyAncRefreshInjection(
                 )
             }
             val fingerprint = melodyProjectionFingerprint(projection)
-            if (lastProjectionByMac.put(mac, fingerprint) == fingerprint) continue
-            // The main process has no ANC preference of its own, but the card model maps this DTO
-            // LiveData, so the re-emit must happen there too - not only where a page is resumed.
-            val perMac = reemitEarphoneLiveData(mac, projection)
-            // The desktop card (`MelodyCardDataSender` -> `n7/f`) and the health modules observe the
-            // *active earphone* LiveData `p()`, which is not keyed by MAC and therefore has no
-            // `A/L/x(mac)` counterpart. Re-post it once per pass, on the first MAC that moved.
-            val active = if (activeReposted) {
-                0
-            } else {
-                reemitActiveEarphoneLiveData(mac, projection).also { if (it > 0) activeReposted = true }
+            var perMac = 0
+            var active = 0
+            if (liveDataTracker.needsDelivery(mac, fingerprint)) {
+                // The main process has no ANC preference of its own, but the card model maps this DTO
+                // LiveData, so the re-emit must happen there too - not only where a page is resumed.
+                perMac = reemitEarphoneLiveData(mac, projection)
+                // The desktop card (`MelodyCardDataSender` -> `n7/f`) and the health modules observe the
+                // *active earphone* LiveData `p()`, which is not keyed by MAC and therefore has no
+                // `A/L/x(mac)` counterpart. Re-post it once per pass, on the first MAC that moved.
+                active = if (activeReposted) {
+                    0
+                } else {
+                    reemitActiveEarphoneLiveData(mac, projection).also { if (it > 0) activeReposted = true }
+                }
+                val retryDelay = liveDataTracker.recordAttempt(
+                    mac = mac,
+                    fingerprint = fingerprint,
+                    delivered = perMac > 0 || active > 0,
+                    retryWhenUndelivered = projection.connected,
+                )
+                if (retryDelay != null) {
+                    minRetryDelayMs = if (minRetryDelayMs == null) retryDelay else minOf(minRetryDelayMs!!, retryDelay)
+                }
             }
             var changed = 0
             val index = projection.noiseModeIndex
-            val ancChanged = if (projection.connected && index != null) {
-                lastAncIndexByMac.put(mac, index) != index
-            } else {
-                if (!projection.connected) lastAncIndexByMac.remove(mac)
-                false
-            }
-            if (ancChanged && index != null) {
+            if (projection.connected && index != null) {
                 for (reference in snapshot(detailItems)) {
                     val item = reference.get() ?: continue
                     if (macFor(item, managedSet) != mac) continue
@@ -282,28 +298,35 @@ internal class MelodyAncRefreshInjection(
                     if (macFor(fragment, managedSet) != mac) continue
                     if (runCatching { refreshOneSpace(fragment, mac, index) }.getOrDefault(false)) changed++
                 }
+                // The device-centre card's row is stored in the SDK repository; replay the host's own
+                // "restore + publish" path whenever the connected device projects an ANC index.
+                if (lastCardFingerprintByMac[mac] != fingerprint) {
+                    if (runCatching { onProjectionChanged?.invoke(mac) == true }.getOrDefault(false)) {
+                        lastCardFingerprintByMac[mac] = fingerprint
+                    }
+                }
+            } else if (!projection.connected) {
+                lastCardFingerprintByMac.remove(mac)
             }
-            // The device-centre card's row is stored in the SDK repository; replay the host's own
-            // "restore + publish" path whenever the connected device projects an ANC index.
-            if (projection.connected && index != null) {
-                runCatching { onProjectionChanged?.invoke(mac) }
+            if (perMac > 0 || active > 0 || changed > 0) {
+                log.event(
+                    "melody.anc.refreshed",
+                    "mac" to mac,
+                    "state" to projection.connectionState,
+                    "index" to (index ?: -1),
+                    "changed" to changed,
+                    // Which LiveData actually accepted a re-post. `postValue`/`setValue` are *protected*
+                    // on `LiveData`, so a `Class.getMethod` lookup on them always misses; when both are
+                    // zero the UI can only be stale no matter how many surfaces are registered.
+                    "reemit" to perMac,
+                    "active" to active,
+                    // How many of those were sent as a *stamped copy* rather than the same instance: without
+                    // the copy the host's own dedupe swallows the re-post (see [projectedCopy]).
+                    "stamped" to stampedThisPass,
+                )
             }
-            log.event(
-                "melody.anc.refreshed",
-                "mac" to mac,
-                "state" to projection.connectionState,
-                "index" to (index ?: -1),
-                "changed" to changed,
-                // Which LiveData actually accepted a re-post. `postValue`/`setValue` are *protected*
-                // on `LiveData`, so a `Class.getMethod` lookup on them always misses; when both are
-                // zero the UI can only be stale no matter how many surfaces are registered.
-                "reemit" to perMac,
-                "active" to active,
-                // How many of those were sent as a *stamped copy* rather than the same instance: without
-                // the copy the host's own dedupe swallows the re-post (see [projectedCopy]).
-                "stamped" to stampedThisPass,
-            )
         }
+        minRetryDelayMs?.let { scheduleRetry(it) }
     }
 
     private fun reemitEarphoneLiveData(mac: String, projection: MelodyEarphoneProjection): Int {
@@ -565,13 +588,50 @@ internal class MelodyAncRefreshInjection(
         val ACTIVE_LIVE_DATA_METHODS = listOf("active")
 
         /** Coalesces a burst of pushes (the host pushes several per write) into one main-thread pass. */
-        const val DEBOUNCE_MS = 200L
-
-        /** Listener arming retries while the bridge client is still being created. */
-        const val ARM_RETRY_MS = 1_500L
-        const val MAX_ARM_ATTEMPTS = 80
+        const val DEBOUNCE_MS = 50L
     }
 }
 
 internal fun melodyProjectionFingerprint(projection: MelodyEarphoneProjection): String =
     "${projection.connectionState}|${projection.battery?.left}/${projection.battery?.right}/${projection.battery?.box}|${projection.noiseModeIndex}"
+
+/**
+ * Tracks delivered LiveData fingerprints and bounded cold-start retries per MAC so early pushes
+ * arriving before the host creates its LiveData never poison subsequent refreshes.
+ */
+internal class MelodyAncRefreshDeliveryTracker(
+    private val retryDelaysMs: LongArray = DEFAULT_RETRY_DELAYS_MS,
+) {
+    private val deliveredFingerprintByMac = ConcurrentHashMap<String, String>()
+    private val lastFingerprintByMac = ConcurrentHashMap<String, String>()
+    private val retryAttemptsByMac = ConcurrentHashMap<String, Int>()
+
+    fun needsDelivery(mac: String, fingerprint: String): Boolean =
+        deliveredFingerprintByMac[mac] != fingerprint
+
+    fun deliveredFingerprint(mac: String): String? = deliveredFingerprintByMac[mac]
+
+    fun recordAttempt(
+        mac: String,
+        fingerprint: String,
+        delivered: Boolean,
+        retryWhenUndelivered: Boolean,
+    ): Long? {
+        if (lastFingerprintByMac.put(mac, fingerprint) != fingerprint) {
+            retryAttemptsByMac.remove(mac)
+        }
+        if (delivered || !retryWhenUndelivered) {
+            deliveredFingerprintByMac[mac] = fingerprint
+            retryAttemptsByMac.remove(mac)
+            return null
+        }
+        val attempt = retryAttemptsByMac.getOrDefault(mac, 0)
+        if (attempt >= retryDelaysMs.size) return null
+        retryAttemptsByMac[mac] = attempt + 1
+        return retryDelaysMs[attempt]
+    }
+
+    companion object {
+        val DEFAULT_RETRY_DELAYS_MS = longArrayOf(120L, 250L, 500L, 1_000L)
+    }
+}

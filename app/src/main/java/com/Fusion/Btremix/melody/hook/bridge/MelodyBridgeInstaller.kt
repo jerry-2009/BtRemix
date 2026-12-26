@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.hook.bridge
 
 import android.app.Application
+import com.Fusion.Btremix.BuildConfig
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import io.github.libxposed.api.XposedInterface
 
@@ -25,9 +26,14 @@ internal class MelodyBridgeInstaller(
             return
         }
         module.hook(onCreate).intercept(XposedInterface.Hooker { chain ->
-            val result = chain.proceed()
-            runCatching { onApplicationCreated(chain.thisObject as? Application) }
+            val app = chain.thisObject as? Application
+            runCatching { onApplicationCreated(app) }
                 .onFailure { log.warn("melody.bridge.bootstrap_failed", it) }
+            val result = chain.proceed()
+            if (MelodyBridgeClients.existing() == null) {
+                runCatching { onApplicationCreated(app) }
+                    .onFailure { log.warn("melody.bridge.bootstrap_failed", it) }
+            }
             result
         })
         log.event("melody.anchor.hooked", "hook" to "bridge.application")
@@ -36,6 +42,8 @@ internal class MelodyBridgeInstaller(
     private fun onApplicationCreated(app: Application?) {
         if (app == null) return
         val client = MelodyBridgeClients.getOrCreate(app, log)
-        MelodyBridgeClients.probeOnce(client, log, processName)
+        if (BuildConfig.DEBUG) {
+            MelodyBridgeClients.probeOnce(client, log, processName)
+        }
     }
 }

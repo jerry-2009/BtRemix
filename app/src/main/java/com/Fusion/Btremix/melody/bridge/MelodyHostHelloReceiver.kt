@@ -32,7 +32,8 @@ class MelodyHostHelloReceiver : BroadcastReceiver() {
                 return
             }
         }
-        val rang = MelodySessionService.requestDoorbellFromHost()
+        val sender = intent.getStringExtra(MelodyDoorbellProtocol.EXTRA_SENDER)?.trim()?.ifEmpty { null }
+        val rang = MelodySessionService.requestDoorbellFromHost(sender)
         log.event(
             "melody.bridge.hello",
             "protocol" to protocol,

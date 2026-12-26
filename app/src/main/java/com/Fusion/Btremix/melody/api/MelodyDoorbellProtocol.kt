@@ -44,6 +44,9 @@ object MelodyDoorbellProtocol {
     /** Minimum spacing between two hello-triggered doorbells, on both sides of the boundary. */
     const val HELLO_MIN_INTERVAL_MS: Long = 1_000L
 
+    /** Minimum spacing between hello-triggered doorbells arriving from distinct host processes. */
+    const val CROSS_PROCESS_HELLO_MIN_INTERVAL_MS: Long = 50L
+
     const val EXTRA_BRIDGE: String = "bridge"
     const val EXTRA_GENERATION: String = "generation"
     const val EXTRA_PROTOCOL: String = "protocol"
@@ -91,4 +94,23 @@ object MelodyDoorbellProtocol {
      */
     fun acceptsHello(serviceAlive: Boolean, elapsedSinceLastRingMs: Long): Boolean =
         serviceAlive && elapsedSinceLastRingMs >= HELLO_MIN_INTERVAL_MS
+
+    /** Cold-start retry delays when a host process starts before the doorbell arrives. */
+    fun coldStartRetryDelays(): List<Long> = listOf(1_050L, 2_500L)
+
+    /**
+     * Delay before ringing in response to a host hello, or `null` when the service is not alive.
+     * Distinct senders (e.g. main vs `:fg`) use [CROSS_PROCESS_HELLO_MIN_INTERVAL_MS] and callers
+     * coalesce instead of dropping hellos that land inside the throttle window.
+     */
+    fun helloRingDelayMs(
+        serviceAlive: Boolean,
+        elapsedSinceLastRingMs: Long,
+        sameSender: Boolean,
+    ): Long? {
+        if (!serviceAlive) return null
+        val minInterval = if (sameSender) HELLO_MIN_INTERVAL_MS else CROSS_PROCESS_HELLO_MIN_INTERVAL_MS
+        if (elapsedSinceLastRingMs >= minInterval) return 0L
+        return (minInterval - elapsedSinceLastRingMs).coerceAtLeast(1L)
+    }
 }

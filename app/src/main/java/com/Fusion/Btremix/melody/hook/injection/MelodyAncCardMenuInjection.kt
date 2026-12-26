@@ -188,19 +188,20 @@ internal class MelodyAncCardMenuInjection(
         return current
     }
 
-    fun republish(mac: String) {
-        val app = resolveApplication() ?: return noteSkip(mac, "app")
-        val row = runCatching { findRow(mac) }.getOrNull() ?: return noteSkip(mac, "row")
-        val restore = runCatching { restoreMethod(row) }.getOrNull() ?: return noteSkip(mac, "restore")
+    fun republish(mac: String): Boolean {
+        val app = resolveApplication() ?: run { noteSkip(mac, "app"); return false }
+        val row = runCatching { findRow(mac) }.getOrNull() ?: run { noteSkip(mac, "row"); return false }
+        val restore = runCatching { restoreMethod(row) }.getOrNull() ?: run { noteSkip(mac, "restore"); return false }
         // `i9/c.d` is `void`: `invoke` returns null even on success, so the result must be judged by
         // whether the call threw - a `getOrNull() ?: return` here silently skipped the publish step.
         val restored = runCatching {
             restore.isAccessible = true
             restore.invoke(null, app, row)
         }.isSuccess
-        if (!restored) return noteSkip(mac, "invoke")
+        if (!restored) { noteSkip(mac, "invoke"); return false }
         val published = runCatching { publish(row) }.isSuccess
         log.event("melody.anc.card.publish", "mac" to mac, "updated" to published)
+        return published
     }
 
     /** One line per MAC and reason, so a silent fail-open is distinguishable from "never called". */

@@ -4,7 +4,10 @@ import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
 import com.Fusion.Btremix.melody.api.MelodyEarphoneBattery
 import com.Fusion.Btremix.melody.api.MelodyEarphoneProjection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MelodyAncRefreshProjectionTest {
@@ -39,5 +42,49 @@ class MelodyAncRefreshProjectionTest {
         assertNotEquals(base, batteryChanged)
         assertNotEquals(base, ancChanged)
         assertNotEquals(base, disconnected)
+    }
+
+    @Test
+    fun deliveryTracker_retriesUndeliveredConnectedThenSuppressesAfterDelivery() {
+        val tracker = MelodyAncRefreshDeliveryTracker(longArrayOf(120L, 250L))
+        val mac = "AA:BB:CC:DD:EE:FF"
+        val fp1 = melodyProjectionFingerprint(projection(index = 1))
+
+        assertTrue(tracker.needsDelivery(mac, fp1))
+        assertEquals(120L, tracker.recordAttempt(mac, fp1, delivered = false, retryWhenUndelivered = true))
+        assertTrue("undelivered projection must not poison fingerprint", tracker.needsDelivery(mac, fp1))
+        assertNull(tracker.deliveredFingerprint(mac))
+
+        assertEquals(250L, tracker.recordAttempt(mac, fp1, delivered = false, retryWhenUndelivered = true))
+        assertTrue(tracker.needsDelivery(mac, fp1))
+
+        // Exhausted retry budget stops scheduling extra retries, while still leaving delivery open.
+        assertNull(tracker.recordAttempt(mac, fp1, delivered = false, retryWhenUndelivered = true))
+        assertTrue(tracker.needsDelivery(mac, fp1))
+
+        // Successful delivery records the fingerprint and clears retries.
+        assertNull(tracker.recordAttempt(mac, fp1, delivered = true, retryWhenUndelivered = true))
+        assertFalse(tracker.needsDelivery(mac, fp1))
+        assertEquals(fp1, tracker.deliveredFingerprint(mac))
+    }
+
+    @Test
+    fun deliveryTracker_resetsRetriesOnFingerprintChangeAndSkipsRetryWhenDisconnected() {
+        val tracker = MelodyAncRefreshDeliveryTracker(longArrayOf(120L, 250L))
+        val mac = "AA:BB:CC:DD:EE:FF"
+        val fp1 = melodyProjectionFingerprint(projection(index = 1))
+        val fp2 = melodyProjectionFingerprint(projection(index = 2))
+        val offline = melodyProjectionFingerprint(
+            projection(state = MelodyDeviceInfoProjection.STATE_DISCONNECTED, left = null, right = null, box = null, index = null),
+        )
+
+        assertEquals(120L, tracker.recordAttempt(mac, fp1, delivered = false, retryWhenUndelivered = true))
+        // Fingerprint change resets attempt counter back to first delay.
+        assertEquals(120L, tracker.recordAttempt(mac, fp2, delivered = false, retryWhenUndelivered = true))
+        assertTrue(tracker.needsDelivery(mac, fp2))
+
+        // Disconnected projection does not loop retries even when undelivered.
+        assertNull(tracker.recordAttempt(mac, offline, delivered = false, retryWhenUndelivered = false))
+        assertFalse(tracker.needsDelivery(mac, offline))
     }
 }

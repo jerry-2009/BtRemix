@@ -1,6 +1,5 @@
 package com.Fusion.Btremix.melody.hook.injection
 
-import android.os.SystemClock
 import com.Fusion.Btremix.melody.hook.MelodyAnchorResolver
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.bridge.MelodyBridgeClient
@@ -44,9 +43,6 @@ internal class MelodyTransportInjection(
         val packages: List<String>,
         val params: Array<Class<*>>,
     )
-
-    @Volatile
-    private var managed: Pair<Long, Set<String>>? = null
 
     fun install() {
         installLayer(
@@ -107,16 +103,6 @@ internal class MelodyTransportInjection(
         return client.transportSuppressedFast(mac)
     }
 
-    private fun isManaged(client: MelodyBridgeClient, mac: String): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        val cached = managed
-        if (cached != null && now - cached.first <= MANAGED_TTL_MS) return mac in cached.second
-        val next = runCatching { client.managedMacsFast().toSet() }.getOrDefault(emptySet())
-        managed = now to next
-        return mac in next
-    }
-
-    private companion object {
-        const val MANAGED_TTL_MS = 2_000L
-    }
+    private fun isManaged(client: MelodyBridgeClient, mac: String): Boolean =
+        runCatching { client.isManagedFast(mac) }.getOrDefault(false)
 }
