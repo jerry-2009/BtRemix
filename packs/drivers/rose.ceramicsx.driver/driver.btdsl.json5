@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "rose.ceramicsx.driver",
-    "version": "1.0.1",
+    "version": "1.0.0",
     "displayName": "ROSE Ceramics X 协议",
     "author": "FusionBT",
-    "description": "FDB3 控制端点三态声音模式，支持伴生 BLE 端点自动关联，无私有电量读取。",
+    "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

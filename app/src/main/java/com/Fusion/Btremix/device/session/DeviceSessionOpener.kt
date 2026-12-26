@@ -19,6 +19,8 @@ import com.Fusion.Btremix.device.runtime.DeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
 import com.Fusion.Btremix.device.runtime.ProtocolSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * The single place that turns "a device the user tapped" into a live [ProtocolSession].
@@ -144,10 +146,13 @@ class DeviceSessionOpener(
         device: BleDevice,
         definition: LoadedDeviceDefinition,
     ): DeviceSession {
-        if (!definition.manifest.requiresCompanionPeer) {
-            return connectAndAttach(device, device, definition)
+        // 1. User-persisted companion BLE binding takes absolute priority (no direct wait, no scan).
+        val manual = companionResolver.manualOverride(device.address, device.name)
+        if (manual != null) {
+            return connectAndAttach(device, manual, definition)
         }
 
+        // 2. Previously verified companion endpoint cache for fast reconnect.
         val cachedCompanion = companionResolver.cached(device.address)
         if (cachedCompanion != null) {
             try {
@@ -159,67 +164,47 @@ class DeviceSessionOpener(
             }
         }
 
-        return when (
-            val decision = companionResolver.resolveBeforeDirect(
+        // 3. Direct connection attempt (succeeds immediately when tapping the BLE endpoint itself).
+        return try {
+            connectAndAttach(device, device, definition)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (directError: Throwable) {
+            // 4. Generic same-definition companion fallback (bonded devices first, then BLE scan).
+            val scanExcluded = HashSet<String>()
+            cachedCompanion?.address?.let { scanExcluded += SessionRegistry.normalize(it) }
+
+            val bonded = companionResolver.findBondedCompanion(
                 device = device,
                 definition = definition,
-                excludeAddress = cachedCompanion?.address,
+                excludeAddresses = scanExcluded,
             )
-        ) {
-            PreConnectCompanionDecision.DirectOnly -> connectAndAttach(device, device, definition)
-            is PreConnectCompanionDecision.Preferred -> {
-                val target = decision.target
-                if (target != null) {
-                    companionResolver.remember(device.address, target)
-                    try {
-                        return connectAndAttach(device, target, definition)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Throwable) {
-                        companionResolver.invalidate(device.address)
-                        if (decision.fromBonded) {
-                            val scanned = companionResolver.resolveFallback(
-                                device = device,
-                                definition = definition,
-                                excludeAddress = target.address,
-                                includeBonded = false,
-                            )
-                            if (scanned != null) {
-                                companionResolver.remember(device.address, scanned)
-                                try {
-                                    return connectAndAttach(device, scanned, definition)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Throwable) {
-                                    companionResolver.invalidate(device.address)
-                                }
-                            }
-                        }
-                    }
-                }
-                connectAndAttach(device, device, definition)
-            }
-            PreConnectCompanionDecision.DirectThenFallback -> {
+            if (bonded != null) {
                 try {
-                    connectAndAttach(device, device, definition)
+                    return connectAndAttach(device, bonded, definition).also {
+                        companionResolver.remember(device.address, bonded)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (directError: Throwable) {
-                    val companion = companionResolver.resolveFallback(
-                        device = device,
-                        definition = definition,
-                        excludeAddress = cachedCompanion?.address,
-                    ) ?: throw directError
-                    try {
-                        connectAndAttach(device, companion, definition).also {
-                            companionResolver.remember(device.address, companion)
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Throwable) {
-                        throw directError
-                    }
+                } catch (_: Throwable) {
+                    scanExcluded += SessionRegistry.normalize(bonded.address)
                 }
+            }
+
+            val scanned = companionResolver.scanForCompanion(
+                device = device,
+                definition = definition,
+                excludeAddresses = scanExcluded,
+            ) ?: throw directError
+
+            try {
+                connectAndAttach(device, scanned, definition).also {
+                    companionResolver.remember(device.address, scanned)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                throw directError
             }
         }
     }
@@ -237,8 +222,15 @@ class DeviceSessionOpener(
             )
         }
         val connection = ble.connect(transportDevice)
-        return sessionFactory.open(logicalDevice, connection, definition).also { opened ->
-            identityCache?.probeBleDeviceInformation(logicalDevice.address, opened)
+        return try {
+            sessionFactory.open(logicalDevice, connection, definition).also { opened ->
+                identityCache?.probeBleDeviceInformation(logicalDevice.address, opened)
+            }
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
+                runCatching { connection.disconnect() }
+            }
+            throw error
         }
     }
 

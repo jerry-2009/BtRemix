@@ -20,6 +20,7 @@ data class DeviceOverride(
     val customName: String? = null,
     val customIconPath: String? = null,
     val revision: Long = 0,
+    val companionMac: String? = null,
 )
 
 fun overrideKey(mac: String): String = mac.trim().uppercase().replace('-', ':').also {
@@ -39,14 +40,22 @@ class DeviceOverrideStore(private val root: File) {
             runCatching {
                 val item = (raw as JsonValue.Object).values
                 fun field(name: String) = (item[name] as? JsonValue.StringValue)?.value
-                overrideKey(key) to DeviceOverride(
+                val normalizedKey = overrideKey(key)
+                normalizedKey to DeviceOverride(
                     OverrideMode.valueOf(requireNotNull(field("mode"))), field("packageId"), field("definitionId"),
-                    field("customName"), field("customIconPath")?.let { icon(key).path },
+                    field("customName"), field("customIconPath")?.let { icon(normalizedKey).path },
                     (item["revision"] as? JsonValue.NumberValue)?.raw?.toLongOrNull() ?: 0,
+                    field("companionMac")?.let { runCatching { overrideKey(it) }.getOrNull() }
+                        ?.takeUnless { it == normalizedKey },
                 )
             }.getOrNull()
         }.toMap()
     }
+
+    fun companionMacOf(mac: String): String? = runCatching {
+        val key = overrideKey(mac)
+        state.value[key]?.companionMac?.takeUnless { it == key }
+    }.getOrNull()
 
     fun bytes(mac: String): ByteArray? = runCatching {
         val key = overrideKey(mac)
@@ -67,6 +76,11 @@ class DeviceOverrideStore(private val root: File) {
         val key = overrideKey(mac)
         val manual = value.mode == OverrideMode.MANUAL
         require(!manual || (!value.packageId.isNullOrBlank() && !value.definitionId.isNullOrBlank()))
+        val normalizedCompanion = value.companionMac
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::overrideKey)
+            ?.takeUnless { it == key }
         if (png != null) {
             require(png.size <= FluidCloudProtocol.MAX_INLINE_ICON_BYTES && MelodyArtworkContract.isValidPng(png))
             icon(key).replaceBytes(png)
@@ -77,6 +91,7 @@ class DeviceOverrideStore(private val root: File) {
             customName = value.customName?.trim()?.takeIf { it.isNotEmpty() },
             customIconPath = if (png != null || value.customIconPath != null) icon(key).path else null,
             revision = 0,
+            companionMac = normalizedCompanion,
         )
         val next = mutable.value.toMutableMap()
         if (updated == DeviceOverride()) next.remove(key)
@@ -88,6 +103,7 @@ class DeviceOverrideStore(private val root: File) {
                 item.definitionId?.let { put("definitionId", JsonValue.StringValue(it)) }
                 item.customName?.let { put("customName", JsonValue.StringValue(it)) }
                 item.customIconPath?.let { put("customIconPath", JsonValue.StringValue(it)) }
+                item.companionMac?.let { put("companionMac", JsonValue.StringValue(it)) }
                 put("revision", JsonValue.NumberValue(item.revision.toString()))
             })
         })

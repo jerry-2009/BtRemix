@@ -5,11 +5,10 @@
         "schemaVersion": 7,
         "runtimeApi": 3,
         "deviceType": "earbuds",
-        "description": "标准 GATT 电量与三态控制，支持伴生 BLE 控制端点自动关联。需 qcy.c50s.driver 1.0.1+。",
+        "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
         "capabilities": "$caps",
         "requires": [
-            "driver.sandbox.v1",
-            "driver.companionPeer"
+            "driver.sandbox.v1"
         ],
         "matchers": "$matchers"
     },

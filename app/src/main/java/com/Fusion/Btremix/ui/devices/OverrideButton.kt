@@ -22,8 +22,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.device.registry.*
+import com.Fusion.Btremix.device.session.CompanionScanCandidate
+import com.Fusion.Btremix.device.session.GattCompanionResolver
 import com.Fusion.Btremix.fluidcloud.FluidCloudProtocol
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
 import java.io.ByteArrayOutputStream
 
 @Composable
@@ -80,15 +83,48 @@ internal fun OverrideButton(mac: String? = null, compactIcon: Boolean = false) {
     val installed by app.packageRepository.packages.collectAsState()
     val definitions = installed.flatMap { it.devicePackage.devices }
     var draft by remember(key) { mutableStateOf(configs[key] ?: DeviceOverride()) }
+    var companionInput by remember(key) { mutableStateOf(configs[key]?.companionMac.orEmpty()) }
+    var scanningCompanion by remember(key) { mutableStateOf(false) }
+    var scanCandidates by remember(key) { mutableStateOf<List<CompanionScanCandidate>>(emptyList()) }
+    var scanError by remember(key) { mutableStateOf<String?>(null) }
     var uri by remember(key) { mutableStateOf<android.net.Uri?>(null) }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) uri = it }
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+
+    val companionTrimmed = companionInput.trim()
+    val parsedCompanion = companionTrimmed.takeIf { it.isNotEmpty() }?.let { runCatching { overrideKey(it) }.getOrNull() }
+    val companionValid = companionTrimmed.isEmpty() || (parsedCompanion != null && parsedCompanion != key)
+
+    LaunchedEffect(scanningCompanion, key) {
+        if (!scanningCompanion) return@LaunchedEffect
+        scanError = null
+        try {
+            val seen = LinkedHashMap<String, CompanionScanCandidate>()
+            app.gattCompanionResolver.scanCandidates(excludeAddress = key).collect { candidate ->
+                seen[candidate.address] = candidate
+                scanCandidates = seen.values
+                    .sortedWith(
+                        compareByDescending<CompanionScanCandidate> {
+                            GattCompanionResolver.macMatchingByteCount(key, it.address)
+                        }.thenByDescending { it.rssi },
+                    )
+                    .take(12)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Throwable) {
+            scanError = e.message ?: "扫描失败"
+            scanningCompanion = false
+        }
+    }
+
     fun save(reset: Boolean) {
+        scanningCompanion = false
         saving = true
         val selected = uri.takeUnless { reset }
-        val value = if (reset) DeviceOverride() else draft
+        val value = if (reset) DeviceOverride() else draft.copy(companionMac = parsedCompanion)
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -105,6 +141,7 @@ internal fun OverrideButton(mac: String? = null, compactIcon: Boolean = false) {
                         out.toByteArray().also { bytes -> require(bytes.size <= FluidCloudProtocol.MAX_INLINE_ICON_BYTES) }
                     }
                     app.overrides.save(key, value, png)
+                    app.gattCompanionResolver.invalidate(key)
                 }
                 open = false
             } catch (e: CancellationException) {
@@ -116,7 +153,7 @@ internal fun OverrideButton(mac: String? = null, compactIcon: Boolean = false) {
             }
         }
     }
-    AlertDialog(onDismissRequest = { if (!saving) open = false }, title = { Text("设备覆写设置") }, text = {
+    AlertDialog(onDismissRequest = { if (!saving) { scanningCompanion = false; open = false } }, title = { Text("设备覆写设置") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(key)
             OutlinedTextField(draft.customName.orEmpty(), { draft = draft.copy(customName = it.take(60)) },
@@ -127,6 +164,55 @@ internal fun OverrideButton(mac: String? = null, compactIcon: Boolean = false) {
                 }
                 TextButton({ uri = null; draft = draft.copy(customIconPath = null) }) { Text("清除图标") }
             }
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = companionInput,
+                onValueChange = { companionInput = it.take(17) },
+                label = { Text("伴随 BLE 地址（可选）") },
+                placeholder = { Text("例如 AA:BB:CC:DD:EE:FF") },
+                isError = !companionValid,
+                singleLine = true,
+                supportingText = {
+                    Text(
+                        if (!companionValid) "请输入有效且不同于本设备的 MAC 地址"
+                        else "双 MAC 耳机控制通道 BLE 地址，留空则自动查找",
+                    )
+                },
+            )
+            Row {
+                TextButton(
+                    onClick = { scanningCompanion = !scanningCompanion },
+                    enabled = !saving,
+                ) {
+                    Text(if (scanningCompanion) "停止扫描" else "扫描附近 BLE")
+                }
+                TextButton(
+                    onClick = { companionInput = "" },
+                    enabled = !saving && companionInput.isNotBlank(),
+                ) {
+                    Text("清除")
+                }
+            }
+            scanError?.let { msg ->
+                Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (scanningCompanion || scanCandidates.isNotEmpty()) {
+                if (scanningCompanion && scanCandidates.isEmpty()) {
+                    Text("正在扫描附近 BLE 设备…", style = MaterialTheme.typography.bodySmall)
+                }
+                scanCandidates.take(8).forEach { candidate ->
+                    TextButton(
+                        onClick = {
+                            companionInput = candidate.address.uppercase()
+                            scanningCompanion = false
+                        },
+                        enabled = !saving,
+                    ) {
+                        Text("${candidate.name ?: "未命名"} · ${candidate.address} (${candidate.rssi} dBm)")
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             OverrideMode.entries.forEach { mode ->
                 Row(
                     Modifier.fillMaxWidth().clickable { draft = draft.copy(mode = mode) },
@@ -145,9 +231,12 @@ internal fun OverrideButton(mac: String? = null, compactIcon: Boolean = false) {
             if (error) Text("保存失败，请检查图片和可用空间", color = MaterialTheme.colorScheme.error)
             TextButton({ save(true) }, enabled = !saving) { Text("恢复默认") }
         }
-    }, dismissButton = { TextButton({ open = false }, enabled = !saving) { Text("取消") } },
+    }, dismissButton = { TextButton({ scanningCompanion = false; open = false }, enabled = !saving) { Text("取消") } },
         confirmButton = {
-            TextButton({ save(false) }, enabled = !saving && (draft.mode != OverrideMode.MANUAL ||
-                definitions.any { it.packageId == draft.packageId && it.definitionId == draft.definitionId })) { Text("保存") }
+            TextButton(
+                { save(false) },
+                enabled = !saving && companionValid && (draft.mode != OverrideMode.MANUAL ||
+                    definitions.any { it.packageId == draft.packageId && it.definitionId == draft.definitionId }),
+            ) { Text("保存") }
         })
 }

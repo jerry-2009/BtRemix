@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-26T03:07:30Z",
+  "updatedAt": "2026-12-26T03:27:45Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
@@ -105,12 +105,12 @@
     {
       "id": "qcy.c50s.driver",
       "displayName": "QCY Crossky C50S 协议",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "FusionBT",
-      "description": "标准 GATT 电量与三态控制，支持伴生 BLE 控制端点自动关联。",
-      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.1.drpkg",
-      "sha256": "39945d4abf619fbb38a6738ed1e4f37d9532306e5bb690d56cb26511386da0e7",
-      "sizeBytes": 2695,
+      "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。",
+      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.0.drpkg",
+      "sha256": "39ab712b058c329d33fbe814f52774aaaf27e52befa9fcae2bcd209d1cbdcdfb",
+      "sizeBytes": 2019,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -129,12 +129,12 @@
     {
       "id": "rose.ceramicsx.driver",
       "displayName": "ROSE Ceramics X 协议",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "FusionBT",
-      "description": "FDB3 控制端点三态声音模式，支持伴生 BLE 端点自动关联，无私有电量读取。",
-      "url": "drivers/rose.ceramicsx.driver/rose.ceramicsx.driver-1.0.1.drpkg",
-      "sha256": "78c9afb635b8e51fffb6f06e78594b567d067d10469a7a4c1581d37d765919dd",
-      "sizeBytes": 2036,
+      "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。",
+      "url": "drivers/rose.ceramicsx.driver/rose.ceramicsx.driver-1.0.0.drpkg",
+      "sha256": "554d01bb0e68e5b93973d1a0f99f783834c078f1122c16d2305bfbd0f6c46af3",
+      "sizeBytes": 1775,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -629,9 +629,9 @@
     {
       "id": "qcy.c50s.pack",
       "displayName": "QCY Crossky C50S",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "FusionBT",
-      "description": "标准 GATT 电量与三态控制，支持伴生 BLE 控制端点自动关联。需 qcy.c50s.driver 1.0.1+。",
+      "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "qcy.c50s.driver",
@@ -646,9 +646,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.1.dcpkg",
-      "sha256": "57b848fe6fdaef0649af880a8b2f9533cc347e8ad8d885c81f0730ad3152617c",
-      "sizeBytes": 2038,
+      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.0.dcpkg",
+      "sha256": "c673c9d44476ae5e9b903e26a60529a49314876d8743d46ab4748bcfe6792559",
+      "sizeBytes": 2060,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -697,9 +697,9 @@
     {
       "id": "rose.ceramicsx.pack",
       "displayName": "ROSE Ceramics X",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "FusionBT",
-      "description": "FDB3 控制端点三态声音模式，支持伴生 BLE 端点自动关联，无私有电量读取。需 rose.ceramicsx.driver 1.0.1+。",
+      "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。 需 rose.ceramicsx.driver。",
       "deviceType": "earbuds",
       "capabilities": ["spatial", "anc"],
       "driverRef": "rose.ceramicsx.driver",
@@ -714,9 +714,9 @@
           "capabilities": ["spatial", "anc"]
         }
       ],
-      "url": "devices/rose.ceramicsx.pack/rose.ceramicsx.pack-1.0.1.dcpkg",
-      "sha256": "e00d0ab091ff3f4f6b0cc65de3455e1edd1eff2cf0cfcbfc152b305b975722bc",
-      "sizeBytes": 1767,
+      "url": "devices/rose.ceramicsx.pack/rose.ceramicsx.pack-1.0.0.dcpkg",
+      "sha256": "30c435a543b5840257d477fa88c002370b2c4bf547754f04add64d1a7b480d38",
+      "sizeBytes": 1709,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

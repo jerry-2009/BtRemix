@@ -186,7 +186,7 @@ internal class ScriptDriverSessionBinder(
                     require(key in setOf("info", "warn", "debug"))
                     session.emitScriptEvent("driver.$key", StateValue.StringValue(value.take(512)))
                 }
-                Operation.READY, Operation.RESULT, Operation.COMPANION -> Unit
+                Operation.READY, Operation.RESULT -> Unit
             }
         }
         if (updates.isNotEmpty()) session.stateStore.setBatch(updates)

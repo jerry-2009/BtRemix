@@ -320,6 +320,7 @@ private suspend fun exportZip(app: BtRemixApplication): File {
     })).put("overrides", JSONArray(app.overrides.state.value.map { (mac, item) ->
         JSONObject().put("mac", mac).put("mode", item.mode.name).put("definitionId", item.definitionId)
             .put("hasIcon", item.customIconPath != null).put("hasName", item.customName != null)
+            .put("hasCompanionMac", item.companionMac != null)
     }))
     val dir = File(app.cacheDir, "diagnostics").apply { mkdirs() }
     dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000 }?.forEach { it.delete() }

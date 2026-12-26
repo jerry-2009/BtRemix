@@ -13,18 +13,11 @@ import com.Fusion.Btremix.core.classic.api.ClassicDevice
 import com.Fusion.Btremix.core.classic.api.RfcommConnection
 import com.Fusion.Btremix.core.classic.api.RfcommManager
 import com.Fusion.Btremix.core.logging.InMemoryLogger
-import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.json.DefinitionJsonCodec
 import com.Fusion.Btremix.definition.packages.DevicePackageRegistry
-import com.Fusion.Btremix.definition.packages.PackageDriver
 import com.Fusion.Btremix.definition.session.DefinitionSessionFactory
-import com.Fusion.Btremix.definition.session.ResolvedDriverBundle
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.FakeBleConnection
-import com.Fusion.Btremix.driver.DriverVmFactory
-import com.Fusion.Btremix.driver.QuickJsVm
-import java.nio.file.Files
-import java.nio.file.Path
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -32,24 +25,15 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GattCompanionResolverTest {
 
-    private val qcyDriverBytes: ByteArray by lazy {
-        Files.readAllBytes(Path.of("../packs/drivers/qcy.c50s.driver/driver/driver.js"))
-    }
-    private val roseDriverBytes: ByteArray by lazy {
-        Files.readAllBytes(Path.of("../packs/drivers/rose.ceramicsx.driver/driver/driver.js"))
-    }
-
     @Test
-    fun qcyDriver_resolvesCapturedPayloadKeepsClassicMacAndCachesResult() = runBlocking {
+    fun sameDefinitionScan_resolvesCompanionKeepsClassicMacAndCachesResult() = runBlocking {
         val classicMac = "C4:33:96:14:C3:AB"
         val companionMac = "C4:33:96:14:C3:FE"
-        val payload = hex("4D 5B 38 02 6E 64 64 00 00 00 00 33 C4 96 AB C3 14 C6 33 C4 96 AB C3 14")
 
         var scanCalls = 0
         val connectedMacs = mutableListOf<String>()
@@ -60,39 +44,38 @@ class GattCompanionResolverTest {
                     BleScanResult(
                         device = BleDevice(companionMac, "QCY Crossky C50S-APP", companionMac),
                         rssi = -52,
-                        manufacturerData = mapOf(0x521C to payload),
                     ),
                 )
             },
             onConnect = { dev ->
                 connectedMacs += dev.address
-                qcyConnection()
+                if (dev.address == classicMac) {
+                    throw BleException(BleError.Timeout("Direct Classic MAC connect timed out"))
+                }
+                gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
             },
         )
-        val definition = DefinitionJsonCodec.decode(qcyDefinitionJson)
-        val bundle = ResolvedDriverBundle(PackageDriver.fromBytes(qcyDriverBytes))
-        val opener = buildOpener(bleManager, bundle)
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
+        val opener = buildOpener(bleManager)
 
         val first = opener.openSession(classicMac, "QCY Crossky C50S", definition)
         assertEquals(classicMac, first.device.address)
         assertEquals(1, scanCalls)
-        assertEquals(listOf(companionMac), connectedMacs)
+        assertEquals(listOf(classicMac, companionMac), connectedMacs)
         first.close()
 
         val second = opener.openSession(classicMac, "QCY Crossky C50S", definition)
         assertEquals(classicMac, second.device.address)
         assertEquals(1, scanCalls)
-        assertEquals(listOf(companionMac, companionMac), connectedMacs)
+        assertEquals(listOf(classicMac, companionMac, companionMac), connectedMacs)
         second.close()
     }
 
     @Test
-    fun qcyDriver_rejectsSameModelWithDifferentManufacturerMac() = runBlocking {
+    fun sameDefinitionScan_ranksHigherMacAffinityAboveStrongerRssiUnrelatedDevice() = runBlocking {
         val myClassicMac = "C4:33:96:14:C3:AB"
         val otherCompanionMac = "AA:BB:CC:DD:EE:11"
         val myCompanionMac = "C4:33:96:14:C3:FE"
-        val otherPayload = hex("4D 5B 38 02 6E 64 64 00 00 00 00 22 11 33 66 55 44 C6 22 11 33 66 55 44")
-        val myPayload = hex("4D 5B 38 02 6E 64 64 00 00 00 00 33 C4 96 AB C3 14 C6 33 C4 96 AB C3 14")
 
         val connectedMacs = mutableListOf<String>()
         val bleManager = fakeBleManager(
@@ -101,95 +84,106 @@ class GattCompanionResolverTest {
                     BleScanResult(
                         device = BleDevice(otherCompanionMac, "QCY Crossky C50S-APP", otherCompanionMac),
                         rssi = -40,
-                        manufacturerData = mapOf(0x521C to otherPayload),
                     ),
                     BleScanResult(
                         device = BleDevice(myCompanionMac, "QCY Crossky C50S-APP", myCompanionMac),
                         rssi = -52,
-                        manufacturerData = mapOf(0x521C to myPayload),
                     ),
                 )
             },
             onConnect = { dev ->
                 connectedMacs += dev.address
-                qcyConnection()
+                if (dev.address == myClassicMac) {
+                    throw BleException(BleError.Timeout("Classic MAC rejected GATT"))
+                }
+                gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
             },
         )
-        val definition = DefinitionJsonCodec.decode(qcyDefinitionJson)
-        val bundle = ResolvedDriverBundle(PackageDriver.fromBytes(qcyDriverBytes))
-        val opener = buildOpener(bleManager, bundle)
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
+        val opener = buildOpener(bleManager)
 
         val session = opener.openSession(myClassicMac, "QCY Crossky C50S", definition)
         assertEquals(myClassicMac, session.device.address)
-        assertEquals(listOf(myCompanionMac), connectedMacs)
+        assertEquals(listOf(myClassicMac, myCompanionMac), connectedMacs)
         session.close()
     }
 
     @Test
-    fun qcyDriver_directCompanionTapSkipsScan() = runBlocking {
-        val companionMac = "C4:33:96:14:C3:FE"
-        var scanCalls = 0
-        val connectedMacs = mutableListOf<String>()
-        val bleManager = fakeBleManager(
-            onScan = {
-                scanCalls++
-                emptyFlow()
-            },
-            onConnect = { dev ->
-                connectedMacs += dev.address
-                qcyConnection()
-            },
-        )
-        val definition = DefinitionJsonCodec.decode(qcyDefinitionJson)
-        val bundle = ResolvedDriverBundle(PackageDriver.fromBytes(qcyDriverBytes))
-        val opener = buildOpener(bleManager, bundle)
+    fun sameDefinitionScan_handlesUlBitFlippedFirstByte() = runBlocking {
+        val myClassicMac = "C4:33:96:14:C3:AB"
+        val unrelatedMac = "AA:BB:CC:DD:EE:11"
+        val ulFlippedMac = "C6:33:96:14:C3:AB"
 
-        val session = opener.openSession(companionMac, "QCY Crossky C50S-APP", definition)
-        assertEquals(companionMac, session.device.address)
-        assertEquals(0, scanCalls)
-        assertEquals(listOf(companionMac), connectedMacs)
-        session.close()
-    }
-
-    @Test
-    fun roseDriver_resolvesCeramicsXBleCompanion() = runBlocking {
-        val classicMac = "10:20:30:40:50:60"
-        val companionMac = "10:20:30:40:50:61"
         val connectedMacs = mutableListOf<String>()
         val bleManager = fakeBleManager(
             onScan = {
                 flowOf(
                     BleScanResult(
-                        device = BleDevice(companionMac, "CeramicsX-BLE", companionMac),
-                        rssi = -48,
+                        device = BleDevice(unrelatedMac, "QCY Crossky C50S-APP", unrelatedMac),
+                        rssi = -38,
+                    ),
+                    BleScanResult(
+                        device = BleDevice(ulFlippedMac, "QCY Crossky C50S-APP", ulFlippedMac),
+                        rssi = -58,
                     ),
                 )
             },
             onConnect = { dev ->
                 connectedMacs += dev.address
-                roseConnection()
+                if (dev.address == myClassicMac) {
+                    throw BleException(BleError.Timeout("Classic MAC rejected GATT"))
+                }
+                gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
             },
         )
-        val definition = DefinitionJsonCodec.decode(roseDefinitionJson)
-        val bundle = ResolvedDriverBundle(PackageDriver.fromBytes(roseDriverBytes))
-        val opener = buildOpener(bleManager, bundle)
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
+        val opener = buildOpener(bleManager)
+
+        val session = opener.openSession(myClassicMac, "QCY Crossky C50S", definition)
+        assertEquals(myClassicMac, session.device.address)
+        assertEquals(listOf(myClassicMac, ulFlippedMac), connectedMacs)
+        session.close()
+    }
+
+    @Test
+    fun manualOverride_connectsDirectlyWithoutDirectAttemptOrScanAndSupportsUnmatchedName() = runBlocking {
+        val classicMac = "AA:BB:CC:DD:EE:01"
+        val manualBleMac = "11:22:33:44:55:66"
+
+        var scanCalls = 0
+        val connectedMacs = mutableListOf<String>()
+        val bleManager = fakeBleManager(
+            onScan = {
+                scanCalls++
+                flowOf(
+                    BleScanResult(
+                        device = BleDevice(manualBleMac, "CeramicsX-BLE", manualBleMac),
+                        rssi = -45,
+                    ),
+                )
+            },
+            onConnect = { dev ->
+                connectedMacs += dev.address
+                gattConnection(ALT_SERVICE_UUID, ALT_WRITE_UUID, ALT_NOTIFY_UUID)
+            },
+        )
+        val definition = DefinitionJsonCodec.decode(strictNameDefinitionJson)
+        val opener = buildOpener(
+            bleManager = bleManager,
+            companionOverrideOf = { mac -> if (mac.equals(classicMac, ignoreCase = true)) manualBleMac else null },
+        )
 
         val session = opener.openSession(classicMac, "ROSE Ceramics X", definition)
         assertEquals(classicMac, session.device.address)
-        assertEquals(listOf(companionMac), connectedMacs)
+        assertEquals(0, scanCalls)
+        assertEquals(listOf(manualBleMac), connectedMacs)
         session.close()
     }
 
     @Test
-    fun definitionWithoutCompanionCapability_neverScansOrOpensVm() = runBlocking {
-        val mac = "00:11:22:33:44:55"
-        val serviceUuid = UUID.fromString("0000abcd-0000-1000-8000-00805f9b34fb")
-        val writeChar = BleCharacteristic(serviceUuid, UUID.fromString("0000ab01-0000-1000-8000-00805f9b34fb"))
-        val notifyChar = BleCharacteristic(serviceUuid, UUID.fromString("0000ab02-0000-1000-8000-00805f9b34fb"))
-        val service = BleService(serviceUuid, characteristics = listOf(writeChar, notifyChar))
-
+    fun directBleTap_connectsDirectlyWithoutScanning() = runBlocking {
+        val bleMac = "C4:33:96:14:C3:FE"
         var scanCalls = 0
-        var vmOpens = 0
         val connectedMacs = mutableListOf<String>()
         val bleManager = fakeBleManager(
             onScan = {
@@ -198,130 +192,177 @@ class GattCompanionResolverTest {
             },
             onConnect = { dev ->
                 connectedMacs += dev.address
-                FakeBleConnection(listOf(service))
+                gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
             },
         )
-        val rfcomm = emptyRfcomm()
-        val ble = BleRepository(bleManager, InMemoryLogger())
-        val vmFactory = DriverVmFactory {
-            vmOpens++
-            QuickJsVm()
-        }
-        val resolver = GattCompanionResolver(
-            ble = ble,
-            rfcomm = rfcomm,
-            driverFactory = vmFactory,
-            resolveDriverBundle = { ResolvedDriverBundle(PackageDriver.fromBytes(qcyDriverBytes)) },
-        )
-        val opener = DeviceSessionOpener(
-            ble = ble,
-            rfcomm = rfcomm,
-            runtime = DefaultDeviceRuntime(),
-            sessionFactory = DefinitionSessionFactory(dispatcher = Dispatchers.Unconfined),
-            packages = DevicePackageRegistry(),
-            companionResolver = resolver,
-        )
-        val plainDef = DefinitionJsonCodec.decode(plainGattDefinitionJson)
-        val session = opener.openSession(mac, "Plain Earbuds", plainDef)
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
+        val opener = buildOpener(bleManager)
+
+        val session = opener.openSession(bleMac, "QCY Crossky C50S-APP", definition)
+        assertEquals(bleMac, session.device.address)
         assertEquals(0, scanCalls)
-        assertEquals(0, vmOpens)
-        assertEquals(listOf(mac), connectedMacs)
-        assertFalse(plainDef.manifest.requiresCompanionPeer)
+        assertEquals(listOf(bleMac), connectedMacs)
         session.close()
     }
 
     @Test
-    fun staleCachedCompanion_isInvalidatedAndTriggersRescan() = runBlocking {
+    fun staleCache_invalidatesAndRecoversViaRescan() = runBlocking {
         val classicMac = "C4:33:96:14:C3:AB"
-        val staleMac = "C4:33:96:14:C3:00"
-        val freshMac = "C4:33:96:14:C3:FE"
-        val payload = hex("4D 5B 38 02 6E 64 64 00 00 00 00 33 C4 96 AB C3 14 C6 33 C4 96 AB C3 14")
+        val staleMac = "C4:33:96:14:C3:FE"
+        val freshMac = "C4:33:96:14:C3:FD"
+
         var scanCalls = 0
-        val attemptedMacs = mutableListOf<String>()
+        val connectedMacs = mutableListOf<String>()
         val bleManager = fakeBleManager(
             onScan = {
                 scanCalls++
                 flowOf(
                     BleScanResult(
+                        device = BleDevice(staleMac, "QCY Crossky C50S-APP", staleMac),
+                        rssi = -40,
+                    ),
+                    BleScanResult(
                         device = BleDevice(freshMac, "QCY Crossky C50S-APP", freshMac),
-                        rssi = -52,
-                        manufacturerData = mapOf(0x521C to payload),
+                        rssi = -50,
                     ),
                 )
             },
             onConnect = { dev ->
-                attemptedMacs += dev.address
-                if (dev.address == staleMac) throw BleException(BleError.Timeout("stale"))
-                qcyConnection()
+                connectedMacs += dev.address
+                if (dev.address != freshMac) {
+                    throw BleException(BleError.Timeout("Unavailable"))
+                }
+                gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
             },
         )
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
         val opener = buildOpener(
             bleManager = bleManager,
-            bundle = ResolvedDriverBundle(PackageDriver.fromBytes(qcyDriverBytes)),
             seedCache = { it.remember(classicMac, BleDevice(staleMac, "QCY Crossky C50S-APP", staleMac)) },
         )
-        val definition = DefinitionJsonCodec.decode(qcyDefinitionJson)
+
         val session = opener.openSession(classicMac, "QCY Crossky C50S", definition)
         assertEquals(classicMac, session.device.address)
-        assertEquals(listOf(staleMac, freshMac), attemptedMacs)
         assertEquals(1, scanCalls)
-        assertTrue(definition.manifest.requiresCompanionPeer)
+        assertEquals(listOf(staleMac, classicMac, freshMac), connectedMacs)
         session.close()
     }
 
-    private fun qcyConnection(): FakeBleConnection {
-        val serviceUuid = UUID.fromString("0000a001-0000-1000-8000-00805f9b34fb")
-        val writeChar = BleCharacteristic(serviceUuid, UUID.fromString("00001001-0000-1000-8000-00805f9b34fb"))
-        val notifyChar = BleCharacteristic(serviceUuid, UUID.fromString("00001002-0000-1000-8000-00805f9b34fb"))
-        return FakeBleConnection(listOf(BleService(serviceUuid, characteristics = listOf(writeChar, notifyChar)))).apply {
-            onWrite = { write ->
-                if (write.data.contentEquals(hex("ff 03 fe 01 2f"))) {
-                    emitNotification(notifyChar, hex("ff 05 2f 03 50 c1 5f"))
-                } else if (write.data.contentEquals(hex("ff 03 fe 01 0c"))) {
-                    emitNotification(notifyChar, hex("ff 03 0c 01 00"))
+    @Test
+    fun directMissingService_disconnectsDirectAndFallsBackToCompanion() = runBlocking {
+        val classicMac = "C4:33:96:14:C3:AB"
+        val companionMac = "C4:33:96:14:C3:FE"
+
+        var directDisconnected = false
+        val connectedMacs = mutableListOf<String>()
+        val bleManager = fakeBleManager(
+            onScan = {
+                flowOf(
+                    BleScanResult(
+                        device = BleDevice(companionMac, "QCY Crossky C50S-APP", companionMac),
+                        rssi = -52,
+                    ),
+                )
+            },
+            onConnect = { dev ->
+                connectedMacs += dev.address
+                if (dev.address == classicMac) {
+                    val delegate = FakeBleConnection(emptyList())
+                    object : BleConnection by delegate {
+                        override suspend fun disconnect() {
+                            directDisconnected = true
+                            delegate.disconnect()
+                        }
+                    }
+                } else {
+                    gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
                 }
-            }
-        }
+            },
+        )
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
+        val opener = buildOpener(bleManager)
+
+        val session = opener.openSession(classicMac, "QCY Crossky C50S", definition)
+        assertTrue("Direct GATT connection lacking required service must be disconnected", directDisconnected)
+        assertEquals(classicMac, session.device.address)
+        assertEquals(listOf(classicMac, companionMac), connectedMacs)
+        session.close()
     }
 
-    private fun roseConnection(): FakeBleConnection {
-        val serviceUuid = UUID.fromString("0000fdb3-0000-1000-8000-00805f9b34fb")
-        val writeChar = BleCharacteristic(serviceUuid, UUID.fromString("0000ff16-0000-1000-8000-00805f9b34fb"))
-        val notifyChar = BleCharacteristic(serviceUuid, UUID.fromString("0000ff17-0000-1000-8000-00805f9b34fb"))
-        return FakeBleConnection(listOf(BleService(serviceUuid, characteristics = listOf(writeChar, notifyChar)))).apply {
-            onWrite = { write ->
-                if (write.data.contentEquals(hex("00 27 01 00 01 0c"))) {
-                    emitNotification(notifyChar, hex("00 27 02 00 03 0c 01 03"))
+    @Test
+    fun bondedMatchingCandidate_triedBeforeScanAndFallsBackToScanIfBondedFails() = runBlocking {
+        val classicMac = "C4:33:96:14:C3:AB"
+        val bondedSiblingMac = "C4:33:96:14:C3:FC"
+        val scannedSiblingMac = "C4:33:96:14:C3:FE"
+
+        var scanCalls = 0
+        val connectedMacs = mutableListOf<String>()
+        val bleManager = fakeBleManager(
+            onScan = {
+                scanCalls++
+                flowOf(
+                    BleScanResult(
+                        device = BleDevice(bondedSiblingMac, "QCY Crossky C50S-APP", bondedSiblingMac),
+                        rssi = -40,
+                    ),
+                    BleScanResult(
+                        device = BleDevice(scannedSiblingMac, "QCY Crossky C50S-APP", scannedSiblingMac),
+                        rssi = -52,
+                    ),
+                )
+            },
+            onConnect = { dev ->
+                connectedMacs += dev.address
+                if (dev.address != scannedSiblingMac) {
+                    throw BleException(BleError.Timeout("Unavailable"))
                 }
-            }
+                gattConnection(SERVICE_UUID, WRITE_UUID, NOTIFY_UUID)
+            },
+        )
+        val rfcomm = object : RfcommManager {
+            override suspend fun bondedDevices(): List<ClassicDevice> = listOf(
+                ClassicDevice(address = classicMac, name = "QCY Crossky C50S"),
+                ClassicDevice(address = bondedSiblingMac, name = "QCY Crossky C50S-APP"),
+            )
+
+            override suspend fun connect(address: String, serviceUuid: UUID): RfcommConnection = error("unused")
+            override suspend fun close() = Unit
         }
+        val definition = DefinitionJsonCodec.decode(qcyStyleDefinitionJson)
+        val opener = buildOpener(bleManager = bleManager, rfcomm = rfcomm)
+
+        val session = opener.openSession(classicMac, "QCY Crossky C50S", definition)
+        assertEquals(classicMac, session.device.address)
+        assertEquals(1, scanCalls)
+        assertEquals(listOf(classicMac, bondedSiblingMac, scannedSiblingMac), connectedMacs)
+        session.close()
+    }
+
+    private fun gattConnection(serviceUuid: UUID, writeUuid: UUID, notifyUuid: UUID): BleConnection {
+        val writeChar = BleCharacteristic(serviceUuid, writeUuid)
+        val notifyChar = BleCharacteristic(serviceUuid, notifyUuid)
+        return FakeBleConnection(listOf(BleService(serviceUuid, characteristics = listOf(writeChar, notifyChar))))
     }
 
     private fun buildOpener(
         bleManager: BleManager,
-        bundle: ResolvedDriverBundle,
+        rfcomm: RfcommManager = emptyRfcomm(),
+        companionOverrideOf: (String) -> String? = { null },
         seedCache: (GattCompanionResolver) -> Unit = {},
     ): DeviceSessionOpener {
-        val rfcomm = emptyRfcomm()
         val ble = BleRepository(bleManager, InMemoryLogger())
-        val vmFactory = DriverVmFactory { QuickJsVm() }
         val resolver = GattCompanionResolver(
             ble = ble,
             rfcomm = rfcomm,
-            driverFactory = vmFactory,
-            resolveDriverBundle = { _: LoadedDeviceDefinition -> bundle },
-            defaultScanTimeoutMs = 1_000L,
+            companionOverrideOf = companionOverrideOf,
+            scanTimeoutMs = 1_000L,
+            settleWindowMs = 100L,
         ).also(seedCache)
         return DeviceSessionOpener(
             ble = ble,
             rfcomm = rfcomm,
             runtime = DefaultDeviceRuntime(),
-            sessionFactory = DefinitionSessionFactory(
-                dispatcher = Dispatchers.Unconfined,
-                driverFactory = vmFactory,
-                resolveDriverBundle = { bundle },
-                driverInitTimeoutMs = 3_000L,
-            ),
+            sessionFactory = DefinitionSessionFactory(dispatcher = Dispatchers.Unconfined),
             packages = DevicePackageRegistry(),
             companionResolver = resolver,
         )
@@ -343,19 +384,24 @@ class GattCompanionResolverTest {
         override suspend fun close() = Unit
     }
 
-    private fun hex(value: String): ByteArray =
-        value.trim().split(Regex("\\s+")).map { it.toInt(16).toByte() }.toByteArray()
+    private companion object {
+        val SERVICE_UUID: UUID = UUID.fromString("0000a001-0000-1000-8000-00805f9b34fb")
+        val WRITE_UUID: UUID = UUID.fromString("00001001-0000-1000-8000-00805f9b34fb")
+        val NOTIFY_UUID: UUID = UUID.fromString("00001002-0000-1000-8000-00805f9b34fb")
 
-    private val qcyDefinitionJson = """
+        val ALT_SERVICE_UUID: UUID = UUID.fromString("0000fdb3-0000-1000-8000-00805f9b34fb")
+        val ALT_WRITE_UUID: UUID = UUID.fromString("0000ff16-0000-1000-8000-00805f9b34fb")
+        val ALT_NOTIFY_UUID: UUID = UUID.fromString("0000ff17-0000-1000-8000-00805f9b34fb")
+    }
+
+    private val qcyStyleDefinitionJson = """
         {
           "manifest": {
             "id": "qcy.c50s",
             "displayName": "QCY Crossky C50S",
-            "version": "1.0.1",
-            "schemaVersion": 7,
-            "runtimeApi": 3,
-            "requires": ["driver.sandbox.v1", "driver.companionPeer"],
-            "matchers": [{ "type": "nameRegex", "value": "(?i)^QCY[ _-]*Crossky[ _-]*C50S(?:-APP)?$" }]
+            "version": "1.0.0",
+            "schemaVersion": 6,
+            "matchers": [{ "type": "nameRegex", "value": "(?i)^(?:QYCC50S|(?:QCY[ _-]*)?Crossky[ _-]*C50S)(?:-APP)?$" }]
           },
           "protocol": {
             "transport": {
@@ -365,20 +411,17 @@ class GattCompanionResolverTest {
               "notifyCharacteristic": "00001002-0000-1000-8000-00805f9b34fb",
               "withResponse": true
             }
-          },
-          "driverRef": { "id": "qcy.c50s.driver" }
+          }
         }
     """.trimIndent()
 
-    private val roseDefinitionJson = """
+    private val strictNameDefinitionJson = """
         {
           "manifest": {
             "id": "rose.ceramicsx",
             "displayName": "ROSE Ceramics X",
-            "version": "1.0.1",
-            "schemaVersion": 7,
-            "runtimeApi": 3,
-            "requires": ["driver.sandbox.v1", "driver.companionPeer"],
+            "version": "1.0.0",
+            "schemaVersion": 6,
             "matchers": [{ "type": "nameRegex", "value": "(?i)^ROSE[ _-]*Ceramics[ _-]*X$" }]
           },
           "protocol": {
@@ -388,28 +431,6 @@ class GattCompanionResolverTest {
               "writeCharacteristic": "0000ff16-0000-1000-8000-00805f9b34fb",
               "notifyCharacteristic": "0000ff17-0000-1000-8000-00805f9b34fb",
               "withResponse": false
-            }
-          },
-          "driverRef": { "id": "rose.ceramicsx.driver" }
-        }
-    """.trimIndent()
-
-    private val plainGattDefinitionJson = """
-        {
-          "manifest": {
-            "id": "example.plain",
-            "displayName": "Plain Earbuds",
-            "version": "1.0.0",
-            "schemaVersion": 6,
-            "matchers": [{ "type": "nameRegex", "value": "^Plain$" }]
-          },
-          "protocol": {
-            "transport": {
-              "type": "gatt",
-              "service": "0000abcd-0000-1000-8000-00805f9b34fb",
-              "writeCharacteristic": "0000ab01-0000-1000-8000-00805f9b34fb",
-              "notifyCharacteristic": "0000ab02-0000-1000-8000-00805f9b34fb",
-              "withResponse": true
             }
           }
         }

@@ -44,7 +44,7 @@ data class DriverLoadBundle(
 class DriverFailure(val code: String, message: String = code) : Exception(message)
 
 /** Commands have no references to framework objects and are revalidated in the host process. */
-enum class Operation { SEND, SET, READY, FAIL, TIMER, CANCEL, LOG, REGISTER, RESULT, COMPANION }
+enum class Operation { SEND, SET, READY, FAIL, TIMER, CANCEL, LOG, REGISTER, RESULT }
 data class DriverCommand(val op: Operation, val key: String = "", val value: String = "", val type: String = "")
 
 fun interface DriverHostApi {

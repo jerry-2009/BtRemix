@@ -12,7 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -63,6 +65,32 @@ class DeviceRegistryTest {
             assertTrue(registry.devices.value.isEmpty())
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun overrideStorePersistsNormalizesAndClearsCompanionMac() {
+        val dir = temp.newFolder("companion-overrides")
+        val store = DeviceOverrideStore(dir)
+        val classic = "AA:BB:CC:DD:EE:01"
+        val companion = "11-22-33-44-55-66"
+
+        // Save companion-only override with hyphenated lowercase MAC.
+        store.save(classic.lowercase(), DeviceOverride(companionMac = companion.lowercase()))
+        assertEquals("11:22:33:44:55:66", store.companionMacOf(classic))
+        assertEquals("11:22:33:44:55:66", DeviceOverrideStore(dir).companionMacOf(classic))
+
+        // Self-binding is normalized to null and removes an otherwise default entry.
+        store.save(classic, DeviceOverride(companionMac = classic.lowercase()))
+        assertNull(store.companionMacOf(classic))
+        assertTrue(DeviceOverrideStore(dir).state.value.isEmpty())
+
+        // Invalid MAC is rejected.
+        try {
+            store.save(classic, DeviceOverride(companionMac = "NOT-A-MAC"))
+            fail("Expected IllegalArgumentException for invalid companion MAC")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
         }
     }
 }

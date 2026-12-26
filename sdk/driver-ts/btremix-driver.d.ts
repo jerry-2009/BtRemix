@@ -13,30 +13,6 @@ type DriverBytesInterceptor = (
     bytes: Uint8Array,
     next: (modifiedBytes?: Uint8Array) => void,
 ) => void;
-interface CompanionEndpoint {
-    readonly mac: string;
-    readonly name?: string;
-}
-interface CompanionCandidate {
-    readonly mac: string;
-    readonly name?: string;
-    readonly source: "bonded" | "scan";
-    readonly rssi?: number;
-    readonly manufacturerData: Readonly<Record<string, Uint8Array>>;
-    readonly serviceUuids: readonly string[];
-}
-interface CompanionResolverOptions {
-    /** When true, resolve and try the companion BLE endpoint before attempting the logical MAC directly. */
-    readonly preferCompanion?: boolean;
-    /** Active companion scan timeout in milliseconds (1000..30000, default 6000). */
-    readonly scanTimeoutMs?: number;
-    /** Optional Bluetooth SIG company identifier filter (0..0xFFFF) for the companion BLE scan. */
-    readonly manufacturerId?: number | null;
-    /** Returns true if the current endpoint is already the dedicated companion control endpoint. */
-    isCompanion?(session: CompanionEndpoint): boolean;
-    /** Pure predicate returning true when [candidate] is the companion control endpoint for [session]. */
-    match(session: CompanionEndpoint, candidate: CompanionCandidate): boolean;
-}
 
 interface BtRemixDriver {
     /** Deep-frozen device configuration injected from `definition.driverRef.config` (empty `{}` if omitted). */
@@ -52,8 +28,6 @@ interface BtRemixDriver {
         onBytes(channel: string, handler: (bytes: Uint8Array) => void): void;
         /** Intercepts inbound bytes on [channel] before [onBytes], optionally forwarding modified bytes via `next()`. */
         interceptBytes(channel: string, interceptor: DriverBytesInterceptor): void;
-        /** Registers a pure pre-connect companion BLE endpoint resolver (callable during driver load only). */
-        setCompanionResolver(resolver: CompanionResolverOptions): void;
         onConnected(handler: (info: { deviceName?: string }) => void): void;
         onDisconnected(handler: (reason?: string) => void): void;
     };

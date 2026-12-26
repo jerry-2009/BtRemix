@@ -5,11 +5,10 @@
         "schemaVersion": 7,
         "runtimeApi": 3,
         "deviceType": "earbuds",
-        "description": "FDB3 控制端点三态声音模式，支持伴生 BLE 端点自动关联，无私有电量读取。需 rose.ceramicsx.driver 1.0.1+。",
+        "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。 需 rose.ceramicsx.driver。",
         "capabilities": "$caps",
         "requires": [
-            "driver.sandbox.v1",
-            "driver.companionPeer"
+            "driver.sandbox.v1"
         ],
         "matchers": "$matchers"
     },

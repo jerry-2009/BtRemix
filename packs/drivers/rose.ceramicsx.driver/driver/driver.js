@@ -3,20 +3,6 @@
     "use strict";
     const { transport, timers, state, runtime, action } = btremix;
     // RoseCeramicsXWireCodec. Only the noise characteristic has a known value layout.
-    function normMac(v) { return typeof v === "string" ? v.trim().toUpperCase().replace(/-/g, ":") : ""; }
-    function normName(v) { return typeof v === "string" ? v.toLowerCase().replace(/[^a-z0-9]/g, "") : ""; }
-    if (transport.setCompanionResolver) {
-        transport.setCompanionResolver({
-            preferCompanion: true,
-            scanTimeoutMs: 6000,
-            isCompanion: session => normName(session.name) === "ceramicsxble",
-            match: (session, candidate) => {
-                const sm = normMac(session.mac), cm = normMac(candidate.mac);
-                if (!sm || !cm || sm === cm) return false;
-                return normName(candidate.name) === "ceramicsxble";
-            }
-        });
-    }
     const header = 8;
     const codes = { anc: 1, ambient: 2, off: 3 };
     function noise() { send([0, 39, 1, 0, 1, 12]); }
