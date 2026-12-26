@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -114,6 +115,12 @@ interface DeviceSession : ProtocolSession {
 
     /** Bridges BLE notifications into the session event bus. */
     fun notifications(characteristic: BleCharacteristic): Flow<ByteArray>
+
+    /** Bridges BLE notifications and invokes [onSubscribed] once the underlying subscription is ready. */
+    fun notifications(
+        characteristic: BleCharacteristic,
+        onSubscribed: () -> Unit,
+    ): Flow<ByteArray> = notifications(characteristic).onStart { onSubscribed() }
 
     suspend fun requestMtu(mtu: Int): Int = BleConnection.DEFAULT_ATT_MTU
 
@@ -329,8 +336,14 @@ private class DeviceSessionImpl(
         eventBus.emit(DeviceEvent.GattWritten(device.id, now(), characteristic, data.clone(), withResponse))
     }
 
-    override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> = flow {
-        connection.notifications(characteristic).collect { data ->
+    override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> =
+        notifications(characteristic) {}
+
+    override fun notifications(
+        characteristic: BleCharacteristic,
+        onSubscribed: () -> Unit,
+    ): Flow<ByteArray> = flow {
+        connection.notifications(characteristic, onSubscribed).collect { data ->
             val snapshot = data.clone()
             eventBus.emit(DeviceEvent.NotificationReceived(device.id, now(), characteristic, snapshot))
             emit(snapshot)

@@ -52,6 +52,7 @@ class AutoSessionConnector(
 ) {
     private val connected = ConcurrentHashMap.newKeySet<String>()
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val exhausted = ConcurrentHashMap<String, String>()
 
     private var eventsJob: Job? = null
     private var enabledJob: Job? = null
@@ -62,8 +63,10 @@ class AutoSessionConnector(
         if (eventsJob == null) {
             eventsJob = scope.launch {
                 monitor.events.collect { event ->
+                    val mac = SessionRegistry.normalize(event.address)
+                    exhausted.remove(mac)
                     // Logged here (not inside `handle`) so catch-up seeds stay quiet.
-                    onEvent(AutoSessionEvent.Link(SessionRegistry.normalize(event.address), event.connected))
+                    onEvent(AutoSessionEvent.Link(mac, event.connected))
                     handle(event)
                 }
             }
@@ -71,7 +74,12 @@ class AutoSessionConnector(
         if (enabledJob == null) {
             enabledJob = scope.launch {
                 // StateFlow already conflates equal values, so this fires only on a real toggle.
-                enabled.collect { on -> if (!on) releaseAll("disabled") }
+                enabled.collect { on ->
+                    if (!on) {
+                        exhausted.clear()
+                        releaseAll("disabled")
+                    }
+                }
             }
         }
         if (devicesJob == null) {
@@ -86,6 +94,7 @@ class AutoSessionConnector(
                         if (mac in inFlight) return@forEach
                         if (mac in held) return@forEach
                         val entry = list.firstOrNull { it.key == mac } ?: return@forEach
+                        if (exhausted[mac] == entry.definitionId) return@forEach
                         dispatch(mac, list, isConnected = true, name = entry.name)
                     }
                 }
@@ -97,6 +106,7 @@ class AutoSessionConnector(
             adapterJob = scope.launch {
                 monitor.adapterOff.collect {
                     connected.clear()
+                    exhausted.clear()
                     releaseAll("adapter_off")
                 }
             }
@@ -120,11 +130,16 @@ class AutoSessionConnector(
      * registered. Devices that already have a live auto hold are skipped so the pass stays quiet.
      */
     suspend fun seed(connectedDevices: List<ClassicDevice>) {
+        val currentMacs = connectedDevices.mapTo(mutableSetOf()) { SessionRegistry.normalize(it.address) }
+        exhausted.keys.retainAll(currentMacs)
         val held = liveHeldMacs()
+        val list = devices.value
         connectedDevices.forEach { device ->
             val mac = SessionRegistry.normalize(device.address)
             if (mac in inFlight) return@forEach
             if (mac in held) return@forEach
+            val definitionId = list.firstOrNull { it.key == mac }?.definitionId
+            if (definitionId != null && exhausted[mac] == definitionId) return@forEach
             handle(ClassicLinkEvent(device.address, device.name, connected = true))
         }
     }
@@ -173,6 +188,7 @@ class AutoSessionConnector(
                 sessions.holdOrOpen(mac, HoldReason.AUTO_CONNECT) { open(mac, name, definition) }
             }.onFailure { onEvent(AutoSessionEvent.Failed(mac, it)) }.getOrDefault(false)
             if (opened) {
+                exhausted.remove(mac)
                 onEvent(AutoSessionEvent.Opened(mac, packageId))
                 // A link that dropped while we were opening must not leave a zombie session.
                 if (mac !in connected) release(mac, "link_lost_during_open")
@@ -180,6 +196,9 @@ class AutoSessionConnector(
             }
             val waitMs = policy.retryDelayMs(attempts)
             if (waitMs == null || !enabled.value || mac !in connected) {
+                if (waitMs == null && enabled.value && mac in connected) {
+                    exhausted[mac] = definitionId
+                }
                 onEvent(AutoSessionEvent.Skipped(mac, "retries_exhausted"))
                 return
             }

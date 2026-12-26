@@ -359,6 +359,42 @@ class AutoSessionConnectorTest {
         scope.cancel()
     }
 
+    @Test
+    fun exhaustedRetriesAreSuppressedAcrossSeedsUntilLinkDrops() = runBlocking {
+        val registry = SessionRegistry()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val monitor = FakeMonitor()
+        var attempts = 0
+        val connector = connector(
+            monitor,
+            manager,
+            open = { _, _, _ -> attempts++; error("timeout") },
+            scope = scope,
+            retryDelay = {},
+        )
+        connector.start()
+
+        val classic = listOf(ClassicDevice(address = mac, name = "Demo Buds"))
+        connector.seed(classic)
+        withTimeout(2_000) { while (attempts < 3) delay(5) }
+        assertEquals(3, attempts)
+
+        // Repeated periodic reconcile seeds must not restart the retry loop while still connected.
+        connector.seed(classic)
+        delay(20)
+        assertEquals(3, attempts)
+
+        // Device disappears from connected list (or emits disconnect), then returns -> retries again.
+        connector.seed(emptyList())
+        connector.seed(classic)
+        withTimeout(2_000) { while (attempts < 6) delay(5) }
+        assertEquals(6, attempts)
+
+        connector.stop()
+        scope.cancel()
+    }
+
     private fun connector(
         monitor: FakeMonitor,
         manager: SessionManager,

@@ -30,8 +30,13 @@ import com.Fusion.Btremix.melody.projection.MelodyTemplateSource
 import com.Fusion.Btremix.tools.btxc.BtxcCompiler
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
@@ -238,6 +243,62 @@ class ScriptDriverIntegrationTest {
             session.close()
             assertTrue(links.values.all { it.closed })
         }
+    }
+
+    @Test fun gatt_awaitsCccdSubscriptionBeforeDriverConnectAndFailsFastOnSubscribeError() = runBlocking {
+        val characteristic = BleCharacteristic(FakeBleConnection.DEFAULT_SERVICE_UUID, FakeBleConnection.DEFAULT_CHARACTERISTIC_UUID)
+        val pkg = custom("""
+            btremix.transport.onConnected(() => btremix.transport.send("default", new Uint8Array([1])));
+            btremix.transport.onBytes("default", data => {
+                btremix.state.set("battery.left", data[0]);
+                btremix.runtime.markReady();
+            });
+        """, """{"type":"gatt","service":"${characteristic.serviceUuid}","characteristic":"${characteristic.uuid}"}""")
+
+        val backing = FakeBleConnection(listOf(BleService(characteristic.serviceUuid, characteristics = listOf(characteristic))))
+        val cccdGate = CompletableDeferred<Unit>()
+        val subscribedEntered = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        backing.onWrite = {
+            events += "write"
+            backing.emitNotification(characteristic, byteArrayOf(82))
+        }
+        val delayedConn = object : com.Fusion.Btremix.core.bluetooth.api.BleConnection by backing {
+            override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> =
+                notifications(characteristic) {}
+            override fun notifications(characteristic: BleCharacteristic, onSubscribed: () -> Unit): Flow<ByteArray> = flow {
+                subscribedEntered.complete(Unit)
+                cccdGate.await()
+                events += "subscribed"
+                onSubscribed()
+                backing.notifications(characteristic).collect { emit(it) }
+            }
+        }
+        val openJob = launch {
+            val session = factory(pkg).open(device, delayedConn, pkg.primaryDevice.definition)
+            assertEquals(StateValue.IntValue(82), session.state.value("battery.left"))
+            session.close()
+        }
+        subscribedEntered.await()
+        delay(50)
+        assertTrue("Expected no write before CCCD subscription completes, got $events", events.isEmpty())
+        cccdGate.complete(Unit)
+        withTimeout(3_000) { openJob.join() }
+        assertEquals(listOf("subscribed", "write"), events)
+
+        val failingBacking = FakeBleConnection(listOf(BleService(characteristic.serviceUuid, characteristics = listOf(characteristic))))
+        val failingConn = object : com.Fusion.Btremix.core.bluetooth.api.BleConnection by failingBacking {
+            override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> =
+                notifications(characteristic) {}
+            override fun notifications(characteristic: BleCharacteristic, onSubscribed: () -> Unit): Flow<ByteArray> = flow {
+                throw IllegalStateException("CCCD write failed")
+            }
+        }
+        val failure = runCatching {
+            withTimeout(2_000) { factory(pkg, timeout = 5_000).open(device, failingConn, pkg.primaryDevice.definition) }
+        }.exceptionOrNull()
+        assertTrue("Expected DefinitionSessionException, got $failure", failure is DefinitionSessionException)
+        assertTrue(failure!!.message!!.contains("CCCD write failed"))
     }
 
     @Test fun startupFailuresCloseTransport() = runBlocking {

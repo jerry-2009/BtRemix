@@ -219,6 +219,11 @@ class GattChannelRoutingTest {
                     .onCompletion {
                         activeCollectors.decrementAndGet()
                     }
+
+            override fun notifications(
+                characteristic: BleCharacteristic,
+                onSubscribed: () -> Unit,
+            ): Flow<ByteArray> = notifications(characteristic).onStart { onSubscribed() }
         }
 
         val failure = runCatching { factory.open(device, trackingConnection, broken) }.exceptionOrNull()

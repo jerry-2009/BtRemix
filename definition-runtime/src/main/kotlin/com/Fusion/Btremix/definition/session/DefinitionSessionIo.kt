@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ internal class ChannelPipeline(
     private val closeTransport: suspend () -> Unit = {},
     decodedPackets: Flow<Packet>? = null,
     channelName: String = DEFAULT_TRANSPORT_CHANNEL,
+    val ready: CompletableDeferred<Unit>? = null,
 ) {
     val writeMutex = Mutex()
     // StreamTransport already multicasts frames. GATT without framing has one cold
@@ -171,15 +173,29 @@ internal class DefinitionSessionIo(
         slot.forwardJob?.cancel()
         slot.pipeline = pipeline
         slot.forwardJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            if (definition.manifest.requiresDriver) {
-                val submit: suspend (ByteArray) -> Unit = { bytes -> driverInput.send(name to bytes.clone()) }
-                if (pipeline.frames == null) pipeline.tap = submit
-                else launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pipeline.frames.collect(submit) }
-            }
-            pipeline.packets.collect { packet ->
-                slot.packetsFlow.emit(packet)
+            try {
+                if (definition.manifest.requiresDriver) {
+                    val submit: suspend (ByteArray) -> Unit = { bytes -> driverInput.send(name to bytes.clone()) }
+                    if (pipeline.frames == null) pipeline.tap = submit
+                    else launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pipeline.frames.collect(submit) }
+                }
+                pipeline.packets.collect { packet ->
+                    slot.packetsFlow.emit(packet)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                pipeline.ready?.completeExceptionally(error)
             }
         }
+    }
+
+    internal suspend fun awaitChannelReady(channel: String) {
+        slots[channel]?.pipeline?.ready?.await()
+    }
+
+    internal suspend fun awaitChannelsReady() {
+        slots.values.forEach { slot -> slot.pipeline?.ready?.await() }
     }
 
     internal suspend fun detachChannel(name: String) {

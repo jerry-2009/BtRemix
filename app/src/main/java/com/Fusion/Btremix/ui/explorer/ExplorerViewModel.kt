@@ -190,6 +190,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         packages = packages.registry,
         l2cap = app.l2cap,
         identityCache = app.deviceIdentityCache,
+        companionResolver = app.gattCompanionResolver,
     )
     private val mutableState = MutableStateFlow(ExplorerUiState())
     val state = mutableState.asStateFlow()

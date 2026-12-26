@@ -57,12 +57,14 @@ import com.Fusion.Btremix.scripting.runtime.bindStreamScripts
 import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.withContext
 
 /** Opened transport handle supplied to [DefinitionSessionFactory.openDual] for one channel. */
@@ -167,6 +169,7 @@ class DefinitionSessionFactory(
                     lifecycle = session.lifecycle,
                     dispatcher = dispatcher,
                 )
+                sessionIo.awaitChannelsReady()
             }
             protocolExtensions = sessionIo?.let { io ->
                 ProtocolExtensionSession(
@@ -362,6 +365,7 @@ class DefinitionSessionFactory(
                     }
                 }
                 io.attachChannel(channelName, pipeline)
+                io.awaitChannelReady(channelName)
             }
 
             val dualMode = transport.dualMode ?: DualLifecycleMode.CONCURRENT
@@ -729,6 +733,7 @@ class DefinitionSessionFactory(
         val factory = definition.protocolFactory()
         val transformingCodec = TransformingPacketCodec(factory.packetCodec, transformHolder, channelName)
         val framing = definition.protocol.framing
+        val (notifyFlow, subscribed) = subscribedNotifications(session, notifyChar)
         return if (framing != null) {
             val streamCodec = StreamCodecRegistry.create(framing.codec, framing.toSpec())
                 ?: error("Unknown framing codec '${framing.codec}'")
@@ -739,7 +744,7 @@ class DefinitionSessionFactory(
                     }
                     session.write(target, chunk, withResponse)
                 },
-                incoming = { notifyChar?.let(session::notifications) ?: emptyFlow() },
+                incoming = { notifyFlow },
                 maxPayloadBytes = {
                     val attPayload = (session.mtu.value - GattByteStream.ATT_HEADER_BYTES).coerceAtLeast(1)
                     maxWriteChunkBytes?.let { minOf(attPayload, it) } ?: attPayload
@@ -767,6 +772,7 @@ class DefinitionSessionFactory(
                 closeTransport = streamTransport::close,
                 decodedPackets = streamTransport.packets(),
                 channelName = channelName,
+                ready = subscribed,
             )
         } else {
             val protocolTransport = GattProtocolTransport(
@@ -782,7 +788,7 @@ class DefinitionSessionFactory(
             )
             ChannelPipeline(
                 runtime = protocolRuntime,
-                incoming = notifyChar?.let(session::notifications) ?: emptyFlow(),
+                incoming = notifyFlow,
                 writeRaw = { bytes ->
                     val target = requireNotNull(writeChar) {
                         "GATT channel '$channelName' has no write characteristic"
@@ -791,6 +797,7 @@ class DefinitionSessionFactory(
                 },
                 codec = transformingCodec,
                 channelName = channelName,
+                ready = subscribed,
             )
         }
     }
@@ -826,6 +833,7 @@ class DefinitionSessionFactory(
                 }
                 val withResponse = channelDef.withResponse ?: transport.withResponse
                 val maxWriteChunkBytes = channelDef.maxWriteChunkBytes ?: transport.maxWriteChunkBytes
+                val (notifyFlow, subscribed) = subscribedNotifications(opened.session, notifyChar)
                 val channelFraming = channelDef.framing
                 if (channelFraming != null) {
                     val streamCodec = StreamCodecRegistry.create(channelFraming.codec, channelFraming.toSpec())
@@ -838,7 +846,7 @@ class DefinitionSessionFactory(
                             }
                             opened.session.write(target, chunk, withResponse)
                         },
-                        incoming = { notifyChar?.let(opened.session::notifications) ?: emptyFlow() },
+                        incoming = { notifyFlow },
                         maxPayloadBytes = {
                             val attPayload = (opened.session.mtu.value - GattByteStream.ATT_HEADER_BYTES).coerceAtLeast(1)
                             maxWriteChunkBytes?.let { minOf(attPayload, it) } ?: attPayload
@@ -866,6 +874,7 @@ class DefinitionSessionFactory(
                         closeTransport = streamTransport::close,
                         decodedPackets = streamTransport.packets(),
                         channelName = channelName,
+                        ready = subscribed,
                     )
                 } else {
                     val basePacketCodec: PacketCodec = SimplePacketCodec(definition.protocol.packet.includesSequence)
@@ -883,7 +892,7 @@ class DefinitionSessionFactory(
                     )
                     ChannelPipeline(
                         runtime = protocolRuntime,
-                        incoming = notifyChar?.let(opened.session::notifications) ?: emptyFlow(),
+                        incoming = notifyFlow,
                         writeRaw = { bytes ->
                             val target = requireNotNull(writeChar) {
                                 "GATT channel '$channelName' has no write characteristic"
@@ -892,6 +901,7 @@ class DefinitionSessionFactory(
                         },
                         codec = transformingCodec,
                         channelName = channelName,
+                        ready = subscribed,
                     )
                 }
             }
@@ -923,6 +933,22 @@ class DefinitionSessionFactory(
                 )
             }
         }
+    }
+
+    private fun subscribedNotifications(
+        session: DeviceSession,
+        notifyChar: BleCharacteristic?,
+    ): Pair<Flow<ByteArray>, CompletableDeferred<Unit>?> {
+        if (notifyChar == null) return emptyFlow<ByteArray>() to null
+        val subscribed = CompletableDeferred<Unit>()
+        val flow = session.notifications(notifyChar) { subscribed.complete(Unit) }
+            .onCompletion { cause ->
+                if (!subscribed.isCompleted) {
+                    if (cause != null) subscribed.completeExceptionally(cause)
+                    else subscribed.complete(Unit)
+                }
+            }
+        return flow to subscribed
     }
 
     private fun deviceHintsFor(device: BleDevice): Map<String, ExtensionValue> = buildMap {

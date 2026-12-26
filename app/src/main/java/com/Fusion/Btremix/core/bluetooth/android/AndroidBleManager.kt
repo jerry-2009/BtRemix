@@ -10,7 +10,9 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -31,9 +33,11 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -96,6 +100,41 @@ class AndroidBleManager(context: Context) : BleManager {
     }
 
     @SuppressLint("MissingPermission")
+    override fun scanCompanion(manufacturerId: Int?): Flow<BleScanResult> = callbackFlow {
+        val scanner = adapter?.bluetoothLeScanner
+            ?: throw BleException(BleError.BluetoothUnavailable("Bluetooth LE is unavailable or disabled"))
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                trySend(result.toBleScanResult())
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                results.forEach { trySend(it.toBleScanResult()) }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                close(BleException(BleError.Gatt(errorCode, "BLE companion scan failed (code=$errorCode)")))
+            }
+        }
+        val filters = manufacturerId?.let {
+            listOf(ScanFilter.Builder().setManufacturerData(it, ByteArray(0)).build())
+        }
+        try {
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            scanner.startScan(filters, settings, callback)
+        } catch (error: SecurityException) {
+            close(BleException(BleError.PermissionDenied(error.message ?: "Bluetooth scan permission denied")))
+        } catch (error: RuntimeException) {
+            close(BleException(BleError.Unknown("Unable to start BLE companion scan", error)))
+        }
+        awaitClose {
+            runCatching { scanner.stopScan(callback) }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     override suspend fun stopScan() {
         val callback = activeScan.getAndSet(null) ?: return
         try {
@@ -119,23 +158,27 @@ class AndroidBleManager(context: Context) : BleManager {
         } catch (error: SecurityException) {
             throw BleException(BleError.PermissionDenied(error.message ?: "Bluetooth connect permission denied"))
         }
-        return withTimeout(OPERATION_TIMEOUT_MS) {
-            suspendCancellableCoroutine { continuation ->
-                val connection = AndroidBleConnection(remoteDevice)
-                connection.beginConnect(continuation)
-                try {
-                    connection.attachGatt(
-                        remoteDevice.connectGatt(appContext, false, connection, BluetoothDevice.TRANSPORT_LE),
-                    )
-                } catch (error: SecurityException) {
-                    continuation.resumeWithException(
-                        BleException(BleError.PermissionDenied(error.message ?: "Bluetooth connect permission denied")),
-                    )
-                } catch (error: RuntimeException) {
-                    continuation.resumeWithException(BleException(BleError.Unknown("Unable to connect to device", error)))
+        return try {
+            withTimeout(OPERATION_TIMEOUT_MS) {
+                suspendCancellableCoroutine { continuation ->
+                    val connection = AndroidBleConnection(remoteDevice)
+                    connection.beginConnect(continuation)
+                    try {
+                        connection.attachGatt(
+                            remoteDevice.connectGatt(appContext, false, connection, BluetoothDevice.TRANSPORT_LE),
+                        )
+                    } catch (error: SecurityException) {
+                        continuation.resumeWithException(
+                            BleException(BleError.PermissionDenied(error.message ?: "Bluetooth connect permission denied")),
+                        )
+                    } catch (error: RuntimeException) {
+                        continuation.resumeWithException(BleException(BleError.Unknown("Unable to connect to device", error)))
+                    }
+                    continuation.invokeOnCancellation { connection.disconnectQuietly() }
                 }
-                continuation.invokeOnCancellation { connection.disconnectQuietly() }
             }
+        } catch (_: TimeoutCancellationException) {
+            throw BleException(BleError.Timeout("Timed out while connecting to ${device.address}"))
         }
     }
 
@@ -366,41 +409,53 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
             .data ?: throw BleException(BleError.Gatt(BluetoothGatt.GATT_FAILURE, "Read returned no data"))
     }
 
-    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
     override suspend fun write(characteristic: BleCharacteristic, data: ByteArray, withResponse: Boolean) {
         val required = if (withResponse) BleCharacteristicProperty.WRITE else BleCharacteristicProperty.WRITE_WITHOUT_RESPONSE
         requireProperty(characteristic, required)
         val native = findCharacteristic(characteristic)
+        val writeType = if (withResponse) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         perform("write characteristic") { current ->
-            native.writeType = if (withResponse) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-            native.value = data.clone()
-            current.writeCharacteristic(native)
+            current.writeCharacteristic(native, data.clone(), writeType) == BluetoothStatusCodes.SUCCESS
         }
     }
 
-    override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> = callbackFlow {
+    override fun notifications(characteristic: BleCharacteristic): Flow<ByteArray> =
+        notifications(characteristic) {}
+
+    @SuppressLint("MissingPermission")
+    override fun notifications(
+        characteristic: BleCharacteristic,
+        onSubscribed: () -> Unit,
+    ): Flow<ByteArray> = callbackFlow {
         val native = findCharacteristic(characteristic)
         if (BleCharacteristicProperty.NOTIFY !in characteristic.properties &&
             BleCharacteristicProperty.INDICATE !in characteristic.properties
         ) throw BleException(BleError.InvalidState("Characteristic does not support notifications or indications"))
         val descriptor = native.getDescriptor(CCCD_UUID)
             ?: throw BleException(BleError.InvalidState("Client configuration descriptor is missing"))
-        val enabled = BleCharacteristicProperty.NOTIFY in characteristic.properties
-        perform("enable notifications") { current ->
-            if (!current.setCharacteristicNotification(native, true)) return@perform false
-            @Suppress("DEPRECATION")
-            run {
-                descriptor.value = if (enabled) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-                current.writeDescriptor(descriptor)
-            }
+        val notifyEnabled = BleCharacteristicProperty.NOTIFY in characteristic.properties
+        val cccdValue = if (notifyEnabled) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            notificationEvents.notifications(characteristic).collect { trySend(it) }
         }
-        val collector = launch { notificationEvents.notifications(characteristic).collect { trySend(it) } }
-        val stateWatcher = launch {
+        val stateWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
             mutableState.filter { it == ConnectionState.Disconnected || it is ConnectionState.Error }.first()
             close(BleException(BleError.DeviceUnavailable("The BLE connection was closed")))
         }
+        try {
+            perform("enable notifications") { current ->
+                if (!current.setCharacteristicNotification(native, true)) return@perform false
+                current.writeDescriptor(descriptor, cccdValue) == BluetoothStatusCodes.SUCCESS
+            }
+        } catch (error: Throwable) {
+            collector.cancel()
+            stateWatcher.cancel()
+            throw error
+        }
+        onSubscribed()
         awaitClose {
             collector.cancel()
             stateWatcher.cancel()
@@ -408,11 +463,10 @@ private class AndroidBleConnection(private val device: BluetoothDevice) : Blueto
                 runCatching {
                     perform("disable notifications") { current ->
                         if (!current.setCharacteristicNotification(native, false)) return@perform false
-                        @Suppress("DEPRECATION")
-                        run {
-                            descriptor.value = BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
-                            current.writeDescriptor(descriptor)
-                        }
+                        current.writeDescriptor(
+                            descriptor,
+                            BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE,
+                        ) == BluetoothStatusCodes.SUCCESS
                     }
                 }
             }

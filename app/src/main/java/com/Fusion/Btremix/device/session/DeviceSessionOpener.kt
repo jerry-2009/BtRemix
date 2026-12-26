@@ -5,6 +5,7 @@ import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.core.classic.api.RfcommManager
 import com.Fusion.Btremix.core.l2cap.api.L2capManager
 import com.Fusion.Btremix.core.l2cap.api.UnsupportedL2capManager
+import com.Fusion.Btremix.core.logging.LogCategory
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.definition.api.l2capTarget
@@ -17,6 +18,7 @@ import com.Fusion.Btremix.device.registry.DeviceIdentityCache
 import com.Fusion.Btremix.device.runtime.DeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceSession
 import com.Fusion.Btremix.device.runtime.ProtocolSession
+import kotlinx.coroutines.CancellationException
 
 /**
  * The single place that turns "a device the user tapped" into a live [ProtocolSession].
@@ -35,6 +37,7 @@ class DeviceSessionOpener(
     private val packages: DevicePackageRegistry,
     private val l2cap: L2capManager = UnsupportedL2capManager,
     private val identityCache: DeviceIdentityCache? = null,
+    private val companionResolver: GattCompanionResolver = GattCompanionResolver(ble, rfcomm),
 ) {
     /**
      * Acquires the shared session for the device identified by [mac], opening it on first use.
@@ -126,17 +129,98 @@ class DeviceSessionOpener(
                 TransportType.GATT -> Unit
             }
         }
-        val connection = ble.connect(device)
         if (definition != null) {
-            return sessionFactory.open(device, connection, definition).also { opened ->
-                identityCache?.probeBleDeviceInformation(device.address, opened)
-            }
+            return openGattWithDefinition(device, definition)
         }
+        val connection = ble.connect(device)
         // Only the advertised name/address was known at scan time; give service matching a chance.
         val plain = runtime.openForDefinitionBinding(device, connection)
         identityCache?.probeBleDeviceInformation(device.address, plain)
         val gattMatch = packages.match(plain.services.value)
         return gattMatch?.let { sessionFactory.attach(plain, it.device.definition) } ?: plain.also { it.markReady() }
+    }
+
+    private suspend fun openGattWithDefinition(
+        device: BleDevice,
+        definition: LoadedDeviceDefinition,
+    ): DeviceSession {
+        val canResolveCompanion = !GattCompanionMatcher.isCompanionEndpointName(device.name)
+        val cachedCompanion = if (canResolveCompanion) companionResolver.cached(device.address) else null
+        if (cachedCompanion != null) {
+            try {
+                return connectAndAttach(device, cachedCompanion, definition)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                companionResolver.invalidate(device.address)
+            }
+        }
+
+        if (GattCompanionMatcher.prefersCompanionScan(device, definition)) {
+            val bonded = companionResolver.findBondedCompanion(device)
+            if (bonded != null && bonded.address != cachedCompanion?.address) {
+                try {
+                    return connectAndAttach(device, bonded, definition).also {
+                        companionResolver.remember(device.address, bonded)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // Continue to active scan and direct fallback.
+                }
+            }
+            val scanned = companionResolver.scanForCompanion(device)
+            if (scanned != null && scanned.address != cachedCompanion?.address) {
+                companionResolver.remember(device.address, scanned)
+                try {
+                    return connectAndAttach(device, scanned, definition)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // Continue to direct fallback.
+                }
+            }
+            return connectAndAttach(device, device, definition)
+        }
+
+        return try {
+            connectAndAttach(device, device, definition)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (directError: Throwable) {
+            if (!canResolveCompanion) throw directError
+            val companion = companionResolver.findBondedCompanion(device)
+                ?: companionResolver.scanForCompanion(device)
+                ?: throw directError
+            if (companion.address == cachedCompanion?.address) throw directError
+            try {
+                connectAndAttach(device, companion, definition).also {
+                    companionResolver.remember(device.address, companion)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                throw directError
+            }
+        }
+    }
+
+    private suspend fun connectAndAttach(
+        logicalDevice: BleDevice,
+        transportDevice: BleDevice,
+        definition: LoadedDeviceDefinition,
+    ): DeviceSession {
+        if (transportDevice.address != logicalDevice.address) {
+            ble.log(
+                LogCategory.CONNECTION,
+                "Using companion BLE ${transportDevice.address}",
+                logicalDevice.id,
+            )
+        }
+        val connection = ble.connect(transportDevice)
+        return sessionFactory.open(logicalDevice, connection, definition).also { opened ->
+            identityCache?.probeBleDeviceInformation(logicalDevice.address, opened)
+        }
     }
 
     /** True when the definition drives a streaming or multi-transport link rather than pure GATT. */

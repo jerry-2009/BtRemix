@@ -229,6 +229,11 @@ class BtRemixApplication : Application() {
      */
     val classicConnections: ClassicConnectionMonitor by lazy { AndroidClassicConnectionMonitor(this) }
 
+    /** Shared companion BLE endpoint resolver/cache across UI, Explorer, and auto-connect. */
+    val gattCompanionResolver by lazy {
+        com.Fusion.Btremix.device.session.GattCompanionResolver(bleRepository, rfcomm)
+    }
+
     /**
      * Opens a session without registering it, so the auto-connect hold can own the single registry
      * reference (HANDOFF_AUTO_SESSION.md §6 step 3).
@@ -242,6 +247,7 @@ class BtRemixApplication : Application() {
             packages = packages.registry,
             l2cap = l2cap,
             identityCache = deviceIdentityCache,
+            companionResolver = gattCompanionResolver,
         )
     }
 
