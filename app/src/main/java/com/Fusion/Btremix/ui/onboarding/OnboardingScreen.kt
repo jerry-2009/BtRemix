@@ -62,8 +62,9 @@ import com.Fusion.Btremix.core.hook.api.ModuleStatus
 import com.Fusion.Btremix.core.permissions.BatteryOptimizationHelper
 import com.Fusion.Btremix.core.settings.AppSettings
 import com.Fusion.Btremix.ui.components.*
+import com.Fusion.Btremix.ui.settings.ConnectionSettingsGroup
+import com.Fusion.Btremix.ui.settings.RuntimeSettingsGroup
 import com.Fusion.Btremix.ui.settings.SettingsViewModel
-import com.Fusion.Btremix.ui.settings.SwitchRow
 import com.Fusion.Btremix.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -151,7 +152,11 @@ fun OnboardingScreen(
                     OnboardingStep.PERMISSIONS -> Permissions(wizard) { permission.launch(controls.requiredPermissions()) }
                     OnboardingStep.PACKAGES -> {
                         OnboardingEntrance(0) {
-                            Text("在线包仓库会根据已配对的耳机推荐设备包，并自动安装缺失的驱动。")
+                            Text(
+                                "在线包仓库会根据已配对的耳机推荐设备包，并自动安装缺失的驱动。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         OnboardingEntrance(1) {
                             SetupCard("已安装 ${packages.size} 个设备包 · ${drivers.size} 个驱动") {
@@ -172,7 +177,11 @@ fun OnboardingScreen(
                             }
                         }
                         OnboardingEntrance(2) {
-                            Text("已有离线包？可在「定义」页顶部导入 .dcpkg 或 .drpkg 文件。")
+                            Text(
+                                "已有离线包？可在「定义」页顶部导入 .dcpkg 或 .drpkg 文件。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     OnboardingStep.SETTINGS -> CommonSettings(settings, controls)
@@ -408,7 +417,11 @@ private fun Welcome(module: ModuleStatusUi, active: Boolean, bound: Boolean, ref
     }
     OnboardingEntrance(1) {
         SetupCard("LSPosed · ${module.title}") {
-            Text(module.description)
+            Text(
+                module.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text("锚点覆盖率 ${module.coverage ?: "暂无报告"}", style = DcType.mono)
             ReadyDot(bound, if (bound) "蓝牙保活已绑定" else "蓝牙保活未绑定")
             Row(horizontalArrangement = Arrangement.spacedBy(DcSpacing.xs)) {
@@ -419,7 +432,11 @@ private fun Welcome(module: ModuleStatusUi, active: Boolean, bound: Boolean, ref
     }
     OnboardingEntrance(2) {
         Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
-            Text("请在 LSPosed 中启用模块并勾选以下推荐作用域。暂未激活也可继续配置。")
+            Text(
+                "请在 LSPosed 中启用模块并勾选以下推荐作用域。暂未激活也可继续配置。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             DcListGroup {
                 ScopeRestarter.targets.forEachIndexed { index, target ->
                     if (index > 0) DcDivider()
@@ -443,7 +460,11 @@ private fun Permissions(wizard: OnboardingViewModel, request: () -> Unit) {
     val context = LocalContext.current
     OnboardingEntrance(0) {
         SetupCard("蓝牙扫描与连接") {
-            Text("授权后可发现耳机，并在下一步根据已配对设备推荐设备包。")
+            Text(
+                "授权后可发现耳机，并在下一步根据已配对设备推荐设备包。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             AnimatedContent(
                 targetState = wizard.bluetoothGranted,
                 transitionSpec = {
@@ -459,7 +480,11 @@ private fun Permissions(wizard: OnboardingViewModel, request: () -> Unit) {
     }
     OnboardingEntrance(1) {
         SetupCard("忽略电池优化") {
-            Text("减少系统在后台中断耳机会话的情况。")
+            Text(
+                "减少系统在后台中断耳机会话的情况。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             AnimatedContent(
                 targetState = wizard.ignoringBattery,
                 transitionSpec = {
@@ -480,7 +505,11 @@ private fun Permissions(wizard: OnboardingViewModel, request: () -> Unit) {
     }
     OnboardingEntrance(2) {
         SetupCard("系统自启动与后台权限（可选）") {
-            Text("如需在重启后恢复服务，请在系统中允许自启动和后台运行。")
+            Text(
+                "如需在重启后恢复服务，请在系统中允许自启动和后台运行。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             TextButton(onClick = { BatteryOptimizationHelper.openAppDetails(context) }) { Text("打开应用详情") }
         }
     }
@@ -489,19 +518,32 @@ private fun Permissions(wizard: OnboardingViewModel, request: () -> Unit) {
 @Composable
 private fun CommonSettings(settings: AppSettings, controls: SettingsViewModel) {
     OnboardingEntrance(0) {
-        Text("更改会立即保存，之后可在「设置」中调整。")
+        Text(
+            "更改会立即保存，之后可在「设置」中调整。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     OnboardingEntrance(1) {
-        DcListGroup {
-            SwitchRow("蓝牙连接时自动建立会话", settings.autoSessionOnBluetoothConnect, controls::setAutoSessionOnBluetoothConnect)
-            DcDivider()
-            SwitchRow("流体云状态胶囊", settings.fluidCloudCapsule, controls::setFluidCloudCapsule)
-            DcDivider()
-            SwitchRow("开机启动", settings.startOnBoot, controls::setStartOnBoot)
-            DcDivider()
-            SwitchRow("在最近任务中隐藏", settings.excludeFromRecents, controls::setExcludeFromRecents)
-            DcDivider()
-            SwitchRow("后台运行", settings.backgroundRun, controls::setBackgroundRun)
+        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+            Text("连接与提醒", style = MaterialTheme.typography.titleMedium)
+            ConnectionSettingsGroup(
+                settings = settings,
+                onAutoSessionOnBluetoothConnect = controls::setAutoSessionOnBluetoothConnect,
+                onFluidCloudCapsule = controls::setFluidCloudCapsule,
+                onMelodyConnectedPopup = controls::setMelodyConnectedPopup,
+            )
+        }
+    }
+    OnboardingEntrance(2) {
+        Column(verticalArrangement = Arrangement.spacedBy(DcSpacing.sm)) {
+            Text("运行与启动", style = MaterialTheme.typography.titleMedium)
+            RuntimeSettingsGroup(
+                settings = settings,
+                onBackgroundRun = controls::setBackgroundRun,
+                onStartOnBoot = controls::setStartOnBoot,
+                onExcludeFromRecents = controls::setExcludeFromRecents,
+            )
         }
     }
 }
@@ -516,7 +558,11 @@ private fun Cache(wizard: OnboardingViewModel, items: List<ReadinessItem>) {
     }
     OnboardingEntrance(1) {
         SetupCard("重启作用域刷新缓存（推荐，需 Root）") {
-            Text("重新加载无线耳机、无线设置与设备服务以刷新配置缓存。", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "重新加载无线耳机、无线设置与设备服务以刷新配置缓存。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             AnimatedVisibility(
                 visible = wizard.cacheRefreshed,
                 enter = fadeIn(DcMotion.defaultEffects) + expandVertically(DcMotion.spatialIntSize),
@@ -533,7 +579,11 @@ private fun Cache(wizard: OnboardingViewModel, items: List<ReadinessItem>) {
     }
     OnboardingEntrance(2) {
         SetupCard("Dex 适配（清除锚点缓存）") {
-            Text("仅在系统更新 Melody 后锚点异常时使用，一般首次配置无需点击。", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "仅在系统更新 Melody 后锚点异常时使用，一般首次配置无需点击。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             TextButton(onClick = {
                 wizard.rescan()
                 Toast.makeText(context, "已请求重新扫描锚点", Toast.LENGTH_SHORT).show()

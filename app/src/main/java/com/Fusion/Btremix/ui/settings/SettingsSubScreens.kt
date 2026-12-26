@@ -10,21 +10,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BluetoothSearching
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -39,11 +43,11 @@ import com.Fusion.Btremix.core.logging.LogEntry
 import com.Fusion.Btremix.core.settings.AppSettings
 import com.Fusion.Btremix.core.settings.LogLevel
 import com.Fusion.Btremix.core.settings.LogRetention
+import com.Fusion.Btremix.ui.components.DcBottomContentInset
 import com.Fusion.Btremix.ui.components.DcDivider
 import com.Fusion.Btremix.ui.components.DcEmptyState
 import com.Fusion.Btremix.ui.components.DcFilterChips
 import com.Fusion.Btremix.ui.components.DcListGroup
-import com.Fusion.Btremix.ui.components.DcListItem
 import com.Fusion.Btremix.ui.components.DcSectionHeader
 import com.Fusion.Btremix.ui.components.DcStatusDot
 import com.Fusion.Btremix.ui.components.DcTopBar
@@ -92,18 +96,32 @@ fun LogsScreen(
             }
             DcSectionHeader(title = "日志设置")
             DcListGroup {
-                DcListItem(
+                SwitchRow(
                     title = "启用日志",
-                    trailing = { Switch(checked = settings.loggingEnabled, onCheckedChange = onToggleLogging) },
+                    checked = settings.loggingEnabled,
+                    onChange = onToggleLogging,
+                    leadingIcon = Icons.Rounded.ReceiptLong,
                 )
                 DcDivider()
-                EnumRow("日志级别", settings.logLevel.label, LogLevel.entries.map { it.label }) { label ->
-                    LogLevel.entries.firstOrNull { it.label == label }?.let(onLogLevel)
-                }
+                SegmentedSettingRow(
+                    title = "日志级别",
+                    subtitle = "当前：${settings.logLevel.label}",
+                    options = LogLevel.entries,
+                    selected = settings.logLevel,
+                    labelOf = { it.label },
+                    onSelect = onLogLevel,
+                    leadingIcon = Icons.Rounded.FilterList,
+                )
                 DcDivider()
-                EnumRow("日志保存时间", settings.logRetention.label, LogRetention.entries.map { it.label }) { label ->
-                    LogRetention.entries.firstOrNull { it.label == label }?.let(onLogRetention)
-                }
+                SegmentedSettingRow(
+                    title = "日志保存时间",
+                    subtitle = "当前：${settings.logRetention.label}",
+                    options = LogRetention.entries,
+                    selected = settings.logRetention,
+                    labelOf = { it.label },
+                    onSelect = onLogRetention,
+                    leadingIcon = Icons.Rounded.Schedule,
+                )
             }
             DcSectionHeader(title = "运行记录")
         }
@@ -175,21 +193,6 @@ private val LogCategory.label: String
         LogCategory.ERROR -> "错误"
     }
 
-@Composable
-private fun EnumRow(title: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
-    DcListItem(
-        title = title,
-        subtitle = value,
-        trailing = {
-            Row {
-                options.forEach { option ->
-                    TextButton(onClick = { onSelect(option) }) { Text(option) }
-                }
-            }
-        },
-    )
-}
-
 /** Settings → 开发者 (D-UI-1): the developer tools moved here, hidden by default. */
 @Composable
 fun DeveloperScreen(
@@ -201,62 +204,48 @@ fun DeveloperScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxSize()) {
         DcTopBar(title = "开发者", onBack = onBack)
-        Column(Modifier.padding(horizontal = DcSpacing.screenPadding)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = DcSpacing.screenPadding),
+        ) {
             DcSectionHeader(title = "开发者模式")
             DcListGroup {
-                DcListItem(
+                SwitchRow(
                     title = "启用开发者模式",
+                    checked = developerMode,
+                    onChange = onToggleDeveloperMode,
                     subtitle = "在设备会话页显示原始状态与事件；入口保持可见",
-                    trailing = { Switch(checked = developerMode, onCheckedChange = onToggleDeveloperMode) },
+                    leadingIcon = Icons.Rounded.BugReport,
                 )
             }
             DcSectionHeader(title = "工具")
             DcListGroup {
-                DcListItem(
+                NavRow(
                     title = "Melody 诊断",
                     subtitle = "宿主 Hook 状态、锚点定位与桥接诊断",
                     leadingIcon = Icons.Rounded.MonitorHeart,
                     onClick = onOpenMelodyDiagnostics,
-                    trailing = {
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
                 )
                 DcDivider()
-                DcListItem(
+                NavRow(
                     title = "BLE Explorer",
                     subtitle = "BLE 扫描、GATT 调试、抓包与原始日志",
                     leadingIcon = Icons.Rounded.BluetoothSearching,
                     onClick = onOpenExplorer,
-                    trailing = {
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
                 )
                 DcDivider()
-                DcListItem(
+                NavRow(
                     title = "定义 Studio",
                     subtitle = "设备定义编辑、校验与模拟运行",
                     leadingIcon = Icons.Rounded.Code,
                     onClick = onOpenStudio,
-                    trailing = {
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
                 )
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = DcSpacing.lg))
+            DcBottomContentInset()
         }
     }
 }
