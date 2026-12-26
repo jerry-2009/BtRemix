@@ -78,7 +78,8 @@ internal class MelodyAncCardMenuInjection(
             if (redispatching.get() == true) {
                 chain.proceed()
             } else {
-                runCatching { fix(chain.args, method) }.getOrNull() ?: chain.proceed()
+                val handled = runCatching { fix(chain.args, method) }.getOrDefault(false)
+                if (handled) null else chain.proceed()
             }
         })
         log.event("melody.anchor.hooked", "hook" to HOOK, "class" to cls.name, "method" to method.name)
@@ -199,7 +200,7 @@ internal class MelodyAncCardMenuInjection(
             restore.invoke(null, app, row)
         }.isSuccess
         if (!restored) { noteSkip(mac, "invoke"); return false }
-        val published = runCatching { publish(row) }.isSuccess
+        val published = runCatching { publish(row) }.getOrDefault(false)
         log.event("melody.anc.card.publish", "mac" to mac, "updated" to published)
         return published
     }
@@ -230,15 +231,15 @@ internal class MelodyAncCardMenuInjection(
         return true
     }
 
-    /** Re-dispatches the builder with a noise value carrying our index, or `null` to proceed. */
-    private fun fix(args: List<Any?>, method: Method): Any? {
-        if (args.size != PARAMS) return null
-        val mac = Reflect.callString(args[2], "getMacAddress")?.let(MelodyMac::normalize) ?: return null
-        val client = MelodyBridgeClients.existing() ?: return null
+    /** Re-dispatches the builder with a noise value carrying our index; `false` means proceed unchanged. */
+    private fun fix(args: List<Any?>, method: Method): Boolean {
+        if (args.size != PARAMS) return false
+        val mac = Reflect.callString(args[2], "getMacAddress")?.let(MelodyMac::normalize) ?: return false
+        val client = MelodyBridgeClients.existing() ?: return false
         val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList())
-        if (managed.none { MelodyMac.normalize(it) == mac }) return null
-        val index = runCatching { client.currentAncIndexFast(mac) }.getOrNull() ?: return null
-        val value = buildNoiseValue(index) ?: return null
+        if (managed.none { MelodyMac.normalize(it) == mac }) return false
+        val index = runCatching { client.currentAncIndexFast(mac) }.getOrNull() ?: return false
+        val value = buildNoiseValue(index) ?: return false
         note(mac, index, Reflect.callInt(args[3], "getCurrentNoiseReductionModeIndex"))
         val replaced = args.toMutableList().also { it[3] = value }
         redispatching.set(true)
@@ -247,7 +248,7 @@ internal class MelodyAncCardMenuInjection(
         } finally {
             redispatching.set(false)
         }
-        return REDISPATCHED
+        return true
     }
 
     /**
@@ -255,23 +256,18 @@ internal class MelodyAncCardMenuInjection(
      * `getCurrentNoiseReductionModeIndex()` answers exactly that. Building a fresh one (instead of copying
      * the host's) also guarantees no lower, stale bit survives - the getter returns the *first* open bit.
      */
-    private fun buildNoiseValue(index: Int): Any? {
-        val cls = noiseClass ?: return null
-        val instance = Reflect.newInstanceArgs(cls) ?: return null
-        val setter = Reflect.findMethod(instance.javaClass, SET_VALUE, arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!))
-            ?: return null
-        return runCatching {
-            setter.isAccessible = true
-            setter.invoke(instance, index, true)
-        }.getOrNull()?.let { instance }
-    }
+    private fun buildNoiseValue(index: Int): Any? = Companion.buildNoiseValue(
+        noiseClass = noiseClass,
+        index = index,
+        resolvedSetter = MelodyAnchorSession.memberMethod(MelodyAnchorCatalog.BTSDK_NOISE_INFO, "set"),
+    )
 
     private fun note(mac: String, index: Int, official: Int?) {
         if (lastLogged.put(mac, index) == index) return
         log.event("melody.anc.card", "mac" to mac, "index" to index, "official" to official)
     }
 
-    private companion object {
+    internal companion object {
         const val HOOK = "inject.anc_card"
         const val UTILS_CLASS = "i9.c"
         const val NOISE_CLASS = "com.oplus.melody.btsdk.api.data.CurrentNoiseModeInfo"
@@ -284,7 +280,23 @@ internal class MelodyAncCardMenuInjection(
         const val CARD_SHOW = "card_show"
         const val CARD_SHOW_THROTTLE_MS = 2_000L
 
-        /** Marker telling the hook the re-dispatch already ran (the method is `void`, so any non-null works). */
-        val REDISPATCHED = Any()
+        internal fun buildNoiseValue(noiseClass: Class<*>?, index: Int, resolvedSetter: Method? = null): Any? {
+            val cls = noiseClass ?: return null
+            val instance = Reflect.newInstanceArgs(cls) ?: return null
+            val setter = resolvedSetter?.takeIf { it.declaringClass.isAssignableFrom(instance.javaClass) }
+                ?: Reflect.findMethod(
+                    instance.javaClass,
+                    SET_VALUE,
+                    arrayOf(Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!),
+                )
+                ?: return null
+            // `setCurrentNoiseReductionModeValue(int, boolean)` returns `void`, so `invoke()` always
+            // returns `null` on success; judge completion by `.isSuccess` rather than `.getOrNull()`.
+            val applied = runCatching {
+                setter.isAccessible = true
+                setter.invoke(instance, index, true)
+            }.isSuccess
+            return if (applied) instance else null
+        }
     }
 }

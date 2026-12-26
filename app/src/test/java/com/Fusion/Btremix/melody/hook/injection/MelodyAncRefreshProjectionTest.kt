@@ -87,4 +87,12 @@ class MelodyAncRefreshProjectionTest {
         assertNull(tracker.recordAttempt(mac, offline, delivered = false, retryWhenUndelivered = false))
         assertFalse(tracker.needsDelivery(mac, offline))
     }
+
+    @Test
+    fun matchesActiveEarphoneMac_validatesNormalizedAddress() {
+        assertTrue(matchesActiveEarphoneMac("AA:BB:CC:DD:EE:FF", "AA:BB:CC:DD:EE:FF"))
+        assertTrue(matchesActiveEarphoneMac(" aa:bb:cc:dd:ee:ff ", "AA:BB:CC:DD:EE:FF"))
+        assertFalse(matchesActiveEarphoneMac("11:22:33:44:55:66", "AA:BB:CC:DD:EE:FF"))
+        assertFalse(matchesActiveEarphoneMac(null, "AA:BB:CC:DD:EE:FF"))
+    }
 }

@@ -1,6 +1,8 @@
 package com.Fusion.Btremix.melody.hook.injection
 
 import com.Fusion.Btremix.melody.api.MelodyAncNoiseIndex
+import com.Fusion.Btremix.melody.api.MelodyDeviceInfoProjection
+import com.Fusion.Btremix.melody.api.MelodyMac
 import com.Fusion.Btremix.melody.hook.MelodyLog
 import com.Fusion.Btremix.melody.hook.MelodyAnchorSession
 import com.Fusion.Btremix.melody.hook.Reflect
@@ -68,11 +70,18 @@ internal class MelodyAncNoiseInfoInjection(
     private fun target(): MelodyAncNoiseIndex.Target? {
         val client = MelodyBridgeClients.existing() ?: return null
         val managed = runCatching { client.managedMacsFast() }.getOrDefault(emptyList())
-        val resolved = MelodyAncNoiseIndex.resolve(managed) { mac ->
-            runCatching { client.currentAncIndexFast(mac) }.getOrNull()
+        val normalizedManaged = managed.map(MelodyMac::normalize).distinct()
+        var activeCount = 0
+        val resolved = MelodyAncNoiseIndex.resolve(normalizedManaged) { mac ->
+            val connected = MelodyDeviceInfoProjection.profileStateOf(client.lifecycleFast(mac)) ==
+                MelodyDeviceInfoProjection.STATE_CONNECTED
+            if (!connected) return@resolve null
+            val index = runCatching { client.currentAncIndexFast(mac) }.getOrNull() ?: return@resolve null
+            activeCount++
+            index
         }
         if (resolved == null) {
-            noteAmbiguous(managed.map { it.trim() }.distinct().size)
+            noteAmbiguous(activeCount)
             return null
         }
         noteProjected(resolved)

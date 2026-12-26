@@ -35,6 +35,25 @@ class MelodyAncNoiseIndexTest {
     }
 
     @Test
+    fun twoManagedMacs_singleProjectedMac_resolvesUnambiguously() {
+        val onlineMac = "AA:BB:CC:DD:EE:FF"
+        val target = MelodyAncNoiseIndex.resolve(
+            listOf("14:3F:A6:02:5F:B0", onlineMac),
+        ) { mac -> if (mac == onlineMac) 5 else null }
+
+        assertEquals(MelodyAncNoiseIndex.Target(onlineMac, 5), target)
+    }
+
+    @Test
+    fun twoManagedMacs_neitherProjected_staysFailOpen() {
+        val target = MelodyAncNoiseIndex.resolve(
+            listOf("14:3F:A6:02:5F:B0", "AA:BB:CC:DD:EE:FF"),
+        ) { null }
+
+        assertNull(target)
+    }
+
+    @Test
     fun noManagedMac_staysFailOpen() {
         assertNull(MelodyAncNoiseIndex.resolve(emptyList()) { 11 })
     }

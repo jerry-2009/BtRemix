@@ -356,14 +356,25 @@ internal class MelodyAncRefreshInjection(
                 method.isAccessible = true
                 method.invoke(repo)
             }.getOrNull() ?: continue
-            if (repost(live, seen, mac, projection)) posted++
+            if (repost(live, seen, mac, projection, requireMatchingMac = true)) posted++
         }
         return posted
     }
 
-    private fun repost(live: Any, seen: MutableSet<Any>, mac: String, projection: MelodyEarphoneProjection): Boolean {
+    private fun repost(
+        live: Any,
+        seen: MutableSet<Any>,
+        mac: String,
+        projection: MelodyEarphoneProjection,
+        requireMatchingMac: Boolean = false,
+    ): Boolean {
         if (!seen.add(live)) return false
         val value = currentValue(live) ?: return false
+        if (requireMatchingMac) {
+            val cls = dtoClass ?: return false
+            if (!cls.isInstance(value)) return false
+            if (!matchesActiveEarphoneMac(Reflect.callString(value, "getMacAddress"), mac)) return false
+        }
         val emitted = projectedCopy(value, mac, projection) ?: value
         val setters = settersOf(live.javaClass) ?: return false
         var posted = false
@@ -594,6 +605,11 @@ internal class MelodyAncRefreshInjection(
 
 internal fun melodyProjectionFingerprint(projection: MelodyEarphoneProjection): String =
     "${projection.connectionState}|${projection.battery?.left}/${projection.battery?.right}/${projection.battery?.box}|${projection.noiseModeIndex}"
+
+internal fun matchesActiveEarphoneMac(valueMac: String?, targetMac: String): Boolean {
+    val normalizedValue = valueMac?.let(MelodyMac::normalize) ?: return false
+    return normalizedValue == MelodyMac.normalize(targetMac)
+}
 
 /**
  * Tracks delivered LiveData fingerprints and bounded cold-start retries per MAC so early pushes

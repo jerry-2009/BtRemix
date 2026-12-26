@@ -7,9 +7,10 @@ package com.Fusion.Btremix.melody.api
  * builds its noise menu rows in `i9/c.e(...)` from a `com.oplus.melody.btsdk.api.data.CurrentNoiseModeInfo`
  * and reads `getCurrentNoiseReductionModeIndex()` off it (`docs/melody-capability-map.md` §8.1). That
  * object has no MAC field, so the only honest way to answer it from our projection is when exactly one
- * device is managed - with two or more the owner of the object is unknown, and guessing would move the
- * *other* device's menu. That keeps the M4.3b rule ("an ambiguous surface is skipped rather than
- * guessed") and stays fail-open: no single managed MAC means the host's own value stands.
+ * distinct managed device currently has a projected index (e.g. one online headset among several paired
+ * devices) - with two or more active projections the owner of the object is unknown, and guessing would
+ * move the *other* device's menu. That keeps the M4.3b rule ("an ambiguous surface is skipped rather than
+ * guessed") and stays fail-open: zero or multiple active projections leave the host's own value intact.
  */
 internal object MelodyAncNoiseIndex {
 
@@ -17,14 +18,16 @@ internal object MelodyAncNoiseIndex {
     data class Target(val mac: String, val index: Int)
 
     /**
-     * The index a value object without an address may carry: `null` unless exactly one distinct MAC is
-     * managed *and* [indexOf] knows its projection.
+     * The index a value object without an address may carry: `null` unless exactly one distinct managed
+     * MAC yields a non-null projected index from [indexOf].
      */
     fun resolve(managedMacs: List<String>, indexOf: (String) -> Int?): Target? {
-        val macs = managedMacs.map(MelodyMac::normalize).distinct()
-        if (macs.size != 1) return null
-        val mac = macs.first()
-        val index = indexOf(mac) ?: return null
-        return Target(mac, index)
+        val candidates = ArrayList<Target>(2)
+        for (mac in managedMacs.map(MelodyMac::normalize).distinct()) {
+            val index = indexOf(mac) ?: continue
+            candidates += Target(mac, index)
+            if (candidates.size > 1) return null
+        }
+        return candidates.singleOrNull()
     }
 }
