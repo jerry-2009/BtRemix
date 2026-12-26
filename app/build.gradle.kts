@@ -21,8 +21,8 @@ android {
         applicationId = "com.Fusion.Btremix"
         minSdk = 35
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.3"
+        versionCode = 4
+        versionName = "1.4-rc1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
