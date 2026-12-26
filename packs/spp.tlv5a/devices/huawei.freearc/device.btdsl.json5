@@ -316,32 +316,8 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "deviceSettings",
-                    "title": "设备与降噪设置",
-                    "melodyPresentation": "link",
-                    "linkTarget": "device",
-                    "children": [
-                        {
-                            "type": "value",
-                            "state": "device.modelId"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.colorway"
-                        },
-                        {
-                            "type": "button",
-                            "action": "device.refreshAll",
-                            "label": "刷新全部状态"
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "eqSettings",
-                    "title": "音效与均衡器",
-                    "melodyPresentation": "link",
-                    "linkTarget": "eq",
+                    "id": "soundAndAnc",
+                    "title": "音效设置",
                     "children": [
                         {
                             "type": "segmented",
@@ -357,48 +333,57 @@
                             ]
                         },
                         {
-                            "type": "equalizer",
-                            "showCurve": true,
-                            "bands": [
+                            "type": "section",
+                            "id": "customEq",
+                            "title": "10 段自定义均衡器",
+                            "melodyPresentation": "link",
+                            "linkTarget": "eq",
+                            "children": [
                                 {
-                                    "state": "eq.band0",
-                                    "action": "eq.setBand0"
-                                },
-                                {
-                                    "state": "eq.band1",
-                                    "action": "eq.setBand1"
-                                },
-                                {
-                                    "state": "eq.band2",
-                                    "action": "eq.setBand2"
-                                },
-                                {
-                                    "state": "eq.band3",
-                                    "action": "eq.setBand3"
-                                },
-                                {
-                                    "state": "eq.band4",
-                                    "action": "eq.setBand4"
-                                },
-                                {
-                                    "state": "eq.band5",
-                                    "action": "eq.setBand5"
-                                },
-                                {
-                                    "state": "eq.band6",
-                                    "action": "eq.setBand6"
-                                },
-                                {
-                                    "state": "eq.band7",
-                                    "action": "eq.setBand7"
-                                },
-                                {
-                                    "state": "eq.band8",
-                                    "action": "eq.setBand8"
-                                },
-                                {
-                                    "state": "eq.band9",
-                                    "action": "eq.setBand9"
+                                    "type": "equalizer",
+                                    "showCurve": true,
+                                    "bands": [
+                                        {
+                                            "state": "eq.band0",
+                                            "action": "eq.setBand0"
+                                        },
+                                        {
+                                            "state": "eq.band1",
+                                            "action": "eq.setBand1"
+                                        },
+                                        {
+                                            "state": "eq.band2",
+                                            "action": "eq.setBand2"
+                                        },
+                                        {
+                                            "state": "eq.band3",
+                                            "action": "eq.setBand3"
+                                        },
+                                        {
+                                            "state": "eq.band4",
+                                            "action": "eq.setBand4"
+                                        },
+                                        {
+                                            "state": "eq.band5",
+                                            "action": "eq.setBand5"
+                                        },
+                                        {
+                                            "state": "eq.band6",
+                                            "action": "eq.setBand6"
+                                        },
+                                        {
+                                            "state": "eq.band7",
+                                            "action": "eq.setBand7"
+                                        },
+                                        {
+                                            "state": "eq.band8",
+                                            "action": "eq.setBand8"
+                                        },
+                                        {
+                                            "state": "eq.band9",
+                                            "action": "eq.setBand9"
+                                        }
+                                    ]
                                 }
                             ]
                         }
@@ -406,89 +391,118 @@
                 },
                 {
                     "type": "section",
-                    "id": "gestureSettings",
-                    "title": "手势与头动控制",
-                    "melodyPresentation": "link",
-                    "linkTarget": "gestures",
+                    "id": "controlsAndDevice",
+                    "title": "操控与设备",
                     "children": [
                         {
-                            "type": "segmented",
-                            "state": "controls.leftDoubleTap",
-                            "action": "controls.setLeftDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "prev",
-                                "voice",
-                                "none"
+                            "type": "section",
+                            "id": "gestureSettings",
+                            "title": "按键与手势控制",
+                            "melodyPresentation": "link",
+                            "linkTarget": "gestures",
+                            "children": [
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftDoubleTap",
+                                    "action": "controls.setLeftDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "prev",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightDoubleTap",
+                                    "action": "controls.setRightDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "prev",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftTripleTap",
+                                    "action": "controls.setLeftTripleTap",
+                                    "options": [
+                                        "next",
+                                        "prev",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightTripleTap",
+                                    "action": "controls.setRightTripleTap",
+                                    "options": [
+                                        "next",
+                                        "prev",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftLongPress",
+                                    "action": "controls.setLeftLongPress",
+                                    "options": [
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightLongPress",
+                                    "action": "controls.setRightLongPress",
+                                    "options": [
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftSwipe",
+                                    "action": "controls.setLeftSwipe",
+                                    "options": [
+                                        "volume",
+                                        "track"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightSwipe",
+                                    "action": "controls.setRightSwipe",
+                                    "options": [
+                                        "volume",
+                                        "track"
+                                    ]
+                                }
                             ]
                         },
                         {
-                            "type": "segmented",
-                            "state": "controls.rightDoubleTap",
-                            "action": "controls.setRightDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "prev",
-                                "voice",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftTripleTap",
-                            "action": "controls.setLeftTripleTap",
-                            "options": [
-                                "next",
-                                "prev",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightTripleTap",
-                            "action": "controls.setRightTripleTap",
-                            "options": [
-                                "next",
-                                "prev",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftLongPress",
-                            "action": "controls.setLeftLongPress",
-                            "options": [
-                                "voice",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightLongPress",
-                            "action": "controls.setRightLongPress",
-                            "options": [
-                                "voice",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftSwipe",
-                            "action": "controls.setLeftSwipe",
-                            "options": [
-                                "volume",
-                                "track"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightSwipe",
-                            "action": "controls.setRightSwipe",
-                            "options": [
-                                "volume",
-                                "track"
+                            "type": "section",
+                            "id": "deviceSettings",
+                            "title": "设备信息与更多",
+                            "melodyPresentation": "link",
+                            "linkTarget": "device",
+                            "children": [
+                                {
+                                    "type": "value",
+                                    "state": "device.modelId"
+                                },
+                                {
+                                    "type": "value",
+                                    "state": "device.colorway"
+                                },
+                                {
+                                    "type": "button",
+                                    "action": "device.refreshAll",
+                                    "label": "刷新全部状态"
+                                }
                             ]
                         }
                     ]

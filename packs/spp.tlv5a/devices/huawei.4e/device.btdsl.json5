@@ -97,15 +97,6 @@
                 "balanced": "均衡"
             }
         },
-        "available.modeLevel": {
-            "type": "boolean",
-            "displayName": "支持档位调节",
-            "default": false
-        },
-        "wear.autoPause": {
-            "type": "boolean",
-            "displayName": "佩戴检测"
-        },
         "available.eq": {
             "type": "boolean",
             "displayName": "已读取音效状态",
@@ -119,6 +110,10 @@
                 "bass": "低音增强",
                 "treble": "高音增强"
             }
+        },
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
         },
         "controls.leftDoubleTap": {
             "type": "enum",
@@ -159,6 +154,11 @@
                 "song_rec": "识曲",
                 "none": "无"
             }
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
         }
     },
     "actions": {
@@ -175,15 +175,6 @@
                 }
             ]
         },
-        "wear.setAutoPause": {
-            "displayName": "佩戴检测",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
         "eq.setPreset": {
             "displayName": "音效预设",
             "parameters": [
@@ -195,6 +186,15 @@
                         "bass": "低音增强",
                         "treble": "高音增强"
                     }
+                }
+            ]
+        },
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
                 }
             ]
         },
@@ -264,10 +264,8 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "deviceSettings",
-                    "title": "设备与降噪设置",
-                    "melodyPresentation": "link",
-                    "linkTarget": "device",
+                    "id": "soundAndAnc",
+                    "title": "降噪与音效",
                     "children": [
                         {
                             "type": "segmented",
@@ -276,38 +274,8 @@
                             "options": [
                                 "light",
                                 "balanced"
-                            ],
-                            "visibleWhen": {
-                                "state": "available.ancLevel"
-                            }
+                            ]
                         },
-                        {
-                            "type": "switch",
-                            "state": "wear.autoPause",
-                            "action": "wear.setAutoPause"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.modelId"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.colorway"
-                        },
-                        {
-                            "type": "button",
-                            "action": "device.refreshAll",
-                            "label": "刷新全部状态"
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "eqSettings",
-                    "title": "音效与均衡器",
-                    "melodyPresentation": "link",
-                    "linkTarget": "eq",
-                    "children": [
                         {
                             "type": "segmented",
                             "state": "eq.preset",
@@ -322,53 +290,94 @@
                 },
                 {
                     "type": "section",
-                    "id": "gestureSettings",
-                    "title": "手势与头动控制",
-                    "melodyPresentation": "link",
-                    "linkTarget": "gestures",
+                    "id": "wearAndFeatures",
+                    "title": "佩戴与功能",
                     "children": [
                         {
-                            "type": "segmented",
-                            "state": "controls.leftDoubleTap",
-                            "action": "controls.setLeftDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "prev",
-                                "voice",
-                                "none"
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "controlsAndDevice",
+                    "title": "操控与设备",
+                    "children": [
+                        {
+                            "type": "section",
+                            "id": "gestureSettings",
+                            "title": "按键与手势控制",
+                            "melodyPresentation": "link",
+                            "linkTarget": "gestures",
+                            "children": [
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftDoubleTap",
+                                    "action": "controls.setLeftDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "prev",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightDoubleTap",
+                                    "action": "controls.setRightDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "prev",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftLongPress",
+                                    "action": "controls.setLeftLongPress",
+                                    "options": [
+                                        "anc",
+                                        "song_rec",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightLongPress",
+                                    "action": "controls.setRightLongPress",
+                                    "options": [
+                                        "anc",
+                                        "song_rec",
+                                        "none"
+                                    ]
+                                }
                             ]
                         },
                         {
-                            "type": "segmented",
-                            "state": "controls.rightDoubleTap",
-                            "action": "controls.setRightDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "prev",
-                                "voice",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftLongPress",
-                            "action": "controls.setLeftLongPress",
-                            "options": [
-                                "anc",
-                                "song_rec",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightLongPress",
-                            "action": "controls.setRightLongPress",
-                            "options": [
-                                "anc",
-                                "song_rec",
-                                "none"
+                            "type": "section",
+                            "id": "deviceSettings",
+                            "title": "设备信息与更多",
+                            "melodyPresentation": "link",
+                            "linkTarget": "device",
+                            "children": [
+                                {
+                                    "type": "value",
+                                    "state": "device.modelId"
+                                },
+                                {
+                                    "type": "value",
+                                    "state": "device.colorway"
+                                },
+                                {
+                                    "type": "button",
+                                    "action": "device.refreshAll",
+                                    "label": "刷新全部状态"
+                                }
                             ]
                         }
                     ]

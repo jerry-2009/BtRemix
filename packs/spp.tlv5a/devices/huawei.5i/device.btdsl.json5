@@ -93,23 +93,6 @@
                 "deep": "深度"
             }
         },
-        "available.modeLevel": {
-            "type": "boolean",
-            "displayName": "支持档位调节",
-            "default": false
-        },
-        "wear.autoPause": {
-            "type": "boolean",
-            "displayName": "佩戴检测"
-        },
-        "audio.lowLatency": {
-            "type": "boolean",
-            "displayName": "低延迟模式"
-        },
-        "audio.upscaling": {
-            "type": "boolean",
-            "displayName": "高清音质（音质优先）"
-        },
         "available.eq": {
             "type": "boolean",
             "displayName": "已读取音效状态",
@@ -124,6 +107,18 @@
                 "treble": "高音增强",
                 "vocal": "清晰人声"
             }
+        },
+        "audio.upscaling": {
+            "type": "boolean",
+            "displayName": "高清音质（音质优先）"
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
         },
         "controls.leftDoubleTap": {
             "type": "enum",
@@ -146,6 +141,11 @@
                 "voice": "语音助手",
                 "none": "无"
             }
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
         }
     },
     "actions": {
@@ -164,8 +164,23 @@
                 }
             ]
         },
-        "wear.setAutoPause": {
-            "displayName": "佩戴检测",
+        "eq.setPreset": {
+            "displayName": "音效预设",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "default": "默认",
+                        "bass": "低音增强",
+                        "treble": "高音增强",
+                        "vocal": "清晰人声"
+                    }
+                }
+            ]
+        },
+        "audio.setUpscaling": {
+            "displayName": "高清音质（音质优先）",
             "parameters": [
                 {
                     "name": "enabled",
@@ -182,27 +197,12 @@
                 }
             ]
         },
-        "audio.setUpscaling": {
-            "displayName": "高清音质（音质优先）",
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
             "parameters": [
                 {
                     "name": "enabled",
                     "type": "boolean"
-                }
-            ]
-        },
-        "eq.setPreset": {
-            "displayName": "音效预设",
-            "parameters": [
-                {
-                    "name": "preset",
-                    "type": "enum",
-                    "enumValues": {
-                        "default": "默认",
-                        "bass": "低音增强",
-                        "treble": "高音增强",
-                        "vocal": "清晰人声"
-                    }
                 }
             ]
         },
@@ -244,10 +244,8 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "deviceSettings",
-                    "title": "设备与降噪设置",
-                    "melodyPresentation": "link",
-                    "linkTarget": "device",
+                    "id": "soundAndAnc",
+                    "title": "降噪与音效",
                     "children": [
                         {
                             "type": "segmented",
@@ -258,48 +256,8 @@
                                 "light",
                                 "balanced",
                                 "deep"
-                            ],
-                            "visibleWhen": {
-                                "state": "available.ancLevel"
-                            }
+                            ]
                         },
-                        {
-                            "type": "switch",
-                            "state": "wear.autoPause",
-                            "action": "wear.setAutoPause"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "audio.lowLatency",
-                            "action": "audio.setLowLatency"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "audio.upscaling",
-                            "action": "audio.setUpscaling"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.modelId"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.colorway"
-                        },
-                        {
-                            "type": "button",
-                            "action": "device.refreshAll",
-                            "label": "刷新全部状态"
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "eqSettings",
-                    "title": "音效与均衡器",
-                    "melodyPresentation": "link",
-                    "linkTarget": "eq",
-                    "children": [
                         {
                             "type": "segmented",
                             "state": "eq.preset",
@@ -310,38 +268,89 @@
                                 "treble",
                                 "vocal"
                             ]
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.upscaling",
+                            "action": "audio.setUpscaling"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
                         }
                     ]
                 },
                 {
                     "type": "section",
-                    "id": "gestureSettings",
-                    "title": "手势与头动控制",
-                    "melodyPresentation": "link",
-                    "linkTarget": "gestures",
+                    "id": "wearAndFeatures",
+                    "title": "佩戴与功能",
                     "children": [
                         {
-                            "type": "segmented",
-                            "state": "controls.leftDoubleTap",
-                            "action": "controls.setLeftDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "prev",
-                                "voice",
-                                "none"
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "controlsAndDevice",
+                    "title": "操控与设备",
+                    "children": [
+                        {
+                            "type": "section",
+                            "id": "gestureSettings",
+                            "title": "按键与手势控制",
+                            "melodyPresentation": "link",
+                            "linkTarget": "gestures",
+                            "children": [
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftDoubleTap",
+                                    "action": "controls.setLeftDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "prev",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightDoubleTap",
+                                    "action": "controls.setRightDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "prev",
+                                        "voice",
+                                        "none"
+                                    ]
+                                }
                             ]
                         },
                         {
-                            "type": "segmented",
-                            "state": "controls.rightDoubleTap",
-                            "action": "controls.setRightDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "prev",
-                                "voice",
-                                "none"
+                            "type": "section",
+                            "id": "deviceSettings",
+                            "title": "设备信息与更多",
+                            "melodyPresentation": "link",
+                            "linkTarget": "device",
+                            "children": [
+                                {
+                                    "type": "value",
+                                    "state": "device.modelId"
+                                },
+                                {
+                                    "type": "value",
+                                    "state": "device.colorway"
+                                },
+                                {
+                                    "type": "button",
+                                    "action": "device.refreshAll",
+                                    "label": "刷新全部状态"
+                                }
                             ]
                         }
                     ]

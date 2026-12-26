@@ -91,19 +91,6 @@
                 "deep": "深度"
             }
         },
-        "available.modeLevel": {
-            "type": "boolean",
-            "displayName": "支持档位调节",
-            "default": false
-        },
-        "anc.windNoise": {
-            "type": "boolean",
-            "displayName": "防风噪"
-        },
-        "audio.lowLatency": {
-            "type": "boolean",
-            "displayName": "低延迟模式"
-        },
         "available.eq": {
             "type": "boolean",
             "displayName": "已读取音效状态",
@@ -119,6 +106,19 @@
                 "vocal": "清晰人声",
                 "custom": "自定义"
             }
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
+        },
+        "anc.windNoise": {
+            "type": "boolean",
+            "displayName": "防风噪"
         }
     },
     "actions": {
@@ -137,24 +137,6 @@
                 }
             ]
         },
-        "anc.setWindNoise": {
-            "displayName": "防风噪",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
-        "audio.setLowLatency": {
-            "displayName": "低延迟模式",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
         "eq.setPreset": {
             "displayName": "音效预设",
             "parameters": [
@@ -170,6 +152,24 @@
                     }
                 }
             ]
+        },
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "anc.setWindNoise": {
+            "displayName": "防风噪",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
         }
     },
     "ui": {
@@ -177,10 +177,8 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "deviceSettings",
-                    "title": "设备与降噪设置",
-                    "melodyPresentation": "link",
-                    "linkTarget": "device",
+                    "id": "soundAndAnc",
+                    "title": "降噪与音效",
                     "children": [
                         {
                             "type": "segmented",
@@ -191,43 +189,8 @@
                                 "light",
                                 "balanced",
                                 "deep"
-                            ],
-                            "visibleWhen": {
-                                "state": "available.ancLevel"
-                            }
+                            ]
                         },
-                        {
-                            "type": "switch",
-                            "state": "anc.windNoise",
-                            "action": "anc.setWindNoise"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "audio.lowLatency",
-                            "action": "audio.setLowLatency"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.modelId"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.colorway"
-                        },
-                        {
-                            "type": "button",
-                            "action": "device.refreshAll",
-                            "label": "刷新全部状态"
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "eqSettings",
-                    "title": "音效与均衡器",
-                    "melodyPresentation": "link",
-                    "linkTarget": "eq",
-                    "children": [
                         {
                             "type": "segmented",
                             "state": "eq.preset",
@@ -241,48 +204,96 @@
                             ]
                         },
                         {
-                            "type": "equalizer",
-                            "showCurve": true,
-                            "bands": [
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        },
+                        {
+                            "type": "section",
+                            "id": "customEq",
+                            "title": "10 段自定义均衡器",
+                            "melodyPresentation": "link",
+                            "linkTarget": "eq",
+                            "children": [
                                 {
-                                    "state": "eq.band0",
-                                    "action": "eq.setBand0"
+                                    "type": "equalizer",
+                                    "showCurve": true,
+                                    "bands": [
+                                        {
+                                            "state": "eq.band0",
+                                            "action": "eq.setBand0"
+                                        },
+                                        {
+                                            "state": "eq.band1",
+                                            "action": "eq.setBand1"
+                                        },
+                                        {
+                                            "state": "eq.band2",
+                                            "action": "eq.setBand2"
+                                        },
+                                        {
+                                            "state": "eq.band3",
+                                            "action": "eq.setBand3"
+                                        },
+                                        {
+                                            "state": "eq.band4",
+                                            "action": "eq.setBand4"
+                                        },
+                                        {
+                                            "state": "eq.band5",
+                                            "action": "eq.setBand5"
+                                        },
+                                        {
+                                            "state": "eq.band6",
+                                            "action": "eq.setBand6"
+                                        },
+                                        {
+                                            "state": "eq.band7",
+                                            "action": "eq.setBand7"
+                                        },
+                                        {
+                                            "state": "eq.band8",
+                                            "action": "eq.setBand8"
+                                        },
+                                        {
+                                            "state": "eq.band9",
+                                            "action": "eq.setBand9"
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "controlsAndDevice",
+                    "title": "设备与更多",
+                    "children": [
+                        {
+                            "type": "section",
+                            "id": "deviceSettings",
+                            "title": "防风噪与设备信息",
+                            "melodyPresentation": "link",
+                            "linkTarget": "device",
+                            "children": [
+                                {
+                                    "type": "switch",
+                                    "state": "anc.windNoise",
+                                    "action": "anc.setWindNoise"
                                 },
                                 {
-                                    "state": "eq.band1",
-                                    "action": "eq.setBand1"
+                                    "type": "value",
+                                    "state": "device.modelId"
                                 },
                                 {
-                                    "state": "eq.band2",
-                                    "action": "eq.setBand2"
+                                    "type": "value",
+                                    "state": "device.colorway"
                                 },
                                 {
-                                    "state": "eq.band3",
-                                    "action": "eq.setBand3"
-                                },
-                                {
-                                    "state": "eq.band4",
-                                    "action": "eq.setBand4"
-                                },
-                                {
-                                    "state": "eq.band5",
-                                    "action": "eq.setBand5"
-                                },
-                                {
-                                    "state": "eq.band6",
-                                    "action": "eq.setBand6"
-                                },
-                                {
-                                    "state": "eq.band7",
-                                    "action": "eq.setBand7"
-                                },
-                                {
-                                    "state": "eq.band8",
-                                    "action": "eq.setBand8"
-                                },
-                                {
-                                    "state": "eq.band9",
-                                    "action": "eq.setBand9"
+                                    "type": "button",
+                                    "action": "device.refreshAll",
+                                    "label": "刷新全部状态"
                                 }
                             ]
                         }

@@ -94,30 +94,6 @@
         "productType": 4
     },
     "states": {
-        "wear.autoPause": {
-            "type": "boolean",
-            "displayName": "佩戴检测"
-        },
-        "audio.lowLatency": {
-            "type": "boolean",
-            "displayName": "低延迟模式"
-        },
-        "audio.adaptiveVolume": {
-            "type": "boolean",
-            "displayName": "自适应音量"
-        },
-        "audio.noisyVolumeBoost": {
-            "type": "boolean",
-            "displayName": "嘈杂环境大音量"
-        },
-        "device.dropReminder": {
-            "type": "boolean",
-            "displayName": "掉落提醒"
-        },
-        "device.caseSound": {
-            "type": "boolean",
-            "displayName": "充电盒提示音"
-        },
         "available.eq": {
             "type": "boolean",
             "displayName": "已读取音效状态",
@@ -157,6 +133,34 @@
                 "cinema": "电影院",
                 "concert_hall": "音乐厅"
             }
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "audio.adaptiveVolume": {
+            "type": "boolean",
+            "displayName": "自适应音量"
+        },
+        "audio.noisyVolumeBoost": {
+            "type": "boolean",
+            "displayName": "嘈杂环境大音量"
+        },
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
+        },
+        "audio.multipoint": {
+            "type": "boolean",
+            "displayName": "音频连接自动切换"
+        },
+        "device.dropReminder": {
+            "type": "boolean",
+            "displayName": "掉落提醒"
+        },
+        "device.caseSound": {
+            "type": "boolean",
+            "displayName": "充电盒提示音"
         },
         "controls.leftDoubleTap": {
             "type": "enum",
@@ -235,67 +239,9 @@
                 "answer": "接听来电",
                 "reject": "拒接来电"
             }
-        },
-        "audio.multipoint": {
-            "type": "boolean",
-            "displayName": "音频连接自动切换"
         }
     },
     "actions": {
-        "wear.setAutoPause": {
-            "displayName": "佩戴检测",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
-        "audio.setLowLatency": {
-            "displayName": "低延迟模式",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
-        "audio.setAdaptiveVolume": {
-            "displayName": "自适应音量",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
-        "audio.setNoisyVolumeBoost": {
-            "displayName": "嘈杂环境大音量",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
-        "device.setDropReminder": {
-            "displayName": "掉落提醒",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
-        "device.setCaseSound": {
-            "displayName": "充电盒提示音",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
-        },
         "eq.setPreset": {
             "displayName": "音效预设",
             "parameters": [
@@ -337,6 +283,69 @@
                         "cinema": "电影院",
                         "concert_hall": "音乐厅"
                     }
+                }
+            ]
+        },
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setAdaptiveVolume": {
+            "displayName": "自适应音量",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setNoisyVolumeBoost": {
+            "displayName": "嘈杂环境大音量",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setMultipoint": {
+            "displayName": "音频连接自动切换",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "device.setDropReminder": {
+            "displayName": "掉落提醒",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "device.setCaseSound": {
+            "displayName": "充电盒提示音",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
                 }
             ]
         },
@@ -462,15 +471,6 @@
                     }
                 }
             ]
-        },
-        "audio.setMultipoint": {
-            "displayName": "音频连接自动切换",
-            "parameters": [
-                {
-                    "name": "enabled",
-                    "type": "boolean"
-                }
-            ]
         }
     },
     "ui": {
@@ -479,62 +479,8 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "deviceSettings",
-                    "title": "设备与降噪设置",
-                    "melodyPresentation": "link",
-                    "linkTarget": "device",
-                    "children": [
-                        {
-                            "type": "switch",
-                            "state": "wear.autoPause",
-                            "action": "wear.setAutoPause"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "audio.lowLatency",
-                            "action": "audio.setLowLatency"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "audio.adaptiveVolume",
-                            "action": "audio.setAdaptiveVolume"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "audio.noisyVolumeBoost",
-                            "action": "audio.setNoisyVolumeBoost"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "device.dropReminder",
-                            "action": "device.setDropReminder"
-                        },
-                        {
-                            "type": "switch",
-                            "state": "device.caseSound",
-                            "action": "device.setCaseSound"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.modelId"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.colorway"
-                        },
-                        {
-                            "type": "button",
-                            "action": "device.refreshAll",
-                            "label": "刷新全部状态"
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "eqSettings",
-                    "title": "音效与均衡器",
-                    "melodyPresentation": "link",
-                    "linkTarget": "eq",
+                    "id": "soundAndAnc",
+                    "title": "音效与空间音频",
                     "children": [
                         {
                             "type": "segmented",
@@ -546,10 +492,6 @@
                                 "treble",
                                 "vocal"
                             ]
-                        },
-                        {
-                            "type": "value",
-                            "state": "eq.preset"
                         },
                         {
                             "type": "segmented",
@@ -571,116 +513,173 @@
                                 "cinema",
                                 "concert_hall"
                             ]
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "gestureSettings",
-                    "title": "手势与头动控制",
-                    "melodyPresentation": "link",
-                    "linkTarget": "gestures",
-                    "children": [
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftDoubleTap",
-                            "action": "controls.setLeftDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "spatial",
-                                "voice",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightDoubleTap",
-                            "action": "controls.setRightDoubleTap",
-                            "options": [
-                                "play_pause",
-                                "next",
-                                "spatial",
-                                "voice",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftTripleTap",
-                            "action": "controls.setLeftTripleTap",
-                            "options": [
-                                "next",
-                                "prev",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightTripleTap",
-                            "action": "controls.setRightTripleTap",
-                            "options": [
-                                "next",
-                                "prev",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftSwipe",
-                            "action": "controls.setLeftSwipe",
-                            "options": [
-                                "volume",
-                                "none"
-                            ]
-                        },
-                        {
-                            "type": "segmented",
-                            "state": "controls.rightSwipe",
-                            "action": "controls.setRightSwipe",
-                            "options": [
-                                "volume",
-                                "none"
-                            ]
                         },
                         {
                             "type": "switch",
-                            "state": "controls.headMotion",
-                            "action": "controls.setHeadMotion"
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
                         },
                         {
-                            "type": "segmented",
-                            "state": "controls.headNod",
-                            "action": "controls.setHeadNod",
-                            "options": [
-                                "none",
-                                "answer",
-                                "reject"
-                            ]
+                            "type": "switch",
+                            "state": "audio.adaptiveVolume",
+                            "action": "audio.setAdaptiveVolume"
                         },
                         {
-                            "type": "segmented",
-                            "state": "controls.headShake",
-                            "action": "controls.setHeadShake",
-                            "options": [
-                                "none",
-                                "answer",
-                                "reject"
-                            ]
+                            "type": "switch",
+                            "state": "audio.noisyVolumeBoost",
+                            "action": "audio.setNoisyVolumeBoost"
                         }
                     ]
                 },
                 {
                     "type": "section",
-                    "id": "multipointSettings",
-                    "title": "多设备连接",
-                    "melodyPresentation": "link",
-                    "linkTarget": "multipoint",
+                    "id": "wearAndFeatures",
+                    "title": "佩戴与功能",
                     "children": [
+                        {
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        },
                         {
                             "type": "switch",
                             "state": "audio.multipoint",
                             "action": "audio.setMultipoint"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "device.dropReminder",
+                            "action": "device.setDropReminder"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "device.caseSound",
+                            "action": "device.setCaseSound"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "controlsAndDevice",
+                    "title": "操控与设备",
+                    "children": [
+                        {
+                            "type": "section",
+                            "id": "gestureSettings",
+                            "title": "按键与头动控制",
+                            "melodyPresentation": "link",
+                            "linkTarget": "gestures",
+                            "children": [
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftDoubleTap",
+                                    "action": "controls.setLeftDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "spatial",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightDoubleTap",
+                                    "action": "controls.setRightDoubleTap",
+                                    "options": [
+                                        "play_pause",
+                                        "next",
+                                        "spatial",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftTripleTap",
+                                    "action": "controls.setLeftTripleTap",
+                                    "options": [
+                                        "next",
+                                        "prev",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightTripleTap",
+                                    "action": "controls.setRightTripleTap",
+                                    "options": [
+                                        "next",
+                                        "prev",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftSwipe",
+                                    "action": "controls.setLeftSwipe",
+                                    "options": [
+                                        "volume",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightSwipe",
+                                    "action": "controls.setRightSwipe",
+                                    "options": [
+                                        "volume",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "switch",
+                                    "state": "controls.headMotion",
+                                    "action": "controls.setHeadMotion"
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.headNod",
+                                    "action": "controls.setHeadNod",
+                                    "options": [
+                                        "none",
+                                        "answer",
+                                        "reject"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.headShake",
+                                    "action": "controls.setHeadShake",
+                                    "options": [
+                                        "none",
+                                        "answer",
+                                        "reject"
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "type": "section",
+                            "id": "deviceSettings",
+                            "title": "设备信息与更多",
+                            "melodyPresentation": "link",
+                            "linkTarget": "device",
+                            "children": [
+                                {
+                                    "type": "value",
+                                    "state": "device.modelId"
+                                },
+                                {
+                                    "type": "value",
+                                    "state": "device.colorway"
+                                },
+                                {
+                                    "type": "button",
+                                    "action": "device.refreshAll",
+                                    "label": "刷新全部状态"
+                                }
+                            ]
                         }
                     ]
                 }

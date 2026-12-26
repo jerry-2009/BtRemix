@@ -145,60 +145,67 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "deviceSettings",
-                    "title": "设备与降噪设置",
-                    "melodyPresentation": "link",
-                    "linkTarget": "device",
+                    "id": "controlsAndDevice",
+                    "title": "操控与设备",
                     "children": [
                         {
-                            "type": "slider",
-                            "state": "ancLevel",
-                            "action": "anc.setLevel"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.modelId"
-                        },
-                        {
-                            "type": "value",
-                            "state": "device.colorway"
-                        },
-                        {
-                            "type": "button",
-                            "action": "device.refreshAll",
-                            "label": "刷新全部状态"
-                        }
-                    ]
-                },
-                {
-                    "type": "section",
-                    "id": "gestureSettings",
-                    "title": "手势与头动控制",
-                    "melodyPresentation": "link",
-                    "linkTarget": "gestures",
-                    "children": [
-                        {
-                            "type": "segmented",
-                            "state": "controls.leftDoubleTap",
-                            "action": "controls.setLeftDoubleTap",
-                            "options": [
-                                "next",
-                                "play_pause",
-                                "anc",
-                                "voice",
-                                "none"
+                            "type": "section",
+                            "id": "gestureSettings",
+                            "title": "按键与手势控制",
+                            "melodyPresentation": "link",
+                            "linkTarget": "gestures",
+                            "children": [
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.leftDoubleTap",
+                                    "action": "controls.setLeftDoubleTap",
+                                    "options": [
+                                        "next",
+                                        "play_pause",
+                                        "anc",
+                                        "voice",
+                                        "none"
+                                    ]
+                                },
+                                {
+                                    "type": "segmented",
+                                    "state": "controls.rightDoubleTap",
+                                    "action": "controls.setRightDoubleTap",
+                                    "options": [
+                                        "next",
+                                        "play_pause",
+                                        "anc",
+                                        "voice",
+                                        "none"
+                                    ]
+                                }
                             ]
                         },
                         {
-                            "type": "segmented",
-                            "state": "controls.rightDoubleTap",
-                            "action": "controls.setRightDoubleTap",
-                            "options": [
-                                "next",
-                                "play_pause",
-                                "anc",
-                                "voice",
-                                "none"
+                            "type": "section",
+                            "id": "deviceSettings",
+                            "title": "降噪方向盘与设备信息",
+                            "melodyPresentation": "link",
+                            "linkTarget": "device",
+                            "children": [
+                                {
+                                    "type": "slider",
+                                    "state": "ancLevel",
+                                    "action": "anc.setLevel"
+                                },
+                                {
+                                    "type": "value",
+                                    "state": "device.modelId"
+                                },
+                                {
+                                    "type": "value",
+                                    "state": "device.colorway"
+                                },
+                                {
+                                    "type": "button",
+                                    "action": "device.refreshAll",
+                                    "label": "刷新全部状态"
+                                }
                             ]
                         }
                     ]

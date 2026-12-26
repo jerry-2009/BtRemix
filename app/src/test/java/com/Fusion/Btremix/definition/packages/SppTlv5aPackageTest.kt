@@ -7,6 +7,7 @@ import com.Fusion.Btremix.definition.api.UiNode
 import com.Fusion.Btremix.definition.api.effectiveEnumValues
 import com.Fusion.Btremix.definition.json.JsonParser
 import com.Fusion.Btremix.definition.json.JsonValue
+import com.Fusion.Btremix.melody.api.MelodyPanelRowKind
 import com.Fusion.Btremix.melody.api.MelodyProviderMerge
 import com.Fusion.Btremix.melody.config.MelodyManagedDevice
 import com.Fusion.Btremix.melody.projection.MelodyProjectionBuilder
@@ -121,7 +122,7 @@ class SppTlv5aPackageTest {
     fun couiHalfSheetLinkTargetsAreUniqueAndValidPerModel() {
         val allowedTargets = setOf("device", "eq", "gestures", "multipoint")
         for (model in models) {
-            val linkSections = model.effectiveUi.children.filterIsInstance<UiNode.Section>()
+            val linkSections = collectSections(model.effectiveUi.children)
                 .filter { it.melodyPresentation == MelodySectionPresentation.LINK }
             val targets = linkSections.map { it.linkTarget }
             assertEquals(model.id, targets.size, targets.toSet().size)
@@ -138,7 +139,7 @@ class SppTlv5aPackageTest {
             "huawei.pro5", "huawei.7i", "huawei.7", "huawei.freearc",
         )
         for (model in models) {
-            val eqSection = model.effectiveUi.children.filterIsInstance<UiNode.Section>()
+            val eqSection = collectSections(model.effectiveUi.children)
                 .firstOrNull { it.linkTarget == "eq" }
             val eqNodes = eqSection?.children?.filterIsInstance<UiNode.Equalizer>().orEmpty()
             if (model.id in expectedCustomEq) {
@@ -149,6 +150,84 @@ class SppTlv5aPackageTest {
                 assertTrue(model.id, eq.bands.all { it.state in model.states && it.action in model.actions })
             } else {
                 assertTrue(model.id, eqNodes.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun melodyPanelProjectsInlineControlsAcrossMultipleGroupsAndRoutesComplexControlsToCoui() {
+        val threeGroupIds = setOf(
+            "huawei.4", "huawei.4e", "huawei.5", "huawei.5i", "huawei.6", "huawei.6i",
+            "huawei.pro2", "huawei.pro3", "huawei.pro5", "huawei.7i", "huawei.7",
+            "huawei.clip2", "huawei.clip2.collector",
+        )
+        val twoGroupIds = setOf("huawei.se4anc", "huawei.freearc", "huawei.eyewear2")
+
+        for (model in models) {
+            val groups = MelodyProviderMerge.panelOf(project(model), model.id)?.groups.orEmpty()
+            val allRows = groups.flatMap { it.rows }
+
+            // No raw slider row may leak into Melody (e.g. FreeBuds 3 9-level dial opens in COUI).
+            assertTrue("${model.id} leaked SLIDER row", allRows.none { it.kind == MelodyPanelRowKind.SLIDER })
+
+            when (model.id) {
+                in threeGroupIds -> {
+                    assertEquals(model.id, 3, groups.size)
+                    assertTrue("${model.id} titles=${groups.map { it.title }}", groups.none { it.title == "高级功能" })
+                }
+                in twoGroupIds -> {
+                    assertEquals(model.id, 2, groups.size)
+                    assertTrue("${model.id} titles=${groups.map { it.title }}", groups.none { it.title == "高级功能" })
+                }
+            }
+        }
+
+        val pro5 = models.first { it.id == "huawei.pro5" }
+        val pro5Groups = MelodyProviderMerge.panelOf(project(pro5), pro5.id)!!.groups
+        assertEquals(listOf("降噪与音效", "佩戴与功能", "操控与设备"), pro5Groups.map { it.title })
+        assertEquals(MelodyPanelRowKind.SEGMENTED, pro5Groups[0].rows.first { it.state == "ancLevel" }.kind)
+        assertEquals(MelodyPanelRowKind.SEGMENTED, pro5Groups[0].rows.first { it.state == "eq.preset" }.kind)
+        assertEquals(MelodyPanelRowKind.SEGMENTED, pro5Groups[0].rows.first { it.state == "audio.spatial" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[0].rows.first { it.state == "audio.upscaling" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[0].rows.first { it.state == "audio.lowLatency" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[0].rows.first { it.state == "audio.adaptiveVolume" }.kind)
+        assertTrue(pro5Groups[0].rows.any { it.kind == MelodyPanelRowKind.LINK && it.target == "eq" })
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[1].rows.first { it.state == "wear.autoPause" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[1].rows.first { it.state == "audio.multipoint" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[1].rows.first { it.state == "device.caseSound" }.kind)
+        assertEquals(MelodyPanelRowKind.SEGMENTED, pro5Groups[1].rows.first { it.state == "device.earTipMaterial" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[1].rows.first { it.state == "controls.voiceControl" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, pro5Groups[1].rows.first { it.state == "controls.headMotion" }.kind)
+        assertEquals(
+            listOf("gestures", "device"),
+            pro5Groups[2].rows.filter { it.kind == MelodyPanelRowKind.LINK }.map { it.target },
+        )
+
+        val clip2 = models.first { it.id == "huawei.clip2" }
+        val clip2Groups = MelodyProviderMerge.panelOf(project(clip2), clip2.id)!!.groups
+        assertEquals(listOf("音效与空间音频", "佩戴与功能", "操控与设备"), clip2Groups.map { it.title })
+        assertEquals(MelodyPanelRowKind.SEGMENTED, clip2Groups[0].rows.first { it.state == "eq.preset" }.kind)
+        assertEquals(MelodyPanelRowKind.SEGMENTED, clip2Groups[0].rows.first { it.state == "audio.spatial" }.kind)
+        assertEquals(MelodyPanelRowKind.SEGMENTED, clip2Groups[0].rows.first { it.state == "audio.spatialScene" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, clip2Groups[0].rows.first { it.state == "audio.lowLatency" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, clip2Groups[0].rows.first { it.state == "audio.noisyVolumeBoost" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, clip2Groups[1].rows.first { it.state == "wear.autoPause" }.kind)
+        assertEquals(MelodyPanelRowKind.SWITCH, clip2Groups[1].rows.first { it.state == "device.dropReminder" }.kind)
+        assertEquals(
+            listOf("gestures", "device"),
+            clip2Groups[2].rows.filter { it.kind == MelodyPanelRowKind.LINK }.map { it.target },
+        )
+    }
+
+    private fun collectSections(nodes: List<UiNode>): List<UiNode.Section> = buildList {
+        for (node in nodes) {
+            when (node) {
+                is UiNode.Section -> {
+                    add(node)
+                    addAll(collectSections(node.children))
+                }
+                is UiNode.Column -> addAll(collectSections(node.children))
+                else -> Unit
             }
         }
     }
