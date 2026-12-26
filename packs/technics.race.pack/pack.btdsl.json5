@@ -1,9 +1,9 @@
 {
     "id": "technics.race.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Technics EAH-AZ",
     "author": "FusionBT",
-    "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。 需 technics.race.driver。",
+    "description": "RACE 组件电量、三态控制与降噪/环境声等级滑块（COUI 半屏）。AZ70 兼容 EAH-AZ70W，AZ80 以外为家族参考。 需 technics.race.driver。",
     "devices": [
         {
             "source": "devices/technics.az80/device.btdsl.json5"

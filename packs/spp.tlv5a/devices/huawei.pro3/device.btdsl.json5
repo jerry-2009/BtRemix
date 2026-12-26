@@ -26,7 +26,8 @@
         },
         "config": {
             "honor": false,
-            "modes": 3
+            "modes": 3,
+            "pro3Level": true
         },
         "caps": [
             "battery",
@@ -34,5 +35,114 @@
             "anc"
         ],
         "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+    },
+    "states": {
+        "available.ancLevel": {
+            "type": "boolean",
+            "displayName": "已读取降噪档位",
+            "default": false
+        },
+        "available.ambientLevel": {
+            "type": "boolean",
+            "displayName": "已读取透传档位",
+            "default": false
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
+        },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪档位",
+            "enumValues": {
+                "normal": "均衡",
+                "comfort": "舒适",
+                "ultra": "超强",
+                "dynamic": "动态"
+            }
+        },
+        "anc.ambientLevel": {
+            "type": "enum",
+            "displayName": "透传档位",
+            "enumValues": {
+                "voice_boost": "人声增强",
+                "normal": "均衡"
+            }
+        }
+    },
+    "actions": {
+        "anc.setLevel": {
+            "displayName": "降噪档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "normal": "均衡",
+                        "comfort": "舒适",
+                        "ultra": "超强",
+                        "dynamic": "动态"
+                    }
+                }
+            ]
+        },
+        "anc.setAmbientLevel": {
+            "displayName": "透传档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "voice_boost": "人声增强",
+                        "normal": "均衡"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "ancLevels",
+                    "title": "降噪与透传档位",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "visibleWhen": {
+                        "state": "available.modeLevel"
+                    },
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel",
+                            "visibleWhen": {
+                                "state": "available.ancLevel"
+                            },
+                            "options": [
+                                "normal",
+                                "comfort",
+                                "ultra",
+                                "dynamic"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "anc.ambientLevel",
+                            "action": "anc.setAmbientLevel",
+                            "visibleWhen": {
+                                "state": "available.ambientLevel"
+                            },
+                            "options": [
+                                "voice_boost",
+                                "normal"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
     }
 }

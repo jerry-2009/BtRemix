@@ -27,7 +27,8 @@
         "config": {
             "slot": 16,
             "plain": false,
-            "game": false
+            "game": false,
+            "readback": false
         },
         "caps": [
             "battery",

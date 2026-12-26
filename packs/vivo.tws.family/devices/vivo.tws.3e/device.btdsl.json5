@@ -13,9 +13,17 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^vivo[ _-]*TWS[ _-]*3e$",
+                "value": "(?i)^vivo[ _-]*TWS[ _-]*3[ _-]*e$",
                 "priority": 140
             }
-        ]
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00000837-d102-11e1-9b23-00025b00a5a5",
+            "bonded": true,
+            "fallbackChannels": [
+                13
+            ]
+        }
     }
 }

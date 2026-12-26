@@ -1,8 +1,8 @@
 {
     "$extends": "../../_templates/base.btdsl.json5",
     "$mixins": [
-        "../../_templates/battery.btdsl.json5",
-        "../../_templates/melody.btdsl.json5",
+        "../../_templates/battery-dual.btdsl.json5",
+        "../../_templates/melody-dual.btdsl.json5",
         "../../_templates/anc3.btdsl.json5"
     ],
     "$params": {
@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:MOONDROP *Robin|(?:MOONDROP *)?Robin['’]?s *Earphones)$",
+                "value": "(?i)^(?:(?:MOONDROP|水月雨)[ _-]*Robin|水月雨[ _-]*知更鸟|(?:(?:MOONDROP|水月雨)[ _-]*)?Robin['’]?s[ _-]*Earphones)$",
                 "priority": 140
             }
         ],

@@ -4,7 +4,7 @@
         "displayName": "$model",
         "schemaVersion": 7,
         "runtimeApi": 3,
-        "deviceType": "earbuds",
+        "deviceType": "$deviceType",
         "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。 需 sennheiser.gaia.driver。",
         "capabilities": "$caps",
         "requires": [

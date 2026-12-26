@@ -1,6 +1,6 @@
 {
     "id": "flo.s2.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Flo S2 / OpenPro S2",
     "author": "FusionBT",
     "description": "整机电量、充电与标准、游泳、人声、增强四档音效。 需 flo.s2.driver。",

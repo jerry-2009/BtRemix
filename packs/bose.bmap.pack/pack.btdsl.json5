@@ -1,9 +1,9 @@
 {
     "id": "bose.bmap.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Bose QuietComfort / NC 700",
     "author": "FusionBT",
-    "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。 需 bose.bmap.driver。",
+    "description": "BMAP 产品 ID 确认后读取电量，QC35 含风噪归降噪，700 支持三态，Ultra 与 QC Headphones 兼容沉浸/风噪模式。 需 bose.bmap.driver。",
     "devices": [
         {
             "source": "devices/bose.p400c/device.btdsl.json5"

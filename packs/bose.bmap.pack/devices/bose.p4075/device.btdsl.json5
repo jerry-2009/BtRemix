@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:Bose *)?(?:QuietComfort|QC) *Headphones$",
+                "value": "(?i)^(?:Bose[ _-]*)?(?:QuietComfort|QC)(?:[ _-]*Headphones)?$",
                 "priority": 140
             }
         ],
@@ -31,7 +31,8 @@
         "config": {
             "product": 16501,
             "dialect": "audio",
-            "tws": false
+            "tws": false,
+            "modeConfig": true
         },
         "caps": [
             "battery",

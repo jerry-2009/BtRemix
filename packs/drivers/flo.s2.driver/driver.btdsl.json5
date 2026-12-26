@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "flo.s2.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Flo S2 Sport",
     "author": "FusionBT",
-    "description": "整机电量、充电与标准、游泳、人声、增强四档音效。",
+    "description": "整机电量、充电与标准、游泳、人声、增强四档音效。CRC 失败逐字节重同步，音效写入含 300ms 兜底回读。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

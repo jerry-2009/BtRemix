@@ -31,7 +31,7 @@
       },
       {
         type: "nameRegex",
-        value: "(?i)(space[\\s_-]*travel[\\s_-]*2|nekocake|pill|ultrasonic|robin|moca)",
+        value: "(?i)(space[\\s_-]*travel[\\s_-]*2|nekocake|ultrasonic|moca)",
         priority: 60,
       },
     ],

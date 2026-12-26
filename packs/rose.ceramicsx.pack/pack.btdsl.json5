@@ -1,9 +1,9 @@
 {
     "id": "rose.ceramicsx.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "ROSE Ceramics X",
     "author": "FusionBT",
-    "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。 需 rose.ceramicsx.driver。",
+    "description": "支持 FDB3 伴随 BLE 匹配（CERAMICS X BLE / 0x8418）与手动绑定。三态声音模式（抗风噪归入降噪），无私有电量读取。 需 rose.ceramicsx.driver。",
     "devices": [
         {
             "source": "devices/rose.ceramicsx/device.btdsl.json5"

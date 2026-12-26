@@ -17,28 +17,23 @@
             }
         ],
         "transport": {
-            "type": "dual",
-            "mode": "concurrent",
-            "requiredChannels": [
-                "mode",
-                "battery"
-            ],
+            "type": "gatt",
+            "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+            "mtu": 64,
             "channels": {
                 "mode": {
                     "type": "gatt",
                     "service": "0000fff0-0000-1000-8000-00805f9b34fb",
                     "writeCharacteristic": "0000ffa1-0000-1000-8000-00805f9b34fb",
                     "notifyCharacteristic": "0000ffa1-0000-1000-8000-00805f9b34fb",
-                    "withResponse": true,
-                    "mtu": 64
+                    "withResponse": true
                 },
                 "battery": {
                     "type": "gatt",
                     "service": "0000fff0-0000-1000-8000-00805f9b34fb",
                     "writeCharacteristic": "00002a19-0000-1000-8000-00805f9b34fb",
                     "notifyCharacteristic": "00002a19-0000-1000-8000-00805f9b34fb",
-                    "withResponse": true,
-                    "mtu": 64
+                    "withResponse": true
                 }
             }
         },

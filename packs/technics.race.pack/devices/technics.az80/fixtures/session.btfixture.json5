@@ -15,14 +15,26 @@
                     "hex": "05 5A 03 00 D6 0C 00"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "05 5A 03 00 D6 0C 01"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "05 5A 02 00 40 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
                 },
                 {
                     "op": "assertTx",
@@ -141,6 +153,119 @@
                     "op": "assertState",
                     "key": "ancMode",
                     "equals": "anc"
+                }
+            ]
+        },
+        {
+            "name": "preserve-levels-and-slider-write",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 03 00 D6 0C 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "05 5b 05 00 d6 0c 00 00 41"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 65
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 360
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 03 00 D6 0C 01"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 40 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 0A 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "05 5b 06 00 0a 00 00 00 46 1e"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancLevel",
+                    "equals": 70
+                },
+                {
+                    "op": "assertState",
+                    "key": "anc.ambientLevel",
+                    "equals": 30
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setLevel",
+                    "params": {
+                        "value": 80
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 03 00 68 00 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 05 00 0B 00 01 50 1E"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 04 00 39 00 20 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "05 5A 02 00 0A 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "05 5b 06 00 0a 00 00 01 50 1e"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancLevel",
+                    "equals": 80
                 }
             ]
         }

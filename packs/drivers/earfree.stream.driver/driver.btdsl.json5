@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "earfree.stream.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "EARFREE / StarRing",
     "author": "FusionBT",
-    "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。",
+    "description": "08 EE 协议组件电量与三态降噪（抗风噪归入降噪），校验失败逐字节重同步，写入等待设备回报。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

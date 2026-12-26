@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:Bose *)?(?:QuietComfort|QC) *Ultra *Earbuds$",
+                "value": "(?i)^(?:Bose[ _-]*)?(?:QuietComfort|QC)[ _-]*Ultra[ _-]*Earbuds$",
                 "priority": 140
             }
         ],
@@ -31,7 +31,11 @@
         "config": {
             "product": 16498,
             "dialect": "audio",
-            "tws": true
+            "tws": true,
+            "extraAnc": [
+                2,
+                3
+            ]
         },
         "caps": [
             "battery",

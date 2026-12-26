@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:Bose *)?(?:QuietComfort|QC) *35 *II$",
+                "value": "(?i)^(?:Bose[ _-]*)?(?:QuietComfort|QC)[ _-]*35[ _-]*(?:II|2|Series[ _-]*II)$",
                 "priority": 140
             }
         ],

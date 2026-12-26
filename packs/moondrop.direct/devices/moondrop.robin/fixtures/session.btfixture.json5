@@ -30,7 +30,7 @@
                 {
                     "op": "rx",
                     "channel": "default",
-                    "hex": "ff 04 00 01 00 1d 11 03 00"
+                    "hex": "ff 04 00 04 00 1d 11 03 00 01 00 00"
                 },
                 {
                     "op": "assertTx",

@@ -1,9 +1,9 @@
 {
     "id": "moondrop.direct",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "水月雨 SPP 五款",
     "author": "FusionBT",
-    "description": "需 moondrop.gaia.driver 1.6.0。PILL 与 ZZZ 仅左右电量，Robin、Pudding、MIRAGE 支持三态。",
+    "description": "需 moondrop.gaia.driver 1.6.1。PILL 与 ZZZ 仅左右电量，Robin、Pudding、MIRAGE 支持三态。",
     "devices": [
         {
             "source": "devices/moondrop.robin/device.btdsl.json5"

@@ -1,9 +1,9 @@
 {
     "id": "vivo.tws.family",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "vivo / iQOO TWS 合集",
     "author": "FusionBT",
-    "description": "19 款零售型号，需 vivo.gaia.driver。按响应读取电量和开放降噪。Air3 Pro 与 3e 各用独立配置，其余为 v4 兼容性尝试，待真机验证。",
+    "description": "19 款零售型号，需 vivo.gaia.driver。TWS 3e 含通道 13 回退，6 款半入耳无降噪机型仅开放电量，其余按响应读取电量和降噪。",
     "devices": [
         {
             "source": "devices/vivo.tws.air3.pro/device.btdsl.json5"

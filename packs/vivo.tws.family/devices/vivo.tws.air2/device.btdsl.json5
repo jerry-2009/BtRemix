@@ -2,8 +2,7 @@
     "$extends": "../../_templates/base.btdsl.json5",
     "$mixins": [
         "../../_templates/battery.btdsl.json5",
-        "../../_templates/melody.btdsl.json5",
-        "../../_templates/anc.btdsl.json5"
+        "../../_templates/melody.btdsl.json5"
     ],
     "$params": {
         "id": "vivo.tws.air2",
@@ -13,9 +12,13 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^vivo[ _-]*TWS[ _-]*Air2(?:00)?$",
+                "value": "(?i)^vivo[ _-]*TWS[ _-]*Air[ _-]*2(?:00)?$",
                 "priority": 140
             }
+        ],
+        "caps": [
+            "battery",
+            "spatial"
         ]
     }
 }

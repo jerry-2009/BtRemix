@@ -5,7 +5,7 @@
         "schemaVersion": 7,
         "runtimeApi": 3,
         "deviceType": "earbuds",
-        "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
+        "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。 需 qcy.c50s.driver。",
         "capabilities": "$caps",
         "requires": [
             "driver.sandbox.v1"

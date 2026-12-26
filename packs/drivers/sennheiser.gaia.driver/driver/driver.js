@@ -4,10 +4,17 @@
     const { transport, timers, state, runtime, action } = btremix;
     // SennheiserGaiaWireCodec: 001D core version then 0495 telemetry.
     const header = 8;
+    const maxPayloadLen = 512;
+    const retryDelays = [150, 300, 500];
     const master = btremix.config.master;
     const codes = { off: 0, anc: 1, ambient: 2 };
-    let started, anc, ambient, wind, received;
-    function packet(cmd, ...p) { send([255, 3, 0, p.length, 4, 149, cmd >> 8, cmd & 255, ...p]); }
+    let started = false, anc, ambient, wind, received = 0;
+    let buffer = [], pending = null, readbackTimer = null, init = null, ready = false, enabled = false;
+
+    function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
+    function packet(cmd, ...p) {
+        send([255, 3, (p.length >> 8) & 255, p.length & 255, 4, 149, cmd >> 8, cmd & 255, ...p]);
+    }
     function battery() { packet(0x0603); }
     function noise() {
         received = 0;
@@ -16,30 +23,62 @@
         if (master) packet(0x1a01);
     }
     function write(value) {
+        const cmds = [];
         if (master) {
-            if (!value) packet(0x1a04, 0);
-            else {
-                if (!anc) packet(0x1a04, 1);
-                if (value === 2) packet(0x1804, 1);
-                else {
-                    if (anc && ambient) packet(0x1804, 0);
-                    if (wind) packet(0x1a00, 1, 0);
+            if (!value) {
+                cmds.push([0x1a04, 0]);
+            } else {
+                if (!anc) cmds.push([0x1a04, 1]);
+                if (value === 2) {
+                    if (!anc || !ambient) cmds.push([0x1804, 1]);
+                } else {
+                    if (anc && ambient) cmds.push([0x1804, 0]);
+                    if (wind) cmds.push([0x1a00, 1, 0]);
                 }
+                if (!cmds.length) cmds.push([value === 2 ? 0x1804 : 0x1a04, 1]);
             }
-        } else if (value === 2) {
-            packet(0x1804, 1);
-            packet(0x1a04, 0);
         } else {
-            packet(0x1a04, value);
-            packet(0x1804, 0);
+            const wantAnc = value === 1 ? 1 : 0;
+            const wantAmb = value === 2 ? 1 : 0;
+            if (anc !== wantAnc) cmds.push([0x1a04, wantAnc]);
+            if (ambient !== wantAmb) cmds.push([0x1804, wantAmb]);
+            if (!cmds.length) cmds.push([value === 2 ? 0x1804 : 0x1a04, value === 0 ? 0 : 1]);
+        }
+        cmds.forEach(([cmd, ...args]) => packet(cmd, ...args));
+    }
+
+    function clearReadback() {
+        if (readbackTimer != null) {
+            timers.clearTimeout(readbackTimer);
+            readbackTimer = null;
         }
     }
-    function frameSize(b, i) {
-        return b[i] === 255 && b[i + 1] === 3 && !b[i + 2] ? header + b[i + 3] : 0;
+
+    function scheduleReadback(step) {
+        clearReadback();
+        if (step >= retryDelays.length || !pending || pending.cmd !== "noise") return;
+        readbackTimer = timers.setTimeout(retryDelays[step], () => {
+            readbackTimer = null;
+            if (!pending || pending.cmd !== "noise") return;
+            noise();
+            scheduleReadback(step + 1);
+        });
     }
+
+    function frameSize(b, i) {
+        if (b[i] !== 255 || b[i + 1] !== 3) return 0;
+        const len = (b[i + 2] << 8) | b[i + 3];
+        return len <= maxPayloadLen ? header + len : 0;
+    }
+
     function decode(f) {
         const cmd = f[6] * 256 + f[7], vendor = f[4] * 256 + f[5], p = f.slice(8);
-        if (!started && vendor === 29 && cmd === 256 && p.length >= 2) {
+        if (!started && vendor === 29 && cmd === 256) {
+            if (p.length !== 2 || p[0] !== 3) {
+                if (init != null) { timers.clearTimeout(init); init = null; }
+                runtime.failInit("unsupported_version", "GAIA 主版本非 v3");
+                return;
+            }
             started = true;
             battery();
             packet(7, 3);
@@ -54,7 +93,6 @@
             return;
         }
         const notify = (cmd & 128) !== 0;
-        if (notify && pending?.cmd === "noise") return;
         if ((cmd === 0x1b05 || cmd === 0x1a85) && p.length === 1 && p[0] <= 1) {
             anc = p[0];
             received |= 1;
@@ -62,21 +100,23 @@
             ambient = p[0];
             received |= 2;
         } else if (master && (cmd === 0x1b01 || cmd === 0x1a81) && p.length === 6) {
-            const i = [0, 2, 4].find(i => p[i] === 1);
-            if (i == null || p[i + 1] > 2) return;
-            wind = p[i + 1];
+            const matches = [0, 2, 4].filter(idx => p[idx] === 1);
+            if (matches.length !== 1 || p[matches[0] + 1] > 2) return;
+            wind = p[matches[0] + 1];
             received |= 4;
         } else return;
         if (received === (master ? 7 : 3)) {
             const mode = master && !anc ? "off" : ambient ? "ambient" : anc ? "anc" : "off";
             report("noise", mode, notify);
+        } else if (notify && pending?.cmd === "noise" && pending.target &&
+                   anc != null && ambient != null && (!master || wind != null)) {
+            const mode = master && !anc ? "off" : ambient ? "ambient" : anc ? "anc" : "off";
+            if (mode === pending.target) report("noise", mode, notify);
         }
     }
 
-    let buffer = [], pending, init, ready, enabled;
-    function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
-
     function finish(error) {
+        clearReadback();
         if (!pending) return;
         timers.clearTimeout(pending.timer);
         pending.resolve(error ? { ok: false, error } : { ok: true });
@@ -97,26 +137,28 @@
         if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
         return request("noise", () => {
             write(codes[mode]);
-            noise();
+            scheduleReadback(0);
         }, mode);
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) {
+            timers.clearTimeout(init);
+            init = null;
+        }
         finish("disconnect");
         buffer = [];
-        ready = enabled = false;
+        ready = enabled = started = false;
+        anc = ambient = wind = undefined;
+        received = 0;
     }
 
     transport.onDisconnected(reset);
     transport.onConnected(() => {
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
-        started = false;
         send([255, 3, 0, 0, 0, 29, 0, 0]);
-        {
-            state.set("available.anc", false);
-        }
+        state.set("available.anc", false);
     });
 
     function report(kind, data, notify) {
@@ -132,9 +174,10 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
-        if (!notify && pending?.cmd === kind) finish();
+        if (pending?.cmd === kind && (!notify || (pending.target && pending.target === data))) finish();
     }
 
     transport.onBytes("default", chunk => {
@@ -142,7 +185,7 @@
         let i = 0;
         while (buffer.length - i >= header) {
             const size = frameSize(buffer, i);
-            if (size < header || size > 1024) { i++; continue; }
+            if (size < header || size > header + maxPayloadLen) { i++; continue; }
             if (i + size > buffer.length) break;
             decode(buffer.slice(i, i + size));
             i += size;

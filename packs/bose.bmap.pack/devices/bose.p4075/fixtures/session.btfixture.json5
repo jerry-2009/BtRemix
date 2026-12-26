@@ -38,6 +38,11 @@
                     "hex": "1f 03 01 00"
                 },
                 {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 06 05 00"
+                },
+                {
                     "op": "rx",
                     "channel": "default",
                     "hex": "02 02 03 04 50 ff ff 00 1f 03 03 01 01"
@@ -63,6 +68,10 @@
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "1f 03 05 02 00 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
                 },
                 {
                     "op": "assertTx",
@@ -109,6 +118,62 @@
                     "op": "assertState",
                     "key": "ancMode",
                     "equals": "anc"
+                }
+            ]
+        },
+        {
+            "name": "prince-mode-config-index-2",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 01 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 03 03 03 40 75 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "02 02 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 06 05 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 03 03 01 02"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 06 03 2f 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0a 00 00 00 00"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "ambient"
                 }
             ]
         }

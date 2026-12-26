@@ -3,7 +3,8 @@
     "use strict";
     const { transport, timers, state, runtime, action } = btremix;
     // QcyWireCodec: validate the complete block list before emitting any state.
-    const header = 2;
+    const minFrameSize = 4;
+    const readbackDelayMs = 120;
     const codes = { off: 0, anc: 1, ambient: 3 };
     function battery() { send([255, 3, 254, 1, 47]); }
     function noise() { send([255, 3, 254, 1, 12]); }
@@ -21,7 +22,7 @@
         for (const [tag, p] of blocks) {
             if (tag === 12 && p.length === 1) {
                 report("noise", ["off", "anc", "anc", "ambient"][p[0]]);
-            } else if (tag === 47 && p.length === 3) {
+            } else if (tag === 47 && p.length >= 3) {
                 const data = {};
                 ["left", "right", "case"].forEach((part, i) => {
                     const value = p[i] & 127;
@@ -34,10 +35,18 @@
         }
     }
 
-    let buffer = [], pending, init, ready, enabled;
+    let buffer = [], pending = null, readbackTimer = null, init = null, ready = false, enabled = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
+    function clearReadback() {
+        if (readbackTimer != null) {
+            timers.clearTimeout(readbackTimer);
+            readbackTimer = null;
+        }
+    }
+
     function finish(error) {
+        clearReadback();
         if (!pending) return;
         timers.clearTimeout(pending.timer);
         pending.resolve(error ? { ok: false, error } : { ok: true });
@@ -58,12 +67,18 @@
         if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
         return request("noise", () => {
             write(codes[mode]);
-            noise();
+            readbackTimer = timers.setTimeout(readbackDelayMs, () => {
+                readbackTimer = null;
+                if (pending?.cmd === "noise") noise();
+            });
         }, mode);
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) {
+            timers.clearTimeout(init);
+            init = null;
+        }
         finish("disconnect");
         buffer = [];
         ready = enabled = false;
@@ -74,10 +89,8 @@
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
         battery();
-        {
-            state.set("available.anc", false);
-            noise();
-        }
+        state.set("available.anc", false);
+        noise();
     });
 
     function report(kind, data) {
@@ -93,6 +106,7 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();
@@ -101,9 +115,9 @@
     transport.onBytes("default", chunk => {
         buffer = buffer.concat(Array.from(chunk));
         let i = 0;
-        while (buffer.length - i >= header) {
+        while (buffer.length - i >= 2) {
             const size = frameSize(buffer, i);
-            if (size < header || size > 1024) { i++; continue; }
+            if (size < minFrameSize || size > 1024) { i++; continue; }
             if (i + size > buffer.length) break;
             decode(buffer.slice(i, i + size));
             i += size;

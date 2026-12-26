@@ -1,6 +1,6 @@
 {
     "id": "sennheiser.gaia.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Sennheiser MOMENTUM 4 / ACCENTUM",
     "author": "FusionBT",
     "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。 需 sennheiser.gaia.driver。",

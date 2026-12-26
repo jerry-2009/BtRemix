@@ -75,7 +75,7 @@
                 {
                     "op": "assertTx",
                     "channel": "default",
-                    "hex": "ff 04 00 01 00 1d 40 04 01"
+                    "hex": "ff 04 00 01 00 1d 40 04 04"
                 },
                 {
                     "op": "advanceTimeMs",
@@ -89,7 +89,7 @@
                 {
                     "op": "rx",
                     "channel": "default",
-                    "hex": "ff 04 00 01 00 1d 41 03 01"
+                    "hex": "ff 04 00 01 00 1d 41 03 04"
                 },
                 {
                     "op": "awaitAction",
@@ -121,6 +121,86 @@
                     "op": "assertState",
                     "key": "battery.left",
                     "equals": 80
+                }
+            ]
+        },
+        {
+            "name": "direct-spp-battery-retry-and-notify",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 01 00 00 00 0a 03 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 04 00 0a 83 00 00 04 03 01"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 00 00 1d 40 03"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 01 00 1d 41 03 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 02 00 1d 1a 01 01 02"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 06 00 1d 1b 01 01 00 02 41 03 ff"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 65
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 500
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 04 00 02 00 1d 1a 01 01 02"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 06 00 1d 1b 01 01 55 02 41 03 60"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 85
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 04 00 06 00 1d 1a 81 01 5a 02 46 03 62"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 90
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 98
                 }
             ]
         }

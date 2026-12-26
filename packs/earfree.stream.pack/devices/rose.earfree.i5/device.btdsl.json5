@@ -14,6 +14,11 @@
                 "type": "nameRegex",
                 "value": "(?i)^ROSE(?:SELSA)?[ _-]*EARF(?:REE|EEL)[ _-]*i5$",
                 "priority": 140
+            },
+            {
+                "type": "serviceUuid",
+                "value": "011bf5da-0000-1000-8000-00805f9b34fb",
+                "priority": 90
             }
         ],
         "transport": {

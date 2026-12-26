@@ -85,9 +85,8 @@
                     "hex": "ff 03 00 01 04 95 1a 04 01"
                 },
                 {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "ff 03 00 01 04 95 18 04 00"
+                    "op": "advanceTimeMs",
+                    "ms": 150
                 },
                 {
                     "op": "assertTx",

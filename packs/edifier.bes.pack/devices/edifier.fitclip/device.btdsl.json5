@@ -26,7 +26,8 @@
         "config": {
             "slot": 0,
             "plain": false,
-            "game": true
+            "game": true,
+            "readback": false
         },
         "caps": [
             "battery",
@@ -36,19 +37,19 @@
         "uuid": "edf00000-edfe-dfed-fedf-edfedfedfedf"
     },
     "states": {
-        "available.game": {
+        "available.lowLatency": {
             "type": "boolean",
-            "displayName": "已读取游戏状态",
+            "displayName": "已读取低延迟状态",
             "default": false
         },
-        "audio.game": {
+        "audio.lowLatency": {
             "type": "boolean",
-            "displayName": "游戏模式"
+            "displayName": "低延迟模式"
         }
     },
     "actions": {
-        "audio.setGame": {
-            "displayName": "游戏模式",
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
             "parameters": [
                 {
                     "name": "enabled",
@@ -64,13 +65,13 @@
                     "type": "section",
                     "title": "延迟",
                     "visibleWhen": {
-                        "state": "available.game"
+                        "state": "available.lowLatency"
                     },
                     "children": [
                         {
                             "type": "switch",
-                            "state": "audio.game",
-                            "action": "audio.setGame"
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
                         }
                     ]
                 }

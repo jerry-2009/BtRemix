@@ -5,23 +5,15 @@
         "schemaVersion": 7,
         "runtimeApi": 3,
         "deviceType": "earbuds",
-        "description": "19 款零售型号，需 vivo.gaia.driver。按响应读取电量和开放降噪。Air3 Pro 与 3e 各用独立配置，其余为 v4 兼容性尝试，待真机验证。",
-        "capabilities": [
-            "battery",
-            "anc",
-            "spatial"
-        ],
+        "description": "19 款零售型号，需 vivo.gaia.driver。TWS 3e 含通道 13 回退，6 款半入耳无降噪机型仅开放电量，其余按响应读取电量和降噪。",
+        "capabilities": "$caps",
         "requires": [
             "driver.sandbox.v1"
         ],
         "matchers": "$matchers"
     },
     "protocol": {
-        "transport": {
-            "type": "rfcomm",
-            "service": "00000837-d102-11e1-9b23-00025b00a5a5",
-            "bonded": true
-        }
+        "transport": "$transport"
     },
     "driverRef": {
         "id": "vivo.gaia.driver",
@@ -37,5 +29,17 @@
     "ui": {
         "title": "$model",
         "children": []
+    },
+    "$params": {
+        "caps": [
+            "battery",
+            "anc",
+            "spatial"
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00000837-d102-11e1-9b23-00025b00a5a5",
+            "bonded": true
+        }
     }
 }

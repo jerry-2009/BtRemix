@@ -1,9 +1,9 @@
 {
     "id": "nicehck.orig.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "NiceHCK YuanDao OriG in",
     "author": "FusionBT",
-    "description": "组件电量、降噪、关闭和通透，待真机验证。 需 nicehck.orig.driver。",
+    "description": "组件电量、降噪（抗风噪归入降噪）、关闭和通透，待真机验证。 需 nicehck.orig.driver。",
     "devices": [
         {
             "source": "devices/nicehck.orig/device.btdsl.json5"

@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:漫步者[・·]?)?花再[ _-]*Evo[ _-]*Pro$",
+                "value": "(?i)^(?:(?:漫步者[・· ]*)?花再|EDIFIER)[ _-]*Evo[ _-]*Pro$",
                 "priority": 140
             }
         ],
@@ -27,7 +27,8 @@
         "config": {
             "slot": 27,
             "plain": false,
-            "game": false
+            "game": false,
+            "readback": false
         },
         "caps": [
             "battery",

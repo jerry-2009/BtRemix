@@ -15,17 +15,21 @@
     }
 
     function frameSize(b, i) { return b[i] === 174 ? b[i + 3] + 6 : 0; }
+    function validCrc(b, i, size) {
+        const expected = b[i + size - 2] + b[i + size - 1] * 256;
+        return crc(b.slice(i, i + size - 2)) === expected;
+    }
+
     function decode(f) {
-        const n = f.length;
-        if (crc(f.slice(0, -2)) !== f[n - 2] + f[n - 1] * 256) return;
         if (f[1] === 103 && f[2] === 131 && f[3] === 1 && pending?.target) {
+            clearFallbackReadback();
             if (f[4]) finish("eq_error");
             else battery();
         }
         if (f[1] !== 102) return;
-        if (f[2] === 224 && f[3] === 2 && f[4] <= 100) {
-            const data = { "battery.left": f[4] };
-            if (f[5] <= 2) data["battery.leftCharging"] = f[5] === 1;
+        if (f[2] === 224 && f[3] >= 1) {
+            const data = { "battery.left": Math.min(100, f[4]) };
+            if (f[3] >= 2 && f[5] <= 2) data["battery.leftCharging"] = f[5] === 1;
             report("push", data);
         } else if (f[2] === 255 && f[3] === 72) {
             const percent = f[29] + f[30] * 256;
@@ -34,10 +38,18 @@
         }
     }
 
-    let buffer = [], pending, init, ready, enabled;
+    let buffer = [], pending = null, fallbackTimer = null, init = null, ready = false, enabled = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
+    function clearFallbackReadback() {
+        if (fallbackTimer != null) {
+            timers.clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+        }
+    }
+
     function finish(error) {
+        clearFallbackReadback();
         if (!pending) return;
         timers.clearTimeout(pending.timer);
         pending.resolve(error ? { ok: false, error } : { ok: true });
@@ -57,11 +69,15 @@
         if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
         return request("preset", () => {
             write(codes[mode]);
+            fallbackTimer = timers.setTimeout(300, () => {
+                fallbackTimer = null;
+                if (pending?.cmd === "preset") battery();
+            });
         }, mode);
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) { timers.clearTimeout(init); init = null; }
         finish("disconnect");
         buffer = [];
         ready = enabled = false;
@@ -72,9 +88,7 @@
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
         battery();
-        {
-            state.set("available.eq", false);
-        }
+        state.set("available.eq", false);
     });
 
     function report(kind, data) {
@@ -90,6 +104,7 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();
@@ -102,6 +117,7 @@
             const size = frameSize(buffer, i);
             if (size < header || size > 1024) { i++; continue; }
             if (i + size > buffer.length) break;
+            if (!validCrc(buffer, i, size)) { i++; continue; }
             decode(buffer.slice(i, i + size));
             i += size;
         }

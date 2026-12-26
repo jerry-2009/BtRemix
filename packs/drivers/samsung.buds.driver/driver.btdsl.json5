@@ -1,7 +1,7 @@
 {
     "driverFormat": 1,
     "id": "samsung.buds.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Galaxy Buds",
     "author": "FusionBT",
     "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。",

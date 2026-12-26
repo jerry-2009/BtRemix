@@ -7,10 +7,6 @@
             "max": 100,
             "unit": "%"
         },
-        "battery.leftCharging": {
-            "type": "boolean",
-            "displayName": "左耳充电中"
-        },
         "battery.right": {
             "type": "integer",
             "displayName": "右耳",
@@ -18,20 +14,12 @@
             "max": 100,
             "unit": "%"
         },
-        "battery.rightCharging": {
-            "type": "boolean",
-            "displayName": "右耳充电中"
-        },
         "battery.case": {
             "type": "integer",
             "displayName": "充电盒",
             "min": 0,
             "max": 100,
             "unit": "%"
-        },
-        "battery.caseCharging": {
-            "type": "boolean",
-            "displayName": "充电盒充电中"
         }
     },
     "actions": {},
@@ -48,33 +36,12 @@
                             "state": "battery.left"
                         },
                         {
-                            "type": "value",
-                            "state": "battery.leftCharging",
-                            "visibleWhen": {
-                                "state": "battery.leftCharging"
-                            }
-                        },
-                        {
                             "type": "progress",
                             "state": "battery.right"
                         },
                         {
-                            "type": "value",
-                            "state": "battery.rightCharging",
-                            "visibleWhen": {
-                                "state": "battery.rightCharging"
-                            }
-                        },
-                        {
                             "type": "progress",
                             "state": "battery.case"
-                        },
-                        {
-                            "type": "value",
-                            "state": "battery.caseCharging",
-                            "visibleWhen": {
-                                "state": "battery.caseCharging"
-                            }
                         },
                         {
                             "type": "button",

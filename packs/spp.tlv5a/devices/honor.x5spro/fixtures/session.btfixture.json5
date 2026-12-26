@@ -6,108 +6,44 @@
         {
             "name": "session",
             "steps": [
-                {
-                    "op": "connect"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "chunks": [
-                        "5a 00",
-                        "10 00 01 08 01 01 40 02 03 10 20 30 03 03 00 01 00 5d 62"
-                    ]
-                },
-                {
-                    "op": "assertState",
-                    "key": "battery.left",
-                    "equals": 16
-                },
-                {
-                    "op": "assertState",
-                    "key": "battery.right",
-                    "equals": 32
-                },
-                {
-                    "op": "assertState",
-                    "key": "battery.case",
-                    "equals": 48
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "hex": "5a 00 07 00 2b 2a 01 02 00 00 15 31 5a 00 07 00 2b 2a 01 02 00 00 15 31"
-                },
-                {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "off"
-                },
-                {
-                    "op": "action",
-                    "id": "anc.setMode",
-                    "params": {
-                        "mode": "anc"
-                    }
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "5a 00 07 00 2b 04 01 02 01 01 f1 3d"
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "hex": "5a 00 07 00 2b 2a 01 02 01 01 36 21"
-                },
-                {
-                    "op": "awaitAction",
-                    "expect": "success"
-                },
-                {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "anc"
-                },
-                {
-                    "op": "action",
-                    "id": "anc.setMode",
-                    "params": {
-                        "mode": "off"
-                    }
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "5a 00 07 00 2b 04 01 02 00 00 d2 2d"
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "hex": "5a 00 07 00 2b 2a 01 02 00 00 15 ff"
-                },
-                {
-                    "op": "advanceTimeMs",
-                    "ms": 2000
-                },
-                {
-                    "op": "awaitAction",
-                    "expect": "failure"
-                },
-                {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "anc"
-                }
+                { "op": "connect" },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9" },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 05 00 2b 2a 01 00 42 7e" },
+                { "op": "rx", "channel": "default", "chunks": ["5a 00", "10 00 01 08 01 01 40 02 03 10 20 30 03 03 00 01 00 5d 62"] },
+                { "op": "assertState", "key": "battery.left", "equals": 16 },
+                { "op": "assertState", "key": "battery.right", "equals": 32 },
+                { "op": "assertState", "key": "battery.case", "equals": 48 },
+                { "op": "rx", "channel": "default", "hex": "5a 00 07 00 2b 2a 01 02 00 00 15 31" },
+                { "op": "assertState", "key": "ancMode", "equals": "off" },
+                { "op": "action", "id": "anc.setMode", "params": { "mode": "anc" } },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 07 00 2b 04 01 02 01 01 f1 3d" },
+                { "op": "rx", "channel": "default", "hex": "5a 00 07 00 2b 2a 01 02 01 01 36 21" },
+                { "op": "awaitAction", "expect": "success" },
+                { "op": "assertState", "key": "ancMode", "equals": "anc" },
+                { "op": "assertState", "key": "ancLevel", "equals": "smart" },
+                { "op": "action", "id": "anc.setLevel", "params": { "value": "deep" } },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 07 00 2b 04 01 02 01 00 e1 1c" },
+                { "op": "rx", "channel": "default", "hex": "5a 00 07 00 2b 2a 01 02 00 01 05 10" },
+                { "op": "awaitAction", "expect": "success" },
+                { "op": "assertState", "key": "ancLevel", "equals": "deep" },
+                { "op": "action", "id": "anc.setMode", "params": { "mode": "off" } },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 07 00 2b 04 01 02 00 00 d2 2d" },
+                { "op": "rx", "channel": "default", "hex": "5a 00 07 00 2b 2a 01 02 00 00 15 ff" },
+                { "op": "advanceTimeMs", "ms": 2000 },
+                { "op": "awaitAction", "expect": "failure" },
+                { "op": "assertState", "key": "ancMode", "equals": "anc" }
+            ]
+        },
+        {
+            "name": "single-earbud-ambient-decode",
+            "steps": [
+                { "op": "connect" },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9" },
+                { "op": "assertTx", "channel": "default", "hex": "5a 00 05 00 2b 2a 01 00 42 7e" },
+                { "op": "rx", "channel": "default", "hex": "5a 00 10 00 01 08 01 01 5a 02 03 50 00 5a 03 03 50 00 00 26 a1" },
+                { "op": "awaitReady" },
+                { "op": "rx", "channel": "default", "hex": "5a 00 07 00 2b 2a 01 02 01 02 06 42" },
+                { "op": "assertState", "key": "ancMode", "equals": "ambient" }
             ]
         }
     ]

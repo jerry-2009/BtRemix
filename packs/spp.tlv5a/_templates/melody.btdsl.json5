@@ -4,7 +4,7 @@
             "mode": "bridge",
             "brand": "$brand",
             "name": "$model",
-            "productType": 1,
+            "productType": "$productType",
             "uuid": "$uuid",
             "supportSpp": false,
             "suppressMelodyTransport": true

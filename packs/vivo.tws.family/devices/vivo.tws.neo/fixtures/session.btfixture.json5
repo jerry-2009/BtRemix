@@ -4,7 +4,7 @@
     "deviceName": "vivo TWS Neo",
     "cases": [
         {
-            "name": "family",
+            "name": "battery-only",
             "steps": [
                 {
                     "op": "connect"
@@ -27,10 +27,10 @@
                 {
                     "op": "rx",
                     "channel": "default",
-                    "chunks": [
-                        "AA FF 03",
-                        "00 04 00 0A 83 00 00 03 03 01 FF 03 00 05 00 1B 82 07 00 53 52 5F 00"
-                    ]
+                    "hex": "FF 04 00 04 00 0A 83 00 00 04 03 01 FF 04 00 05 00 1B 82 07 00 53 52 5F 00"
+                },
+                {
+                    "op": "awaitReady"
                 },
                 {
                     "op": "assertState",
@@ -48,19 +48,32 @@
                     "equals": 95
                 },
                 {
-                    "op": "assertState",
-                    "key": "available.anc",
-                    "equals": false
+                    "op": "action",
+                    "id": "battery.refresh"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "FF 04 00 00 00 1B 02 07"
                 },
                 {
                     "op": "rx",
                     "channel": "default",
-                    "hex": "FF 03 00 04 00 1B 82 30 00 01 04 00"
+                    "hex": "FF 04 00 05 00 1B 82 07 00 55 54 60 01"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
                 },
                 {
                     "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "off"
+                    "key": "battery.left",
+                    "equals": 85
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.leftCharging",
+                    "equals": true
                 }
             ]
         }

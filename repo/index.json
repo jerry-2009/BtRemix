@@ -4,17 +4,17 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-26T03:27:45Z",
+  "updatedAt": "2026-12-26T10:06:56Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
       "displayName": "Bose BMAP",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。",
-      "url": "drivers/bose.bmap.driver/bose.bmap.driver-1.0.0.drpkg",
-      "sha256": "ec63a348e06e28c24a72a1154b2d946d79e44b1886183ad530ca6f26b1071951",
-      "sizeBytes": 2296,
+      "description": "BMAP 产品 ID 确认后读取电量（不匹配立即失败）。QC35 含风噪归降噪，700 三态动态步进与写间隔，Ultra 含索引 2/3，QC Headphones 读取 [31.6] ModeConfig，逐字节校验 operator。",
+      "url": "drivers/bose.bmap.driver/bose.bmap.driver-1.0.1.drpkg",
+      "sha256": "3716702a15196f305ef5e7db1dc7821ae4a8ea99c884d3a9fffbc89b39478503",
+      "sizeBytes": 2892,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -33,132 +33,132 @@
     {
       "id": "dailing.t3.driver",
       "displayName": "DAILING T3 协议",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。",
-      "url": "drivers/dailing.t3.driver/dailing.t3.driver-1.0.0.drpkg",
-      "sha256": "26f33a0d20d9d022ceb0ef4ac9c1b8a27722c8461d177a6f670248622bd3999c",
-      "sizeBytes": 9011,
+      "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、低延迟模式（audio.lowLatency）。含 120ms 延迟回读、全未知刷新收敛与 RCSP flag 校验。",
+      "url": "drivers/dailing.t3.driver/dailing.t3.driver-1.0.1.drpkg",
+      "sha256": "47988f5d90388840584ed18409ad3d958fd317ac7e7b6b42d5321799881de44b",
+      "sizeBytes": 9259,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "earfree.stream.driver",
       "displayName": "EARFREE / StarRing",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。",
-      "url": "drivers/earfree.stream.driver/earfree.stream.driver-1.0.0.drpkg",
-      "sha256": "fee1c1a45258954876aebf0f66b781a37c550e6ba478588437f81b0ff84016fa",
-      "sizeBytes": 2055,
+      "description": "08 EE 协议组件电量与三态降噪（抗风噪归入降噪），校验失败逐字节重同步，写入等待设备回报。",
+      "url": "drivers/earfree.stream.driver/earfree.stream.driver-1.0.1.drpkg",
+      "sha256": "22f7bec47f917ba48465af8267b16b894a6ad92ed359d83c2879bcd4707210c7",
+      "sizeBytes": 2231,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "edifier.bes.driver",
       "displayName": "Edifier BES",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "BES 电量与型号专属控制，FitClip Ultra 仅游戏模式，FitBuds Turbo 使用明文。抗风噪归入降噪。",
-      "url": "drivers/edifier.bes.driver/edifier.bes.driver-1.0.0.drpkg",
-      "sha256": "c7975d3bb61a9244f8e97700566ffcdbe5d11125114f5ee66d4e7203043d108c",
-      "sizeBytes": 2357,
+      "description": "BES 电量与型号专属控制，FitClip Ultra 仅低延迟模式，FitBuds Turbo 使用明文。支持 0xC1/0x09 应答与 0xD8 握手，抗风噪归入降噪。",
+      "url": "drivers/edifier.bes.driver/edifier.bes.driver-1.0.1.drpkg",
+      "sha256": "0c380e5874e5d147251ef78c6a044415974c57e2dfd5aba4ae4d11203c12adad",
+      "sizeBytes": 2639,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "flo.s2.driver",
       "displayName": "Flo S2 Sport",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "整机电量、充电与标准、游泳、人声、增强四档音效。",
-      "url": "drivers/flo.s2.driver/flo.s2.driver-1.0.0.drpkg",
-      "sha256": "e4cc0456f0c096361c2ce387a573202052b63e1bc9e34e0f925e2a0462908ae3",
-      "sizeBytes": 2024,
+      "description": "整机电量、充电与标准、游泳、人声、增强四档音效。CRC 失败逐字节重同步，音效写入含 300ms 兜底回读。",
+      "url": "drivers/flo.s2.driver/flo.s2.driver-1.0.1.drpkg",
+      "sha256": "cbf1597a2d27784d186bf0115997ad129bfa4b0f732ab9144873fe1408f0cc61",
+      "sizeBytes": 2209,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "moondrop.gaia.driver",
       "displayName": "Moondrop GAIA v3 Protocol Driver",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "author": "yjysy2004",
-      "description": "MOONDROP GAIA v3 通用驱动：SPP/RFCOMM 与 BLE GATT raw 帧解析、特性探测、固件版本、电量、ANC、DAC 增益、LDAC、MusicProcessing 场景预设、本地自定义 PEQ 与可选 9ECA 音源通道。1.6.0 增加直接查询的 SPP 配置。1.5.0 按 deviceName 应用已实测 ANC/增益档案（GA2、Space Travel 2、Pudding）；1.4.0 的 9ECA 音源通道、1.3.0 的 available.* 能力位与 device.name 保留。",
-      "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.6.0.drpkg",
-      "sha256": "ffae1ea8c36ef3fac9a85017e5a1fc9ec2b7ecad4d983ac18ccab910d3aa7334",
-      "sizeBytes": 15443,
+      "description": "MOONDROP GAIA v3 通用驱动：SPP/RFCOMM 与 BLE GATT raw 帧解析、特性探测、固件版本、电量、ANC、DAC 增益、LDAC、MusicProcessing 场景预设、本地自定义 PEQ 与可选 9ECA 音源通道。1.6.1 修复 directSpp 模式下左右耳 0x00 暂态误报与首次补查、监听电量推送 1D1A81/写回显 1D4104、跳过阻塞的 1D1A00。1.6.0 增加直接查询的 SPP 配置。1.5.0 按 deviceName 应用已实测 ANC/增益档案（GA2、Space Travel 2、Pudding）；1.4.0 的 9ECA 音源通道、1.3.0 的 available.* 能力位与 device.name 保留。",
+      "url": "drivers/moondrop.gaia.driver/moondrop.gaia.driver-1.6.1.drpkg",
+      "sha256": "3614cf0a33d5548455dd52b143a580ee03139001316a449bd58a153cfe20e123",
+      "sizeBytes": 15901,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "nicehck.orig.driver",
       "displayName": "NiceHCK YuanDao OriG in 协议",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "组件电量、降噪、关闭和通透，待真机验证。",
-      "url": "drivers/nicehck.orig.driver/nicehck.orig.driver-1.0.0.drpkg",
-      "sha256": "5f6c1856d604ec65086007ff5633e6ac00f1d173e62bbcf769e153058abbe8e7",
-      "sizeBytes": 1926,
+      "description": "组件电量、降噪（抗风噪归入降噪）、关闭和通透，支持 120ms 延迟回读与有界重试，待真机验证。",
+      "url": "drivers/nicehck.orig.driver/nicehck.orig.driver-1.0.1.drpkg",
+      "sha256": "e2b8a9852f5682852b96d059672bab0b8d5584cb49e98d57ca1a6c03f7ad0b19",
+      "sizeBytes": 2185,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "qcy.c50s.driver",
       "displayName": "QCY Crossky C50S 协议",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。",
-      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.0.drpkg",
-      "sha256": "39ab712b058c329d33fbe814f52774aaaf27e52befa9fcae2bcd209d1cbdcdfb",
-      "sizeBytes": 2019,
+      "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。",
+      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.1.drpkg",
+      "sha256": "cffeb633aa7d4ac8294515d59f6bf2c5b274da5ade4cb8fd7aea32969ccd2f04",
+      "sizeBytes": 2108,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "rose.budsfeel.driver",
       "displayName": "ROSE BudsFeel",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。",
-      "url": "drivers/rose.budsfeel.driver/rose.budsfeel.driver-1.0.0.drpkg",
-      "sha256": "b42de335d51871c6b8947460f2d323c886f346945e057ad87b77a9dbda92c34d",
-      "sizeBytes": 2238,
+      "description": "BudsFeel 组件电量与三态降噪（抗风噪归入降噪），支持损坏帧重同步、嵌套 TLV 与扩展长度。",
+      "url": "drivers/rose.budsfeel.driver/rose.budsfeel.driver-1.0.2.drpkg",
+      "sha256": "f7acf56c3ac30081cffa2795118b63824f7149ff556810891cc865a85d4d78f2",
+      "sizeBytes": 2533,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "rose.ceramicsx.driver",
       "displayName": "ROSE Ceramics X 协议",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。",
-      "url": "drivers/rose.ceramicsx.driver/rose.ceramicsx.driver-1.0.0.drpkg",
-      "sha256": "554d01bb0e68e5b93973d1a0f99f783834c078f1122c16d2305bfbd0f6c46af3",
-      "sizeBytes": 1775,
+      "description": "支持 FDB3 伴随 BLE 匹配（CERAMICS X BLE / 0x8418）与手动绑定。三态声音模式（抗风噪归入降噪），无私有电量读取。",
+      "url": "drivers/rose.ceramicsx.driver/rose.ceramicsx.driver-1.0.1.drpkg",
+      "sha256": "c172fa13c42e2ddd94b412dabc42c6c27dc417e909629d3481944f3d0f8ce6e7",
+      "sizeBytes": 1965,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "samsung.buds.driver",
       "displayName": "Galaxy Buds",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
       "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。",
-      "url": "drivers/samsung.buds.driver/samsung.buds.driver-1.0.0.drpkg",
-      "sha256": "1d9af6291b337b28d060c7a856a35b05f080f9c9c8492be183b89df5c2cb60c5",
-      "sizeBytes": 2193,
+      "url": "drivers/samsung.buds.driver/samsung.buds.driver-1.0.1.drpkg",
+      "sha256": "ed61131f07621cb677f80bd8c6bc5d9dd38c88f5528e1461863e8d1b58ec3a91",
+      "sizeBytes": 2277,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "sennheiser.gaia.driver",
       "displayName": "Sennheiser GAIA",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。",
-      "url": "drivers/sennheiser.gaia.driver/sennheiser.gaia.driver-1.0.0.drpkg",
-      "sha256": "e19b00e3941ef9927b5c209868e565cbe27835e87f1ec5d795b7e791c5f5a3ea",
-      "sizeBytes": 2299,
+      "description": "GAIA 0495 整机电量及三态控制（支持 512B 帧、重连清缓存、差量写入与有界延迟重读）。MOMENTUM 4 抗风噪显示为降噪。",
+      "url": "drivers/sennheiser.gaia.driver/sennheiser.gaia.driver-1.0.1.drpkg",
+      "sha256": "d3995c4395ceddc8898f8e066484ea4084ed131910b91066d8a2453f642e0766",
+      "sizeBytes": 2844,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -177,48 +177,48 @@
     {
       "id": "spp.tlv5a.driver",
       "displayName": "SPP 5A TLV",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
-      "url": "drivers/spp.tlv5a.driver/spp.tlv5a.driver-1.0.0.drpkg",
-      "sha256": "beff1b068534b688d88fe56885c97ba11fa235b02913d89787c6eb6ecc53ec84",
-      "sizeBytes": 2241,
+      "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，FreeBuds Pro 3 支持四档降噪与二档通透，荣耀 X5s Pro 支持四档降噪深度与单耳解码。需 spp.tlv5a.driver。",
+      "url": "drivers/spp.tlv5a.driver/spp.tlv5a.driver-1.0.2.drpkg",
+      "sha256": "536e19174bab589e737203c128c65d9f02982c37bfd65d6bc936d2fe824e8b01",
+      "sizeBytes": 3062,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "swarmoo.mo3.driver",
       "displayName": "SWARMOO MO3 PRO 协议",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "双通道 GATT 协议，需支持 ATT 错误后等待通知的新运行时。",
-      "url": "drivers/swarmoo.mo3.driver/swarmoo.mo3.driver-1.0.0.drpkg",
-      "sha256": "c26983cd228079393ecbe2b31cf895a7d86a75964946ecea4040907673d9c687",
-      "sizeBytes": 1963,
+      "description": "单 GATT 双通道协议（支持写后有界重试与断连状态清理），需支持 ATT 错误后等待通知的新运行时。",
+      "url": "drivers/swarmoo.mo3.driver/swarmoo.mo3.driver-1.0.1.drpkg",
+      "sha256": "526fcbbe33b1e7c78a17c9fa9f58337b03cbaffaf3d9b4b6be018582945c23b3",
+      "sizeBytes": 2181,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "technics.race.driver",
       "displayName": "Technics RACE",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。",
-      "url": "drivers/technics.race.driver/technics.race.driver-1.0.0.drpkg",
-      "sha256": "67579e74a92d9461c4c00a759db1bdceda55cbe160039ce75a9ac611134a1850",
-      "sizeBytes": 2166,
+      "description": "RACE 组件电量（兼容 5B/5D 与显式长度校验）、三态控制与降噪/环境声等级滑块（缓存原等级不覆盖），全部指令按 120ms 串行节流。",
+      "url": "drivers/technics.race.driver/technics.race.driver-1.0.1.drpkg",
+      "sha256": "d0274288afc51bd0d2834514b498eab3d891732983f78aed2e7594cb487e3ff3",
+      "sizeBytes": 2519,
       "driverFormat": 1,
       "minRuntime": null
     },
     {
       "id": "vivo.gaia.driver",
       "displayName": "vivo / iQOO TWS GAIA",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "RFCOMM GAIA 001B 电量和三态降噪，支持 v3 与 v4 配置。",
-      "url": "drivers/vivo.gaia.driver/vivo.gaia.driver-1.0.0.drpkg",
-      "sha256": "0af040f1a0ddf61022ce072112cab61acc67cb784d656d1f92797755f637dff2",
-      "sizeBytes": 2124,
+      "description": "RFCOMM GAIA 001B 电量和三态降噪，支持 v1-v4 帧、64KiB 上限、0x8300 拒接失败与 0x8130 短 ACK。",
+      "url": "drivers/vivo.gaia.driver/vivo.gaia.driver-1.0.1.drpkg",
+      "sha256": "bf72f13458b3c8ea2b51009e118b3175ce96019e1a61eda8344a8529f3abf078",
+      "sizeBytes": 2386,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -239,9 +239,9 @@
     {
       "id": "bose.bmap.pack",
       "displayName": "Bose QuietComfort / NC 700",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。 需 bose.bmap.driver。",
+      "description": "BMAP 产品 ID 确认后读取电量，QC35 含风噪归降噪，700 支持三态，Ultra 与 QC Headphones 兼容沉浸/风噪模式。 需 bose.bmap.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "bose.bmap.driver",
@@ -326,9 +326,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/bose.bmap.pack/bose.bmap.pack-1.0.0.dcpkg",
-      "sha256": "5634f247eb840f5ffdced1c640f871e14fc9f0ebf22f3b1db5f4a41419ad83a5",
-      "sizeBytes": 17740,
+      "url": "devices/bose.bmap.pack/bose.bmap.pack-1.0.1.dcpkg",
+      "sha256": "6b5eaceb7970c9e67de888a03497e45d5e518e6b7b96f9b0136a3c13534895d1",
+      "sizeBytes": 17943,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -363,9 +363,9 @@
     {
       "id": "dailing.t3.pack",
       "displayName": "DAILING T3",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。 需 dailing.t3.driver。",
+      "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、低延迟模式。 需 dailing.t3.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc", "audio"],
       "driverRef": "dailing.t3.driver",
@@ -380,9 +380,9 @@
           "capabilities": ["battery", "spatial", "anc", "audio"]
         }
       ],
-      "url": "devices/dailing.t3.pack/dailing.t3.pack-1.0.0.dcpkg",
-      "sha256": "b4d1ef8ea915a0cee4d688bb9dd1dc7e1a6ca3ed518147d7811d82a20664a6dc",
-      "sizeBytes": 2097,
+      "url": "devices/dailing.t3.pack/dailing.t3.pack-1.0.1.dcpkg",
+      "sha256": "1f0b4123862f6436ca6f62deea1a6128418c77df6a035065dc476c6128cbf271",
+      "sizeBytes": 2110,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -390,9 +390,9 @@
     {
       "id": "earfree.stream.pack",
       "displayName": "EARFREE i5 / StarRing Ultra",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。 i5 使用 GATT，Ultra 使用经典蓝牙。需 earfree.stream.driver。",
+      "description": "08 EE 协议组件电量与三态降噪（抗风噪归入降噪），写入等待设备回报。i5 使用 GATT（含 serviceUuid 匹配），Ultra 使用经典蓝牙（含 ch28/ch5 回退）。需 earfree.stream.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "earfree.stream.driver",
@@ -414,9 +414,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/earfree.stream.pack/earfree.stream.pack-1.0.0.dcpkg",
-      "sha256": "59a4b186909041a117965bf93ecef02ee99e048841a70b7eaf61ea9a5820f807",
-      "sizeBytes": 3752,
+      "url": "devices/earfree.stream.pack/earfree.stream.pack-1.0.1.dcpkg",
+      "sha256": "828df19653cc8980288802f5580606aa66aa92ec7c71bd7d4b734dc29e797a52",
+      "sizeBytes": 3819,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -424,9 +424,9 @@
     {
       "id": "edifier.bes.pack",
       "displayName": "EDIFIER / 花再 BES",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "BES 电量与型号专属控制，FitClip Ultra 仅游戏模式，FitBuds Turbo 使用明文。抗风噪归入降噪。 需 edifier.bes.driver。",
+      "description": "BES 电量与型号专属控制，FitClip Ultra 仅低延迟模式，FitBuds Turbo 使用明文。抗风噪归入降噪。 需 edifier.bes.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc", "audio"],
       "driverRef": "edifier.bes.driver",
@@ -462,9 +462,9 @@
           "capabilities": ["battery", "spatial", "audio"]
         }
       ],
-      "url": "devices/edifier.bes.pack/edifier.bes.pack-1.0.0.dcpkg",
-      "sha256": "ad718f6886308abc3c206425962827686a85bc99fe09d43623acb5f1ce98f2be",
-      "sizeBytes": 6775,
+      "url": "devices/edifier.bes.pack/edifier.bes.pack-1.0.2.dcpkg",
+      "sha256": "a86f275fb47394c927defcb5c7017d4b8f0e5447ee7c722e5d7955fc9f33dee0",
+      "sizeBytes": 6844,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -472,7 +472,7 @@
     {
       "id": "flo.s2.pack",
       "displayName": "Flo S2 / OpenPro S2",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
       "description": "整机电量、充电与标准、游泳、人声、增强四档音效。 需 flo.s2.driver。",
       "deviceType": "earbuds",
@@ -496,8 +496,8 @@
           "capabilities": ["battery", "spatial", "eq"]
         }
       ],
-      "url": "devices/flo.s2.pack/flo.s2.pack-1.0.0.dcpkg",
-      "sha256": "c5f9a482ea0c74fe90cefda6d23a7a55ec5022905cee0286008f47df0269cdec",
+      "url": "devices/flo.s2.pack/flo.s2.pack-1.0.1.dcpkg",
+      "sha256": "af13d2eb9a22cbeb8e618104120c8f84b93f459e079b50d0642feac84da33d6e",
       "sizeBytes": 3108,
       "packageFormat": 3,
       "schemaVersion": 7,
@@ -506,9 +506,9 @@
     {
       "id": "moondrop.direct",
       "displayName": "水月雨 SPP 五款",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "需 moondrop.gaia.driver 1.6.0。PILL 与 ZZZ 仅左右电量，Robin、Pudding、MIRAGE 支持三态。",
+      "description": "需 moondrop.gaia.driver 1.6.1。PILL 与 ZZZ 仅左右电量，Robin、Pudding、MIRAGE 支持三态。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "moondrop.gaia.driver",
@@ -551,9 +551,9 @@
           "capabilities": ["battery", "spatial"]
         }
       ],
-      "url": "devices/moondrop.direct/moondrop.direct-1.0.0.dcpkg",
-      "sha256": "0cc9f48f16da10c82048ea2e25bec882d145d8c8643e38f58c56e780d8a08a22",
-      "sizeBytes": 8091,
+      "url": "devices/moondrop.direct/moondrop.direct-1.0.1.dcpkg",
+      "sha256": "45601eea017e1fba2231a5c1b9b2fce4c1eb621e11355889e73c9911d9ce11f8",
+      "sizeBytes": 7554,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -561,7 +561,7 @@
     {
       "id": "moondrop.universal",
       "displayName": "Moondrop 通用合集",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "author": "yjysy2004",
       "description": "Moondrop GAIA/9ECA 跨型号合集（建设中）。含 GAIA over SPP（当前 Space Travel 2 Ultra 配置）、GAIA over BLE GATT 与 9ECA+GAIA over BLE 子设备。",
       "deviceType": "earbuds",
@@ -592,9 +592,9 @@
           "capabilities": ["battery", "anc", "audio", "eq", "spatial"]
         }
       ],
-      "url": "devices/moondrop.universal/moondrop.universal-0.3.1.dcpkg",
-      "sha256": "8c9a0a910ab2736df7baf425ff5b94bfc8febaa5c7424b8f6b97ec5cbc9c8c95",
-      "sizeBytes": 9613,
+      "url": "devices/moondrop.universal/moondrop.universal-0.3.2.dcpkg",
+      "sha256": "aaf71ae029e6a7bface1fddae177697e743f9ea230b3c566b4b9cff50dda214e",
+      "sizeBytes": 9602,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -602,9 +602,9 @@
     {
       "id": "nicehck.orig.pack",
       "displayName": "NiceHCK YuanDao OriG in",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "组件电量、降噪、关闭和通透，待真机验证。 需 nicehck.orig.driver。",
+      "description": "组件电量、降噪（抗风噪归入降噪）、关闭和通透，待真机验证。 需 nicehck.orig.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "nicehck.orig.driver",
@@ -619,9 +619,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/nicehck.orig.pack/nicehck.orig.pack-1.0.0.dcpkg",
-      "sha256": "ac9c5d14e1bcd37e542fb67ac362661c36a8284e4aa9e57271983853e44200c3",
-      "sizeBytes": 1964,
+      "url": "devices/nicehck.orig.pack/nicehck.orig.pack-1.0.1.dcpkg",
+      "sha256": "e548b75a4b4bbac97a0c0a4d87a70dd0e264a7f8cb7c2797fd6b9e8e68cd6925",
+      "sizeBytes": 1877,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -629,9 +629,9 @@
     {
       "id": "qcy.c50s.pack",
       "displayName": "QCY Crossky C50S",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。 需 qcy.c50s.driver。",
+      "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。 需 qcy.c50s.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "qcy.c50s.driver",
@@ -646,9 +646,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.0.dcpkg",
-      "sha256": "c673c9d44476ae5e9b903e26a60529a49314876d8743d46ab4748bcfe6792559",
-      "sizeBytes": 2060,
+      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.2.dcpkg",
+      "sha256": "dd7a853e524b9790897fe949baba7adafa62498aac564c0a26e4527a06b0048e",
+      "sizeBytes": 2096,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -656,9 +656,9 @@
     {
       "id": "rose.budsfeel.pack",
       "displayName": "ROSE BudsFeel / Ceramics Ultra / Furina",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。 需 rose.budsfeel.driver。",
+      "description": "BudsFeel 组件电量与三态降噪（抗风噪归入降噪），支持单字段、嵌套 TLV 与 Ceramics U 简称。 需 rose.budsfeel.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "rose.budsfeel.driver",
@@ -687,9 +687,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/rose.budsfeel.pack/rose.budsfeel.pack-1.0.0.dcpkg",
-      "sha256": "821bf05f20b21ee464298b7aa35d9161c754c0eee64d4abe8a4cf4e6c6cc1d60",
-      "sizeBytes": 5214,
+      "url": "devices/rose.budsfeel.pack/rose.budsfeel.pack-1.0.1.dcpkg",
+      "sha256": "a701e957a0c508c20b00f64e7cde9681e68ca69d672a86716ff4464f7ae07fe5",
+      "sizeBytes": 5250,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -697,9 +697,9 @@
     {
       "id": "rose.ceramicsx.pack",
       "displayName": "ROSE Ceramics X",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "需选择 FDB3 控制端点。仅三态声音模式，无私有电量读取。 需 rose.ceramicsx.driver。",
+      "description": "支持 FDB3 伴随 BLE 匹配（CERAMICS X BLE / 0x8418）与手动绑定。三态声音模式（抗风噪归入降噪），无私有电量读取。 需 rose.ceramicsx.driver。",
       "deviceType": "earbuds",
       "capabilities": ["spatial", "anc"],
       "driverRef": "rose.ceramicsx.driver",
@@ -714,9 +714,9 @@
           "capabilities": ["spatial", "anc"]
         }
       ],
-      "url": "devices/rose.ceramicsx.pack/rose.ceramicsx.pack-1.0.0.dcpkg",
-      "sha256": "30c435a543b5840257d477fa88c002370b2c4bf547754f04add64d1a7b480d38",
-      "sizeBytes": 1709,
+      "url": "devices/rose.ceramicsx.pack/rose.ceramicsx.pack-1.0.1.dcpkg",
+      "sha256": "a2b1f5c612d4a575b6c226aaa9c9cde55443c129800ddba2335432f8902b71e0",
+      "sizeBytes": 1829,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -724,7 +724,7 @@
     {
       "id": "samsung.buds.pack",
       "displayName": "Samsung Galaxy Buds 合集",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
       "description": "等待耳机状态推送，读取电量和控制声音模式。Live、Buds3 和 Buds4 为两态，不含手势和高级设置。 需 samsung.buds.driver。",
       "deviceType": "earbuds",
@@ -811,9 +811,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/samsung.buds.pack/samsung.buds.pack-1.0.0.dcpkg",
-      "sha256": "fa074af95718a101cf83bae50673a6ed5a2af861f8fb1c8055cb8a8b4ee5992d",
-      "sizeBytes": 18028,
+      "url": "devices/samsung.buds.pack/samsung.buds.pack-1.0.1.dcpkg",
+      "sha256": "3d3c46f649c39cae69f4c0ebb54680a6415c59da22b972114a683b0329331880",
+      "sizeBytes": 18646,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -821,10 +821,10 @@
     {
       "id": "sennheiser.gaia.pack",
       "displayName": "Sennheiser MOMENTUM 4 / ACCENTUM",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
       "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。 需 sennheiser.gaia.driver。",
-      "deviceType": "earbuds",
+      "deviceType": null,
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "sennheiser.gaia.driver",
       "driverRefs": ["sennheiser.gaia.driver"],
@@ -833,14 +833,14 @@
         {
           "id": "sennheiser.m4",
           "displayName": "Sennheiser MOMENTUM 4",
-          "deviceType": "earbuds",
+          "deviceType": "headphones",
           "driverRef": "sennheiser.gaia.driver",
           "capabilities": ["battery", "spatial", "anc"]
         },
         {
           "id": "sennheiser.accentum",
           "displayName": "Sennheiser ACCENTUM",
-          "deviceType": "earbuds",
+          "deviceType": "headphones",
           "driverRef": "sennheiser.gaia.driver",
           "capabilities": ["battery", "spatial", "anc"]
         },
@@ -852,9 +852,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/sennheiser.gaia.pack/sennheiser.gaia.pack-1.0.0.dcpkg",
-      "sha256": "a8888cc30589c54ca0fc9e255d012fb6c720c0f2fe6f02552dcca2ea8b25775a",
-      "sizeBytes": 4873,
+      "url": "devices/sennheiser.gaia.pack/sennheiser.gaia.pack-1.0.1.dcpkg",
+      "sha256": "9e0371344a3f22d894dd7328240784b4dd7c1ba7dea1529c6e43a88835c1334c",
+      "sizeBytes": 4878,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -1323,9 +1323,9 @@
     {
       "id": "spp.tlv5a",
       "displayName": "华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+      "description": "5A SPP 电量与声音模式。FreeBuds 5i 固定通道 16，FreeClip 仅电量，FreeBuds 4 两态，Pro 3 支持四档降噪/二档通透，荣耀 X5s Pro 支持四档深度。需 spp.tlv5a.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "spp.tlv5a.driver",
@@ -1375,9 +1375,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/spp.tlv5a/spp.tlv5a-1.0.0.dcpkg",
-      "sha256": "240fe5ab3ce120c2d762c0cb9f376c27df4aa22a96ea77bc81e05d685d13e9e2",
-      "sizeBytes": 9219,
+      "url": "devices/spp.tlv5a/spp.tlv5a-1.0.2.dcpkg",
+      "sha256": "551c8b92df0968d3d85e68e26ae5097b88c6f9cb1d5834d6aefe1e04d5a1d744",
+      "sizeBytes": 10181,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -1385,9 +1385,9 @@
     {
       "id": "swarmoo.mo3.pack",
       "displayName": "SWARMOO MO3 PRO",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "需支持 ATT 错误后等待通知的新运行时。双通道电量、三态模式，降噪采用自适应档。 需 swarmoo.mo3.driver。",
+      "description": "需支持 ATT 错误后等待通知的新运行时。单 GATT 双通道（支持伴随 BLE 回退与单次 MTU 协商）电量与三态模式，降噪采用自适应档。 需 swarmoo.mo3.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "swarmoo.mo3.driver",
@@ -1402,9 +1402,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/swarmoo.mo3.pack/swarmoo.mo3.pack-1.0.0.dcpkg",
-      "sha256": "5f9e6695a09f5d8867b4b4b5e5e8d5d3dd2008d4307663482ad5682998ea18a5",
-      "sizeBytes": 2210,
+      "url": "devices/swarmoo.mo3.pack/swarmoo.mo3.pack-1.0.1.dcpkg",
+      "sha256": "499fbd09af0f592fba1388e9185341f91df85f01e7ed41a58e36825343d7cd58",
+      "sizeBytes": 2231,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -1412,9 +1412,9 @@
     {
       "id": "technics.race.pack",
       "displayName": "Technics EAH-AZ",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。 需 technics.race.driver。",
+      "description": "RACE 组件电量、三态控制与降噪/环境声等级滑块（COUI 半屏）。AZ70 兼容 EAH-AZ70W，AZ80 以外为家族参考。 需 technics.race.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "technics.race.driver",
@@ -1457,9 +1457,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/technics.race.pack/technics.race.pack-1.0.0.dcpkg",
-      "sha256": "5f563aa2ad5f876c1fe18ad4cf0b28fad3f35eef71e2e981f15747871503fdc4",
-      "sizeBytes": 8688,
+      "url": "devices/technics.race.pack/technics.race.pack-1.0.1.dcpkg",
+      "sha256": "08d3d3bc49d7ff665da32ce435e11b48787061c8e5a4b97bbea5d306fb06149b",
+      "sizeBytes": 9580,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -1467,9 +1467,9 @@
     {
       "id": "vivo.tws.family",
       "displayName": "vivo / iQOO TWS 合集",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "FusionBT",
-      "description": "19 款零售型号，需 vivo.gaia.driver。按响应读取电量和开放降噪。Air3 Pro 与 3e 各用独立配置，其余为 v4 兼容性尝试，待真机验证。",
+      "description": "19 款零售型号，需 vivo.gaia.driver。TWS 3e 含通道 13 回退，6 款半入耳无降噪机型仅开放电量，其余按响应读取电量和降噪。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "anc", "spatial"],
       "driverRef": "vivo.gaia.driver",
@@ -1495,7 +1495,7 @@
           "displayName": "vivo TWS Air2",
           "deviceType": "earbuds",
           "driverRef": "vivo.gaia.driver",
-          "capabilities": ["battery", "anc", "spatial"]
+          "capabilities": ["battery", "spatial"]
         },
         {
           "id": "vivo.tws.5e",
@@ -1537,7 +1537,7 @@
           "displayName": "vivo TWS 1",
           "deviceType": "earbuds",
           "driverRef": "vivo.gaia.driver",
-          "capabilities": ["battery", "anc", "spatial"]
+          "capabilities": ["battery", "spatial"]
         },
         {
           "id": "vivo.tws.a1.pro",
@@ -1565,14 +1565,14 @@
           "displayName": "vivo TWS Air",
           "deviceType": "earbuds",
           "driverRef": "vivo.gaia.driver",
-          "capabilities": ["battery", "anc", "spatial"]
+          "capabilities": ["battery", "spatial"]
         },
         {
           "id": "vivo.tws.neo",
           "displayName": "vivo TWS Neo",
           "deviceType": "earbuds",
           "driverRef": "vivo.gaia.driver",
-          "capabilities": ["battery", "anc", "spatial"]
+          "capabilities": ["battery", "spatial"]
         },
         {
           "id": "vivo.tws.x1",
@@ -1586,7 +1586,7 @@
           "displayName": "vivo TWS",
           "deviceType": "earbuds",
           "driverRef": "vivo.gaia.driver",
-          "capabilities": ["battery", "anc", "spatial"]
+          "capabilities": ["battery", "spatial"]
         },
         {
           "id": "iqoo.tws.air.pro",
@@ -1600,7 +1600,7 @@
           "displayName": "iQOO TWS Air",
           "deviceType": "earbuds",
           "driverRef": "vivo.gaia.driver",
-          "capabilities": ["battery", "anc", "spatial"]
+          "capabilities": ["battery", "spatial"]
         },
         {
           "id": "iqoo.tws.1",
@@ -1610,9 +1610,9 @@
           "capabilities": ["battery", "anc", "spatial"]
         }
       ],
-      "url": "devices/vivo.tws.family/vivo.tws.family-1.0.0.dcpkg",
-      "sha256": "ebea5bc99504117fb8d24e6b3bbbe551221013e7dfbfc0db7e9fcca210447584",
-      "sizeBytes": 31587,
+      "url": "devices/vivo.tws.family/vivo.tws.family-1.0.1.dcpkg",
+      "sha256": "3d108d483277daa42e43ba2662c5d771ccffca6d7b239b49b2e858f99c6fcf11",
+      "sizeBytes": 29102,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

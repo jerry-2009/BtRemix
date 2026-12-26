@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "spp.tlv5a.driver",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "displayName": "SPP 5A TLV",
     "author": "FusionBT",
-    "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+    "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，FreeBuds Pro 3 支持四档降噪与二档通透，荣耀 X5s Pro 支持四档降噪深度与单耳解码。需 spp.tlv5a.driver。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

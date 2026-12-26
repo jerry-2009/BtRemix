@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "bose.bmap.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Bose BMAP",
     "author": "FusionBT",
-    "description": "BMAP 产品 ID 确认后读取电量，QC35 支持降噪和关闭，700 支持三态，其余支持安静和感知。",
+    "description": "BMAP 产品 ID 确认后读取电量（不匹配立即失败）。QC35 含风噪归降噪，700 三态动态步进与写间隔，Ultra 含索引 2/3，QC Headphones 读取 [31.6] ModeConfig，逐字节校验 operator。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

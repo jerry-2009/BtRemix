@@ -12,13 +12,13 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:(?:Samsung *)?Galaxy *Buds *Pro(?: *\\([A-F0-9]{4}\\))?|SM-?R190)$",
+                "value": "(?i)^(?:(?:Samsung *)?Galaxy *Buds *Pro(?: *[(\\uff08]?[A-F0-9]{4}[)\\uff09]?)?|SM-?R190)$",
                 "priority": 140
             }
         ],
         "transport": {
             "type": "rfcomm",
-            "service": "2e73a4ad-332d-41fc-90e2-16bef06523f2",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
             "bonded": true
         },
         "config": {
@@ -32,6 +32,6 @@
             "spatial",
             "anc"
         ],
-        "uuid": "2e73a4ad-332d-41fc-90e2-16bef06523f2"
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
     }
 }

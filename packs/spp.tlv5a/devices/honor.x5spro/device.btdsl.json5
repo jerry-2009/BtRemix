@@ -26,7 +26,8 @@
         },
         "config": {
             "honor": true,
-            "modes": 3
+            "modes": 3,
+            "honorDepth": true
         },
         "caps": [
             "battery",
@@ -34,5 +35,71 @@
             "anc"
         ],
         "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+    },
+    "states": {
+        "available.ancLevel": {
+            "type": "boolean",
+            "displayName": "已读取降噪深度",
+            "default": false
+        },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪深度",
+            "enumValues": {
+                "deep": "深度",
+                "smart": "智能",
+                "light": "轻度",
+                "medium": "中度"
+            }
+        }
+    },
+    "actions": {
+        "anc.setLevel": {
+            "displayName": "降噪深度",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "deep": "深度",
+                        "smart": "智能",
+                        "light": "轻度",
+                        "medium": "中度"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "ancDepth",
+                    "title": "降噪深度",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "visibleWhen": {
+                        "state": "available.ancLevel"
+                    },
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel",
+                            "visibleWhen": {
+                                "state": "available.ancLevel"
+                            },
+                            "options": [
+                                "deep",
+                                "smart",
+                                "light",
+                                "medium"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
     }
 }

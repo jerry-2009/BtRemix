@@ -94,6 +94,58 @@
                     "equals": "anc"
                 }
             ]
+        },
+        {
+            "name": "universal-ack-and-crc-resync",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "fd 04 00 77 00 ff ff fd 04 00 77 00 ce 91 dd"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "fd 06 00 88 01 02 23 a8 1d dd"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "ambient"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "fd 04 00 78 02 b2 a1 dd"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "fd 05 00 42 78 02 7f d2 dd"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "ambient"
+                }
+            ]
         }
     ]
 }

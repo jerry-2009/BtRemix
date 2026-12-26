@@ -40,6 +40,10 @@
                     "hex": "00 2c 01 00 01 01"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "00 27 01 00 01 0c"
@@ -71,6 +75,10 @@
                     "hex": "00 2c 01 00 01 03"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "00 27 01 00 01 0c"
@@ -92,6 +100,58 @@
                     "op": "assertState",
                     "key": "ancMode",
                     "equals": "anc"
+                }
+            ]
+        },
+        {
+            "name": "wind-init-and-push-confirm",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 27 01 00 01 0c"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 27 02 00 03 0c 01 00"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "ambient"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 2c 01 00 01 02"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 28 02 00 03 0c 01 02"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "ambient"
                 }
             ]
         }

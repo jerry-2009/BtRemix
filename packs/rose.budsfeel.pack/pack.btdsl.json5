@@ -1,9 +1,9 @@
 {
     "id": "rose.budsfeel.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "ROSE BudsFeel / Ceramics Ultra / Furina",
     "author": "FusionBT",
-    "description": "BudsFeel 组件电量与三态降噪，支持单字段和聚合状态。 需 rose.budsfeel.driver。",
+    "description": "BudsFeel 组件电量与三态降噪（抗风噪归入降噪），支持单字段、嵌套 TLV 与 Ceramics U 简称。 需 rose.budsfeel.driver。",
     "devices": [
         {
             "source": "devices/rose.budsfeel.mk2/device.btdsl.json5"

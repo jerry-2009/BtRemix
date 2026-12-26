@@ -60,6 +60,10 @@
                     "hex": "4e 05 00 00 01 02 02 00"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "4e 03 00 00 01 01"
@@ -105,6 +109,15 @@
                     "key": "ancMode",
                     "equals": "anc"
                 }
+            ]
+        },
+        {
+            "name": "wind-folds-into-anc",
+            "steps": [
+                { "op": "connect" },
+                { "op": "rx", "channel": "default", "hex": "4e 04 00 00 01 01 11" },
+                { "op": "awaitReady" },
+                { "op": "assertState", "key": "ancMode", "equals": "anc" }
             ]
         }
     ]

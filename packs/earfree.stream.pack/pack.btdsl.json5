@@ -1,9 +1,9 @@
 {
     "id": "earfree.stream.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "EARFREE i5 / StarRing Ultra",
     "author": "FusionBT",
-    "description": "08 EE 协议组件电量与三态降噪，写入等待设备回报。 i5 使用 GATT，Ultra 使用经典蓝牙。需 earfree.stream.driver。",
+    "description": "08 EE 协议组件电量与三态降噪（抗风噪归入降噪），写入等待设备回报。i5 使用 GATT（含 serviceUuid 匹配），Ultra 使用经典蓝牙（含 ch28/ch5 回退）。需 earfree.stream.driver。",
     "devices": [
         {
             "source": "devices/rose.earfree.i5/device.btdsl.json5"

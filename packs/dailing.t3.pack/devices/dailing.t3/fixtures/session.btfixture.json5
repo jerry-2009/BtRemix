@@ -104,7 +104,7 @@
                 },
                 {
                     "op": "assertState",
-                    "key": "audio.game",
+                    "key": "audio.lowLatency",
                     "equals": false
                 },
                 {
@@ -118,6 +118,10 @@
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "fe dc ba c0 08 00 0d 08 ff 0a 0d 01 60 00 60 00 60 00 60 00 ef"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
                 },
                 {
                     "op": "assertTx",
@@ -140,7 +144,7 @@
                 },
                 {
                     "op": "action",
-                    "id": "audio.setGame",
+                    "id": "audio.setLowLatency",
                     "params": {
                         "enabled": true
                     }
@@ -149,6 +153,10 @@
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "fe dc ba c0 c0 00 04 0a 02 05 02 ef"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
                 },
                 {
                     "op": "assertTx",
@@ -166,7 +174,7 @@
                 },
                 {
                     "op": "assertState",
-                    "key": "audio.game",
+                    "key": "audio.lowLatency",
                     "equals": true
                 },
                 {
@@ -378,6 +386,31 @@
                     "key": "battery.right",
                     "equals": 90
                 }
+            ]
+        },
+        {
+            "name": "all-unknown-battery-refresh",
+            "steps": [
+                { "op": "connect" },
+                { "op": "assertTx", "channel": "default", "hex": "00 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ??" },
+                { "op": "rx", "channel": "default", "hex": "01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00" },
+                { "op": "assertTx", "channel": "default", "hex": "02 70 61 73 73" },
+                { "op": "rx", "channel": "default", "hex": "00 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f" },
+                { "op": "assertTx", "channel": "default", "hex": "01 e5 80 7e 88 7b de 07 63 0b 4d 0e 71 5b 3e 89 91" },
+                { "op": "rx", "channel": "default", "hex": "02 70 61 73 73 fe dc ba 00 c1 00 07 00 03 04 00 5a 5a 00 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 03 00 06 00 ff ff ff ff 00 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 07 00 06 01 ff 00 00 00 04 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 c3 00 02 02 00 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 c1 00 05 03 00 00 00 01 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 c1 00 05 04 00 00 00 02 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 c3 00 02 05 00 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 07 00 06 06 ff 00 00 20 00 ef" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 c1 00 05 07 00 00 00 20 ef" },
+                { "op": "awaitReady" },
+                { "op": "action", "id": "battery.refresh" },
+                { "op": "assertTx", "channel": "default", "hex": "fe dc ba c0 c3 00 02 08 00 ef" },
+                { "op": "rx", "channel": "default", "hex": "fe dc ba 00 c1 00 07 00 08 04 00 00 ff 00 ef" },
+                { "op": "awaitAction", "expect": "success" }
             ]
         }
     ]

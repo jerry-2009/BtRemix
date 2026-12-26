@@ -4,12 +4,14 @@
     const { transport, timers, state, runtime, action } = btremix;
     // SamsungBudsCodec. Wait for unsolicited status before sending manager information.
     const header = 7;
+    const maxFrameSize = 1027;
     const cfg = btremix.config;
     const codes = { off: 0, anc: 1, ambient: 2 };
     function crc(b) { return btremix.crypto.crc16(new Uint8Array(b), 0x1021, 0, 0, false); }
     function packet(body) {
         const c = crc(body);
-        send([253, body.length + 2, 0, ...body, c & 255, c >> 8, 221]);
+        const len = body.length + 2;
+        send([253, len & 255, (len >> 8) & 3, ...body, c & 255, c >> 8, 221]);
     }
     function write(value) { packet([cfg.live ? 152 : 120, value]); }
 
@@ -17,10 +19,15 @@
         return b[i] === 253 ? 4 + b[i + 1] + 256 * (b[i + 2] & 3) : 0;
     }
 
+    function validFrame(b, i, size) {
+        if (b[i + size - 1] !== 221) return false;
+        const body = b.slice(i + 3, i + size - 3);
+        const expected = b[i + size - 3] + 256 * b[i + size - 2];
+        return crc(body) === expected;
+    }
+
     function decode(frame) {
         const body = frame.slice(3, -3);
-        const n = frame.length;
-        if (frame[n - 1] !== 221 || crc(body) !== frame[n - 3] + 256 * frame[n - 2]) return;
         const id = body[0], p = body.slice(1);
         const ext = id === 97;
         if ((id === 96 && p.length >= 7) || (ext && p.length >= 8)) {
@@ -35,6 +42,9 @@
         }
         if (ext || id === (cfg.live ? 155 : 119)) {
             const value = p[ext ? 12 : 0];
+            if (value < cfg.modes) report("noise", ["off", "anc", "ambient"][value]);
+        } else if (id === 66 && p.length >= 2 && p[0] === (cfg.live ? 152 : 120)) {
+            const value = p[1];
             if (value < cfg.modes) report("noise", ["off", "anc", "ambient"][value]);
         }
     }
@@ -75,9 +85,7 @@
     transport.onConnected(() => {
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
-        {
-            state.set("available.anc", false);
-        }
+        state.set("available.anc", false);
     });
 
     function report(kind, data) {
@@ -104,8 +112,9 @@
         let i = 0;
         while (buffer.length - i >= header) {
             const size = frameSize(buffer, i);
-            if (size < header || size > 1024) { i++; continue; }
+            if (size < header || size > maxFrameSize) { i++; continue; }
             if (i + size > buffer.length) break;
+            if (!validFrame(buffer, i, size)) { i++; continue; }
             decode(buffer.slice(i, i + size));
             i += size;
         }

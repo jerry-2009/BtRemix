@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "edifier.bes.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Edifier BES",
     "author": "FusionBT",
-    "description": "BES 电量与型号专属控制，FitClip Ultra 仅游戏模式，FitBuds Turbo 使用明文。抗风噪归入降噪。",
+    "description": "BES 电量与型号专属控制，FitClip Ultra 仅低延迟模式，FitBuds Turbo 使用明文。支持 0xC1/0x09 应答与 0xD8 握手，抗风噪归入降噪。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

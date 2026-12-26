@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "nicehck.orig.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "NiceHCK YuanDao OriG in 协议",
     "author": "FusionBT",
-    "description": "组件电量、降噪、关闭和通透，待真机验证。",
+    "description": "组件电量、降噪（抗风噪归入降噪）、关闭和通透，支持 120ms 延迟回读与有界重试，待真机验证。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^MOONDROP *MIRAGE$",
+                "value": "(?i)^(?:MOONDROP|水月雨)[ _-]*MIRAGE$",
                 "priority": 140
             }
         ],

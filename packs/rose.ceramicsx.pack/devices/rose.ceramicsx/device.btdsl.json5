@@ -11,8 +11,14 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^ROSE[ _-]*(?:Ceramics|Luli)[ _-]*X$",
+                "value": "(?i)^(?:ROSE[ _-]*)?(?:Ceramics|Luli)[ _-]*X(?:[ _-]*BLE)?$",
                 "priority": 140
+            },
+            {
+                "type": "manufacturerData",
+                "companyId": 33816,
+                "prefix": "01",
+                "priority": 130
             }
         ],
         "transport": {

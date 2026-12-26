@@ -105,6 +105,16 @@
                     "equals": "swim"
                 }
             ]
+        },
+        {
+            "name": "bad-crc-resync",
+            "steps": [
+                { "op": "connect" },
+                { "op": "assertTx", "channel": "default", "hex": "ae 66 ff 00 d8 e6" },
+                { "op": "rx", "channel": "default", "hex": "ae 66 ff 00 ff ff ae 66 e0 02 32 00 bf 32" },
+                { "op": "awaitReady" },
+                { "op": "assertState", "key": "battery.left", "equals": 50 }
+            ]
         }
     ]
 }

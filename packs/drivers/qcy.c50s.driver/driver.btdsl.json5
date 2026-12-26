@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "qcy.c50s.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "QCY Crossky C50S 协议",
     "author": "FusionBT",
-    "description": "标准 GATT 电量与三态控制。需连接 A001 控制端点，独立伴生地址不自动关联。",
+    "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

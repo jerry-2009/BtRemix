@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "dailing.t3.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "DAILING T3 协议",
     "author": "FusionBT",
-    "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、游戏开关。",
+    "description": "需要新版客户端固定 RFCOMM 通道支持。左右电量、三态降噪、低延迟模式（audio.lowLatency）。含 120ms 延迟回读、全未知刷新收敛与 RCSP flag 校验。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

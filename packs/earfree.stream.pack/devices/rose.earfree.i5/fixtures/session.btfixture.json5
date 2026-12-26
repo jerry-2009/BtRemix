@@ -116,6 +116,15 @@
                     "equals": 95
                 }
             ]
+        },
+        {
+            "name": "wind-folds-into-anc",
+            "steps": [
+                { "op": "connect" },
+                { "op": "rx", "channel": "default", "hex": "09 ff 00 00 00 06 02 0e 00 00 00 01 00 1f" },
+                { "op": "awaitReady" },
+                { "op": "assertState", "key": "ancMode", "equals": "anc" }
+            ]
         }
     ]
 }

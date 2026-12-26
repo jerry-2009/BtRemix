@@ -1,4 +1,4 @@
-// MOONDROP GAIA v3 protocol driver for BtRemix (quickjs-v1), v1.5.0.
+// MOONDROP GAIA v3 protocol driver for BtRemix (quickjs-v1), v1.6.1.
 //
 // Evidence used for the protocol core:
 // - MOONDROP Link 2.28.1c (2026-12-20, firmware 1.6.0) RFCOMM session:
@@ -309,6 +309,33 @@
     let ancGetMap = null;
     let ancWriteInFlight = false;
     let ancNotificationSeq = 0;
+    const DIRECT_BATTERY_RETRY_DELAYS = [500, 800, 1200, 1600];
+    let directBatteryRetryTimer = null;
+    let directBatteryLeftSeen = false;
+    let directBatteryRightSeen = false;
+    const clearDirectBatteryRetry = () => {
+        if (directBatteryRetryTimer !== null) {
+            timers.clearTimeout(directBatteryRetryTimer);
+            directBatteryRetryTimer = null;
+        }
+    };
+    const scheduleDirectBatteryRetry = (gen, step) => {
+        clearDirectBatteryRetry();
+        if (!DIRECT_SPP || step >= DIRECT_BATTERY_RETRY_DELAYS.length) return;
+        if (directBatteryLeftSeen && directBatteryRightSeen) return;
+        directBatteryRetryTimer = timers.setTimeout(DIRECT_BATTERY_RETRY_DELAYS[step], async () => {
+            directBatteryRetryTimer = null;
+            if (session !== gen || !ready || (directBatteryLeftSeen && directBatteryRightSeen)) return;
+            try {
+                await readBattery(gen);
+            } catch (_err) {
+                if (session !== gen) return;
+            }
+            if (session === gen && ready && !(directBatteryLeftSeen && directBatteryRightSeen)) {
+                scheduleDirectBatteryRetry(gen, step + 1);
+            }
+        });
+    };
     let gainKeyToCode = null;
     let gainCodeToKey = null;
     let eqKeyToCode = null;
@@ -488,11 +515,19 @@
             if (level > 100) continue;
             const key = BATTERY_STATE_KEYS[String(id)];
             if (!key || (!DIRECT_SPP && !hasState(key))) continue;
-            if (DIRECT_SPP && id === 3 && DIRECT_SPP !== "v2") continue;
+            if (DIRECT_SPP) {
+                if (id === 3 && DIRECT_SPP !== "v2") continue;
+                if ((id === 1 || id === 2) && level === 0) continue;
+                if (id === 1) directBatteryLeftSeen = true;
+                if (id === 2) directBatteryRightSeen = true;
+            }
             state.set(key, level);
             applied = true;
         }
-        return !DIRECT_SPP || applied;
+        if (DIRECT_SPP && directBatteryLeftSeen && directBatteryRightSeen) {
+            clearDirectBatteryRetry();
+        }
+        return true;
     };
 
     const applyAncPayload = (payload) => {
@@ -834,7 +869,8 @@
             applyEqPayload(payload);
             return;
         }
-        if (ancPath && feature === ancPath.feature && command === ancPath.getCommand) {
+        if (ancPath && feature === ancPath.feature &&
+                (command === ancPath.getCommand || (DIRECT_SPP && command === ancPath.setCommand && payload && payload.length >= 1))) {
             applyAncPayload(payload);
         }
     };
@@ -899,7 +935,9 @@
             // Requests only match RESPONSE/ERROR frames. Some models send the
             // current mode on command 0x01 with type NOTIFICATION; when that
             // arrives, record it for the setMode early-confirmation check.
-            if (ancPath && ancPath.notificationCommand !== null &&
+            if (feature === FEATURE_BATTERY && command === CMD_BATTERY_LEVELS) {
+                applyBatteryPayload(payload);
+            } else if (ancPath && ancPath.notificationCommand !== null &&
                     feature === ancPath.feature && command === ancPath.notificationCommand) {
                 applyAncPayload(payload);
                 ancNotificationSeq += 1;
@@ -1031,10 +1069,6 @@
             const fixed = new Set([FEATURE_BATTERY]);
             if (DIRECT_SPP === "ac") fixed.add(FEATURE_AUDIO_CURATION);
             if (DIRECT_SPP === "v2") fixed.add(FEATURE_ANC_V2);
-            if (DIRECT_SPP === "lr") {
-                const ids = await request(FEATURE_BATTERY, 0, EMPTY);
-                if (!ids.includes(1) || !ids.includes(2)) throw new Error("missing_earbuds");
-            }
             return fixed;
         }
         const found = new Set();
@@ -1340,6 +1374,9 @@
             if (session !== gen) return;
             ready = true;
             runtime.markReady();
+            if (DIRECT_SPP && found.has(FEATURE_BATTERY) && !(directBatteryLeftSeen && directBatteryRightSeen)) {
+                scheduleDirectBatteryRetry(gen, 0);
+            }
             safeLog("info", "Moondrop GAIA ready (" + found.size + " features)");
         } catch (err) {
             if (session !== gen) return;
@@ -1355,6 +1392,9 @@
         connectedDeviceName = info && typeof info.deviceName === "string" ? info.deviceName : "";
         abortedHandshake("reconnected");
         clearPending("reconnected");
+        clearDirectBatteryRetry();
+        directBatteryLeftSeen = false;
+        directBatteryRightSeen = false;
         rxBuffer = [];
         ready = false;
         features = new Set();
@@ -1413,6 +1453,9 @@
         session += 1;
         abortedHandshake("disconnected");
         clearPending("disconnected");
+        clearDirectBatteryRetry();
+        directBatteryLeftSeen = false;
+        directBatteryRightSeen = false;
         rxBuffer = [];
         ready = false;
         ancPath = null;

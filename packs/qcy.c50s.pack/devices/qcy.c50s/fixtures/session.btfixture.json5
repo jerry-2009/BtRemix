@@ -60,6 +60,10 @@
                     "hex": "ff 03 0c 01 01"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "ff 03 fe 01 0c"
@@ -113,12 +117,12 @@
                 {
                     "op": "rx",
                     "channel": "default",
-                    "hex": "ff 06 0c 01 00 2f 03 50"
+                    "hex": "ff 01 ff 03 0c 01 03"
                 },
                 {
                     "op": "assertState",
                     "key": "ancMode",
-                    "equals": "anc"
+                    "equals": "ambient"
                 }
             ]
         }

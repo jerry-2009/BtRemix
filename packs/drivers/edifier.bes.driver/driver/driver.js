@@ -7,7 +7,8 @@
     const cfg = btremix.config, slot = cfg.slot;
     const codes = { anc: 1, off: slot === 16 ? 5 : 6, ambient: slot === 16 ? 4 : 5 };
     const mask = cfg.plain ? 0 : 165;
-    let gameAvailable;
+    let gameAvailable = false;
+    let readbackTimer = null;
     function sum(bytes) { return bytes.reduce((s, b) => (s + b) & 255, 0); }
     function packet(cmd, ...p) {
         const b = [170, 236, cmd, 0, p.length, ...p.map(x => x ^ mask)];
@@ -19,33 +20,50 @@
     function frameSize(b, i) {
         return [187, 204].includes(b[i]) && b[i + 1] === 236 ? 6 + b[i + 3] * 256 + b[i + 4] : 0;
     }
+    function validChecksum(b, i, size) {
+        let total = 0;
+        for (let j = i; j < i + size - 1; j++) total = (total + b[j]) & 255;
+        return total === b[i + size - 1];
+    }
     function decode(f) {
-        if (f.pop() !== sum(f)) return;
+        f.pop();
         const p = f.slice(5).map(v => v ^ mask);
-        if (f[2] === 204 && slot && p[0] === slot) {
+        if ((f[2] === 204 || f[2] === 193) && slot && p[0] === slot && p.length >= 2) {
             const value = p[1];
             if (value === codes.off) report("noise", "off");
             else if (value === codes.ambient) report("noise", "ambient");
             else if (value >= 1 && value < codes.ambient) report("noise", "anc");
         } else if (f[2] === 208 && slot === 16 && p.length === 1 && p[0] <= 100) {
             report("battery", { "battery.left": p[0] });
-        } else if (f[2] === 242 && slot !== 16 && p[1] <= 100 && p[2] <= 100) {
+        } else if (f[2] === 242 && slot !== 16 && p.length >= 5 && p[1] <= 100 && p[2] <= 100) {
             const data = {};
             if (p[1]) data["battery.left"] = p[1];
             if (p[2]) data["battery.right"] = p[2];
-            if (cfg.game && [1, 2].includes(p[4]) && p[3] <= 100) {
+            if ([1, 2].includes(p[4]) && p[3] <= 100) {
                 data["battery.case"] = p[3];
                 data["battery.caseCharging"] = p[4] === 1;
             }
-            report("battery", data);
-        } else if (cfg.game && f[2] === 8 && p.length === 1 && p[0] <= 1) {
+            if (Object.keys(data).length) {
+                report("battery", data);
+            } else if (ready && pending?.cmd === "battery") {
+                finish();
+            }
+        } else if (cfg.game && (f[2] === 8 || f[2] === 9) && p.length === 1 && p[0] <= 1) {
             gameAvailable = true;
             const value = !!p[0];
-            state.setMany({ "available.game": true, "audio.game": value });
-            if (pending?.cmd === "game" && pending.target === value) finish();
+            state.setMany({ "available.lowLatency": true, "audio.lowLatency": value });
             if (!ready) {
                 ready = true;
                 timers.clearTimeout(init);
+                init = null;
+                runtime.markReady();
+            }
+            if (pending?.cmd === "lowLatency" && pending.target === value) finish();
+        } else if (f[2] === 216) {
+            if (!ready) {
+                ready = true;
+                timers.clearTimeout(init);
+                init = null;
                 runtime.markReady();
             }
         }
@@ -54,7 +72,15 @@
     let buffer = [], pending, init, ready, enabled;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
+    function clearReadback() {
+        if (readbackTimer != null) {
+            timers.clearTimeout(readbackTimer);
+            readbackTimer = null;
+        }
+    }
+
     function finish(error) {
+        clearReadback();
         if (!pending) return;
         timers.clearTimeout(pending.timer);
         pending.resolve(error ? { ok: false, error } : { ok: true });
@@ -75,15 +101,23 @@
         if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
         return request("noise", () => {
             write(codes[mode]);
-            noise();
+            if (cfg.readback) {
+                readbackTimer = timers.setTimeout(120, () => {
+                    readbackTimer = null;
+                    if (pending?.cmd === "noise") noise();
+                });
+            }
         }, mode);
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) {
+            timers.clearTimeout(init);
+            init = null;
+        }
         finish("disconnect");
         buffer = [];
-        ready = enabled = false;
+        ready = enabled = gameAvailable = false;
     }
 
     transport.onDisconnected(reset);
@@ -97,18 +131,20 @@
         }
         packet(216);
         if (cfg.game) {
-            gameAvailable = false;
-            state.set("available.game", false);
+            state.set("available.lowLatency", false);
             packet(8);
         }
     });
 
-    if (cfg.game) action.on("audio.setGame", ({ enabled }) => {
-        if (!gameAvailable || typeof enabled !== "boolean") return { ok: false, error: "unsupported" };
-        return request("game", () => {
-            packet(9, Number(enabled));
-            packet(8);
-        }, enabled);
+    if (cfg.game) action.on("audio.setLowLatency", ({ enabled: flag }) => {
+        if (!gameAvailable || typeof flag !== "boolean") return { ok: false, error: "unsupported" };
+        return request("lowLatency", () => {
+            packet(9, Number(flag));
+            readbackTimer = timers.setTimeout(120, () => {
+                readbackTimer = null;
+                if (pending?.cmd === "lowLatency") packet(8);
+            });
+        }, flag);
     });
 
     function report(kind, data) {
@@ -124,6 +160,7 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();
@@ -136,6 +173,7 @@
             const size = frameSize(buffer, i);
             if (size < header || size > 1024) { i++; continue; }
             if (i + size > buffer.length) break;
+            if (!validChecksum(buffer, i, size)) { i++; continue; }
             decode(buffer.slice(i, i + size));
             i += size;
         }

@@ -15,14 +15,26 @@
                     "hex": "05 5A 03 00 D6 0C 00"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "05 5A 03 00 D6 0C 01"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "05 5A 02 00 40 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
                 },
                 {
                     "op": "assertTx",

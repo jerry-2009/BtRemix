@@ -1,8 +1,8 @@
 {
     "$extends": "../../_templates/base.btdsl.json5",
     "$mixins": [
-        "../../_templates/battery.btdsl.json5",
-        "../../_templates/melody.btdsl.json5"
+        "../../_templates/battery-dual.btdsl.json5",
+        "../../_templates/melody-dual.btdsl.json5"
     ],
     "$params": {
         "id": "moondrop.pill",
@@ -11,7 +11,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^MOONDROP *PILL$",
+                "value": "(?i)^(?:MOONDROP|水月雨)[ _-]*PILL$",
                 "priority": 140
             }
         ],

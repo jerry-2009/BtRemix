@@ -13,7 +13,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^vivo[ _-]*TWS[ _-]*A1$",
+                "value": "(?i)^vivo[ _-]*TWS[ _-]*A[ _-]*1$",
                 "priority": 140
             }
         ]

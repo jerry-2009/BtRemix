@@ -99,6 +99,15 @@
                     "equals": "anc"
                 }
             ]
+        },
+        {
+            "name": "bad-dd-resync-and-wind",
+            "steps": [
+                { "op": "connect" },
+                { "op": "rx", "channel": "default", "hex": "dd 00 02 09 ff aa dd 00 02 09 04 ec aa" },
+                { "op": "awaitReady" },
+                { "op": "assertState", "key": "ancMode", "equals": "anc" }
+            ]
         }
     ]
 }

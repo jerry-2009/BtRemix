@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:QYCC50S|(?:QCY[ _-]*)?Crossky[ _-]*C50S)(?:-APP)?$",
+                "value": "(?i)^(?:QYCC50S|QCY[ _-]*C50S|(?:QCY[ _-]*)?Crossky[ _-]*C50S)(?:[ _-]*(?:APP|BLE))?$",
                 "priority": 140
             }
         ],

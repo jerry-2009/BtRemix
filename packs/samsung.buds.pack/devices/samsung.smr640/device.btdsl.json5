@@ -12,8 +12,22 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:(?:Samsung *)?Galaxy *Buds *4 *Pro(?: *\\([A-F0-9]{4}\\))?|SM-?R640)$",
+                "value": "(?i)^(?:(?:Samsung *)?Galaxy *Buds *4 *Pro(?: *[(\\uff08]?[A-F0-9]{4}[)\\uff09]?)?|SM-?R640)$",
                 "priority": 140
+            },
+            {
+                "type": "allOf",
+                "priority": 90,
+                "rules": [
+                    {
+                        "type": "bondedServiceUuid",
+                        "value": "2e73a4ad-332d-41fc-90e2-16bef06523f2"
+                    },
+                    {
+                        "type": "nameRegex",
+                        "value": "(?i)buds *4 *pro"
+                    }
+                ]
             }
         ],
         "transport": {

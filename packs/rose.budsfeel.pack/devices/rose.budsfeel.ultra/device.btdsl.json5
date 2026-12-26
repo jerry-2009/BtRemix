@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^ROSE[ _-]*(?:Ceramics|Luli)[ _-]*Ultra$",
+                "value": "(?i)^ROSE[ _-]*(?:Ceramics|Luli)[ _-]*(?:Ultra|U)$",
                 "priority": 140
             }
         ],

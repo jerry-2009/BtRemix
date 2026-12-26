@@ -2,8 +2,7 @@
     "$extends": "../../_templates/base.btdsl.json5",
     "$mixins": [
         "../../_templates/battery.btdsl.json5",
-        "../../_templates/melody.btdsl.json5",
-        "../../_templates/anc.btdsl.json5"
+        "../../_templates/melody.btdsl.json5"
     ],
     "$params": {
         "id": "iqoo.tws.air",
@@ -16,6 +15,10 @@
                 "value": "(?i)^iQOO[ _-]*TWS[ _-]*Air$",
                 "priority": 140
             }
+        ],
+        "caps": [
+            "battery",
+            "spatial"
         ]
     }
 }

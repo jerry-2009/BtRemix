@@ -1,9 +1,9 @@
 {
     "id": "swarmoo.mo3.pack",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "SWARMOO MO3 PRO",
     "author": "FusionBT",
-    "description": "需支持 ATT 错误后等待通知的新运行时。双通道电量、三态模式，降噪采用自适应档。 需 swarmoo.mo3.driver。",
+    "description": "需支持 ATT 错误后等待通知的新运行时。单 GATT 双通道（支持伴随 BLE 回退与单次 MTU 协商）电量与三态模式，降噪采用自适应档。 需 swarmoo.mo3.driver。",
     "devices": [
         {
             "source": "devices/swarmoo.mo3/device.btdsl.json5"

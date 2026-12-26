@@ -9,6 +9,20 @@
             "type": "enum",
             "displayName": "声音模式",
             "enumValues": "$modes"
+        },
+        "ancLevel": {
+            "type": "integer",
+            "displayName": "降噪等级",
+            "min": 0,
+            "max": 100,
+            "step": 1
+        },
+        "anc.ambientLevel": {
+            "type": "integer",
+            "displayName": "环境声等级",
+            "min": 0,
+            "max": 100,
+            "step": 1
         }
     },
     "actions": {
@@ -19,6 +33,30 @@
                     "name": "mode",
                     "type": "enum",
                     "enumValues": "$modes"
+                }
+            ]
+        },
+        "anc.setLevel": {
+            "displayName": "降噪等级",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "integer",
+                    "min": 0,
+                    "max": 100,
+                    "step": 1
+                }
+            ]
+        },
+        "anc.setAmbientLevel": {
+            "displayName": "环境声等级",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "integer",
+                    "min": 0,
+                    "max": 100,
+                    "step": 1
                 }
             ]
         },
@@ -48,6 +86,28 @@
                     "visibleWhen": {
                         "state": "available.anc"
                     }
+                },
+                {
+                    "type": "section",
+                    "id": "outsideControlLevels",
+                    "title": "降噪与环境声等级",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "visibleWhen": {
+                        "state": "available.anc"
+                    },
+                    "children": [
+                        {
+                            "type": "slider",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel"
+                        },
+                        {
+                            "type": "slider",
+                            "state": "anc.ambientLevel",
+                            "action": "anc.setAmbientLevel"
+                        }
+                    ]
                 }
             ]
         }

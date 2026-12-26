@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:Bose *)?Noise *Cancelling *Headphones *700$",
+                "value": "(?i)^(?:Bose[ _-]*)?(?:Noise[ _-]*Cancelling[ _-]*Headphones[ _-]*700|NC[ _-]*700)$",
                 "priority": 140
             }
         ],

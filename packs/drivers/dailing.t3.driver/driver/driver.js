@@ -69,7 +69,8 @@
     }
 
     // HyperEars DailingT3ProtocolSession and JlRcspWireCodec, 4b5ab1a.
-    let phase, seq, gameAvailable;
+    let phase = 0, seq = 0, gameAvailable = false, readbackTimer = null;
+    const validFlags = [0, 128, 192];
     const pass = [2, 112, 97, 115, 115];
     const codes = { off: 0, anc: 1, ambient: 2 };
     function command(op, ...p) {
@@ -83,12 +84,25 @@
         const x = [0, 96, 64][value];
         command(8, 255, 10, 13, value, x, 0, x, 0, x, 0, x, 0);
     }
-    action.on("audio.setGame", ({ enabled }) => {
-        if (!gameAvailable || typeof enabled !== "boolean") return { ok: false, error: "unsupported" };
-        return request("game", () => {
-            command(192, 2, 5, enabled ? 2 : 1);
-            game();
-        }, enabled);
+    function clearReadback() {
+        if (readbackTimer != null) {
+            timers.clearTimeout(readbackTimer);
+            readbackTimer = null;
+        }
+    }
+    function scheduleReadback(kind, transmit) {
+        clearReadback();
+        readbackTimer = timers.setTimeout(120, () => {
+            readbackTimer = null;
+            if (pending?.cmd === kind) transmit();
+        });
+    }
+    action.on("audio.setLowLatency", ({ enabled: flag }) => {
+        if (!gameAvailable || typeof flag !== "boolean") return { ok: false, error: "unsupported" };
+        return request("lowLatency", () => {
+            command(192, 2, 5, flag ? 2 : 1);
+            scheduleReadback("lowLatency", game);
+        }, flag);
     });
 
     function fields(p, start) {
@@ -107,7 +121,11 @@
         const data = {};
         if (l > 0 && l <= 100) data["battery.left"] = l;
         if (r > 0 && r <= 100) data["battery.right"] = r;
-        report("battery", data);
+        if (Object.keys(data).length) {
+            report("battery", data);
+        } else if (ready && pending?.cmd === "battery") {
+            finish();
+        }
     }
 
     function decode(f) {
@@ -120,7 +138,7 @@
             if (attrs[5]?.length === 1 && [1, 2].includes(attrs[5][0])) {
                 gameAvailable = true;
                 const active = attrs[5][0] === 2;
-                report("game", { "available.game": true, "audio.game": active });
+                report("lowLatency", { "available.lowLatency": true, "audio.lowLatency": active });
             }
         } else if (flag === 128 && op === 194 && p.length === 19) {
             levels(p[15], p[16]);
@@ -137,17 +155,18 @@
     function confirmed() {
         if (ready) return;
         ready = true;
-        timers.clearTimeout(init);
+        if (init != null) { timers.clearTimeout(init); init = null; }
         battery();
         noise();
         game();
         runtime.markReady();
     }
 
-    let buffer = [], pending, init, ready, enabled;
+    let buffer = [], pending = null, init = null, ready = false, enabled = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
     function finish(error) {
+        clearReadback();
         if (!pending) return;
         timers.clearTimeout(pending.timer);
         pending.resolve(error ? { ok: false, error } : { ok: true });
@@ -168,14 +187,16 @@
         if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
         return request("noise", () => {
             write(codes[mode]);
-            noise();
+            scheduleReadback("noise", noise);
         }, mode);
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) { timers.clearTimeout(init); init = null; }
         finish("disconnect");
         buffer = [];
+        phase = seq = 0;
+        gameAvailable = false;
         ready = enabled = false;
     }
 
@@ -183,9 +204,7 @@
     transport.onConnected(() => {
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
-        phase = seq = 0;
-        gameAvailable = false;
-        state.setMany({ "available.anc": false, "available.game": false });
+        state.setMany({ "available.anc": false, "available.lowLatency": false });
         send([0, ...btremix.crypto.randomBytes(16)]);
     });
 
@@ -198,7 +217,7 @@
         } else {
             if (!Object.keys(data).length) return;
             state.setMany(data);
-            if (kind === "game" && pending?.target !== data["audio.game"]) {
+            if (kind === "lowLatency" && pending?.target !== data["audio.lowLatency"]) {
                 confirmed();
                 return;
             }
@@ -211,12 +230,19 @@
         if (phase < 0) return;
         buffer = buffer.concat(Array.from(chunk));
         while (phase < 3) {
+            const expectedFirst = [1, 0, 2][phase];
+            if (buffer.length > 0 && buffer[0] !== expectedFirst) {
+                phase = -1;
+                if (init != null) { timers.clearTimeout(init); init = null; }
+                runtime.failInit("auth", "认证失败");
+                return;
+            }
             const size = phase === 2 ? 5 : 17;
             if (buffer.length < size) return;
             const p = buffer.splice(0, size);
-            if (p[0] !== [1, 0, 2][phase] || (phase === 2 && !pass.every((v, i) => p[i] === v))) {
+            if (phase === 2 && !pass.every((v, i) => p[i] === v)) {
                 phase = -1;
-                timers.clearTimeout(init);
+                if (init != null) { timers.clearTimeout(init); init = null; }
                 runtime.failInit("auth", "认证失败");
                 return;
             }
@@ -234,7 +260,8 @@
         let i = 0;
         while (i + 7 <= buffer.length) {
             const length = buffer[i + 5] * 256 + buffer[i + 6];
-            if (buffer[i] !== 254 || buffer[i + 1] !== 220 || buffer[i + 2] !== 186 || length > 512) {
+            if (buffer[i] !== 254 || buffer[i + 1] !== 220 || buffer[i + 2] !== 186 ||
+                !validFlags.includes(buffer[i + 3]) || length > 512) {
                 i++;
                 continue;
             }

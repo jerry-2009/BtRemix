@@ -57,25 +57,25 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 <!-- packages:start -->
 | 设备包 | 包 ID | 当前版本 | 依赖驱动 | 型号数 |
 | --- | --- | --- | --- | --- |
-| Bose QuietComfort / NC 700 | `bose.bmap.pack` | `1.0.0` | `bose.bmap.driver` (1.0.0) | 11 |
+| Bose QuietComfort / NC 700 | `bose.bmap.pack` | `1.0.1` | `bose.bmap.driver` (1.0.1) | 11 |
 | Cleer ARC 3 | `cleer.arc3` | `2.2.2` | `cleer.v5.driver` (1.2.0) | 1 |
-| DAILING T3 | `dailing.t3.pack` | `1.0.0` | `dailing.t3.driver` (1.0.0) | 1 |
-| EARFREE i5 / StarRing Ultra | `earfree.stream.pack` | `1.0.0` | `earfree.stream.driver` (1.0.0) | 2 |
-| EDIFIER / 花再 BES | `edifier.bes.pack` | `1.0.0` | `edifier.bes.driver` (1.0.0) | 4 |
-| Flo S2 / OpenPro S2 | `flo.s2.pack` | `1.0.0` | `flo.s2.driver` (1.0.0) | 2 |
-| 水月雨 SPP 五款 | `moondrop.direct` | `1.0.0` | `moondrop.gaia.driver` (1.6.0) | 5 |
-| Moondrop 通用合集 | `moondrop.universal` | `0.3.1` | `moondrop.gaia.driver` (1.6.0) | 3 |
-| NiceHCK YuanDao OriG in | `nicehck.orig.pack` | `1.0.0` | `nicehck.orig.driver` (1.0.0) | 1 |
-| QCY Crossky C50S | `qcy.c50s.pack` | `1.0.0` | `qcy.c50s.driver` (1.0.0) | 1 |
-| ROSE BudsFeel / Ceramics Ultra / Furina | `rose.budsfeel.pack` | `1.0.0` | `rose.budsfeel.driver` (1.0.0) | 3 |
-| ROSE Ceramics X | `rose.ceramicsx.pack` | `1.0.0` | `rose.ceramicsx.driver` (1.0.0) | 1 |
-| Samsung Galaxy Buds 合集 | `samsung.buds.pack` | `1.0.0` | `samsung.buds.driver` (1.0.0) | 11 |
-| Sennheiser MOMENTUM 4 / ACCENTUM | `sennheiser.gaia.pack` | `1.0.0` | `sennheiser.gaia.driver` (1.0.0) | 3 |
+| DAILING T3 | `dailing.t3.pack` | `1.0.1` | `dailing.t3.driver` (1.0.1) | 1 |
+| EARFREE i5 / StarRing Ultra | `earfree.stream.pack` | `1.0.1` | `earfree.stream.driver` (1.0.1) | 2 |
+| EDIFIER / 花再 BES | `edifier.bes.pack` | `1.0.2` | `edifier.bes.driver` (1.0.1) | 4 |
+| Flo S2 / OpenPro S2 | `flo.s2.pack` | `1.0.1` | `flo.s2.driver` (1.0.1) | 2 |
+| 水月雨 SPP 五款 | `moondrop.direct` | `1.0.1` | `moondrop.gaia.driver` (1.6.1) | 5 |
+| Moondrop 通用合集 | `moondrop.universal` | `0.3.2` | `moondrop.gaia.driver` (1.6.1) | 3 |
+| NiceHCK YuanDao OriG in | `nicehck.orig.pack` | `1.0.1` | `nicehck.orig.driver` (1.0.1) | 1 |
+| QCY Crossky C50S | `qcy.c50s.pack` | `1.0.2` | `qcy.c50s.driver` (1.0.1) | 1 |
+| ROSE BudsFeel / Ceramics Ultra / Furina | `rose.budsfeel.pack` | `1.0.1` | `rose.budsfeel.driver` (1.0.2) | 3 |
+| ROSE Ceramics X | `rose.ceramicsx.pack` | `1.0.1` | `rose.ceramicsx.driver` (1.0.1) | 1 |
+| Samsung Galaxy Buds 合集 | `samsung.buds.pack` | `1.0.1` | `samsung.buds.driver` (1.0.1) | 11 |
+| Sennheiser MOMENTUM 4 / ACCENTUM | `sennheiser.gaia.pack` | `1.0.1` | `sennheiser.gaia.driver` (1.0.1) | 3 |
 | Sony 耳机与音响合集 | `sony.audio` | `1.0.5` | `sony.tandem.driver` (1.0.2) | 63 |
-| 华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro | `spp.tlv5a` | `1.0.0` | `spp.tlv5a.driver` (1.0.0) | 6 |
-| SWARMOO MO3 PRO | `swarmoo.mo3.pack` | `1.0.0` | `swarmoo.mo3.driver` (1.0.0) | 1 |
-| Technics EAH-AZ | `technics.race.pack` | `1.0.0` | `technics.race.driver` (1.0.0) | 5 |
-| vivo / iQOO TWS 合集 | `vivo.tws.family` | `1.0.0` | `vivo.gaia.driver` (1.0.0) | 19 |
+| 华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro | `spp.tlv5a` | `1.0.2` | `spp.tlv5a.driver` (1.0.2) | 6 |
+| SWARMOO MO3 PRO | `swarmoo.mo3.pack` | `1.0.1` | `swarmoo.mo3.driver` (1.0.1) | 1 |
+| Technics EAH-AZ | `technics.race.pack` | `1.0.1` | `technics.race.driver` (1.0.1) | 5 |
+| vivo / iQOO TWS 合集 | `vivo.tws.family` | `1.0.1` | `vivo.gaia.driver` (1.0.1) | 19 |
 | 小米 / Redmi 耳机合集 (MMA) | `xiaomi.mma` | `4.0.0` | `xiaomi.mma.driver` (3.0.0) | 37 |
 <!-- packages:end -->
 

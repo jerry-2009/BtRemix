@@ -68,19 +68,28 @@
                 "modeType": 5,
                 "protocolIndex": 0,
                 "state": "anc",
-                "label": "降噪"
+                "label": "降噪",
+                "visibleWhen": {
+                    "state": "available.anc"
+                }
             },
             {
                 "modeType": 1,
                 "protocolIndex": 1,
                 "state": "off",
-                "label": "关闭"
+                "label": "关闭",
+                "visibleWhen": {
+                    "state": "available.anc"
+                }
             },
             {
                 "modeType": 2,
                 "protocolIndex": 2,
                 "state": "ambient",
-                "label": "环境声"
+                "label": "环境声",
+                "visibleWhen": {
+                    "state": "available.anc"
+                }
             }
         ]
     },

@@ -18,12 +18,16 @@
         ],
         "transport": {
             "type": "rfcomm",
-            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "service": "",
             "bonded": true,
             "fallbackChannels": [
                 16
             ]
         },
+        "requires": [
+            "driver.sandbox.v1",
+            "transport.rfcommFixedChannel"
+        ],
         "config": {
             "honor": false,
             "modes": 3

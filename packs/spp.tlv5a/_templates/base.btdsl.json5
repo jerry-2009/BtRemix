@@ -5,11 +5,9 @@
         "schemaVersion": 7,
         "runtimeApi": 3,
         "deviceType": "earbuds",
-        "description": "5A SPP 电量与声音模式。FreeClip 仅电量，FreeBuds 4 两态，其他三态。需 spp.tlv5a.driver。",
+        "description": "5A SPP 电量与声音模式。FreeBuds 5i 固定通道 16，FreeClip 仅电量，FreeBuds 4 两态，Pro 3 支持四档降噪/二档通透，荣耀 X5s Pro 支持四档深度。需 spp.tlv5a.driver。",
         "capabilities": "$caps",
-        "requires": [
-            "driver.sandbox.v1"
-        ],
+        "requires": "$requires",
         "matchers": "$matchers"
     },
     "protocol": {
@@ -27,5 +25,11 @@
     "ui": {
         "title": "$model",
         "children": []
+    },
+    "$params": {
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "productType": 1
     }
 }

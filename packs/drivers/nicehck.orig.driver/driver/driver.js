@@ -4,6 +4,7 @@
     const { transport, timers, state, runtime, action } = btremix;
     // NiceHckWireCodec: 4E, little-endian length, reserved byte, LE opcode.
     const header = 6;
+    const retryDelays = [120, 250, 400];
     const codes = { off: 0, ambient: 1, anc: 2 };
     function battery() { send([78, 3, 0, 0, 5, 0]); }
     function noise() { send([78, 3, 0, 0, 1, 1]); }
@@ -13,7 +14,8 @@
     function decode(frame) {
         const opcode = frame[4] + frame[5] * 256;
         if (opcode === 257 && frame.length >= 7) {
-            report("noise", ({ 0: "off", 1: "ambient", 2: "anc", 3: "anc", 16: "anc" })[frame[6]]);
+            // 0x11 (17) is wind-noise mode; fold into anc per SOP §4.2.
+            report("noise", ({ 0: "off", 1: "ambient", 2: "anc", 3: "anc", 16: "anc", 17: "anc" })[frame[6]]);
         } else if (opcode === 5 && frame.length >= 9) {
             const data = {};
             ["left", "right", "case"].forEach((part, i) => {
@@ -24,10 +26,29 @@
         }
     }
 
-    let buffer = [], pending, init, ready, enabled;
+    let buffer = [], pending = null, readbackTimer = null, init = null, ready = false, enabled = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
+    function clearReadback() {
+        if (readbackTimer != null) {
+            timers.clearTimeout(readbackTimer);
+            readbackTimer = null;
+        }
+    }
+
+    function scheduleReadback(step) {
+        clearReadback();
+        if (step >= retryDelays.length || !pending || pending.cmd !== "noise") return;
+        readbackTimer = timers.setTimeout(retryDelays[step], () => {
+            readbackTimer = null;
+            if (!pending || pending.cmd !== "noise") return;
+            noise();
+            scheduleReadback(step + 1);
+        });
+    }
+
     function finish(error) {
+        clearReadback();
         if (!pending) return;
         timers.clearTimeout(pending.timer);
         pending.resolve(error ? { ok: false, error } : { ok: true });
@@ -48,12 +69,12 @@
         if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
         return request("noise", () => {
             write(codes[mode]);
-            noise();
+            scheduleReadback(0);
         }, mode);
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) { timers.clearTimeout(init); init = null; }
         finish("disconnect");
         buffer = [];
         ready = enabled = false;
@@ -64,10 +85,8 @@
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
         battery();
-        {
-            state.set("available.anc", false);
-            noise();
-        }
+        state.set("available.anc", false);
+        noise();
     });
 
     function report(kind, data) {
@@ -83,6 +102,7 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();

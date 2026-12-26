@@ -65,6 +65,10 @@
                     "hex": "01 06 02 01 01"
                 },
                 {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "01 06 01 00"
@@ -104,6 +108,62 @@
                 {
                     "op": "awaitAction",
                     "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        },
+        {
+            "name": "wind-and-low-anc",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 01 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 03 03 03 40 0c 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "02 02 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "01 06 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "01 06 03 02 02 03"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "01 06 03 02 03 03"
                 },
                 {
                     "op": "assertState",

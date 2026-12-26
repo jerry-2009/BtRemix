@@ -12,7 +12,7 @@
         "matchers": [
             {
                 "type": "nameRegex",
-                "value": "(?i)^(?:Bose *)?(?:QuietComfort|QC) *Ultra *Headphones *[(]2nd *Gen[)]$",
+                "value": "(?i)^(?:Bose[ _-]*)?(?:QuietComfort|QC)[ _-]*Ultra[ _-]*Headphones[ _-]*(?:\\(2nd[ _-]*Gen\\)|2nd[ _-]*Gen|Gen[ _-]*2|II)$",
                 "priority": 140
             }
         ],
@@ -31,7 +31,11 @@
         "config": {
             "product": 16514,
             "dialect": "audio",
-            "tws": false
+            "tws": false,
+            "extraAnc": [
+                2,
+                3
+            ]
         },
         "caps": [
             "battery",

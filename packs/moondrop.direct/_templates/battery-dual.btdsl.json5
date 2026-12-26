@@ -1,0 +1,45 @@
+{
+    "states": {
+        "battery.left": {
+            "type": "integer",
+            "displayName": "左耳",
+            "min": 0,
+            "max": 100,
+            "unit": "%"
+        },
+        "battery.right": {
+            "type": "integer",
+            "displayName": "右耳",
+            "min": 0,
+            "max": 100,
+            "unit": "%"
+        }
+    },
+    "actions": {},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "电量",
+                    "melodyPresentation": "hidden",
+                    "children": [
+                        {
+                            "type": "progress",
+                            "state": "battery.left"
+                        },
+                        {
+                            "type": "progress",
+                            "state": "battery.right"
+                        },
+                        {
+                            "type": "button",
+                            "action": "battery.refresh",
+                            "label": "刷新电量"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

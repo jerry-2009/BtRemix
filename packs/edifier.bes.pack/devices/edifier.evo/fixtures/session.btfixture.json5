@@ -6,95 +6,25 @@
         {
             "name": "session",
             "steps": [
-                {
-                    "op": "connect"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "aa ec f2 00 00 88"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "aa ec cc 00 00 62"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "aa ec d8 00 00 6e"
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "chunks": [
-                        "bb ec",
-                        "f2 00 06 a6 c1 c7 a5 a6 b4 cc bb ec d8 00 01 a4 24"
-                    ]
-                },
-                {
-                    "op": "assertState",
-                    "key": "battery.left",
-                    "equals": 100
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "hex": "bb ec cc 00 02 be a3 d6"
-                },
-                {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "off"
-                },
-                {
-                    "op": "action",
-                    "id": "anc.setMode",
-                    "params": {
-                        "mode": "anc"
-                    }
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "aa ec c1 00 02 be a4 bb"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "aa ec cc 00 00 62"
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "hex": "bb ec cc 00 02 be a4 d7"
-                },
-                {
-                    "op": "awaitAction",
-                    "expect": "success"
-                },
-                {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "anc"
-                },
-                {
-                    "op": "action",
-                    "id": "battery.refresh"
-                },
-                {
-                    "op": "assertTx",
-                    "channel": "default",
-                    "hex": "aa ec f2 00 00 88"
-                },
-                {
-                    "op": "advanceTimeMs",
-                    "ms": 2000
-                },
-                {
-                    "op": "awaitAction",
-                    "expect": "failure"
-                }
+                { "op": "connect" },
+                { "op": "assertTx", "channel": "default", "hex": "aa ec f2 00 00 88" },
+                { "op": "assertTx", "channel": "default", "hex": "aa ec cc 00 00 62" },
+                { "op": "assertTx", "channel": "default", "hex": "aa ec d8 00 00 6e" },
+                { "op": "rx", "channel": "default", "chunks": ["bb ec", "f2 00 06 a5 c1 c5 f5 a4 a5 08 bb ec d8 00 01 a4 24"] },
+                { "op": "assertState", "key": "battery.left", "equals": 100 },
+                { "op": "assertState", "key": "battery.case", "equals": 80 },
+                { "op": "assertState", "key": "battery.caseCharging", "equals": true },
+                { "op": "rx", "channel": "default", "hex": "bb ec cc 00 02 be a3 d6" },
+                { "op": "assertState", "key": "ancMode", "equals": "off" },
+                { "op": "action", "id": "anc.setMode", "params": { "mode": "anc" } },
+                { "op": "assertTx", "channel": "default", "hex": "aa ec c1 00 02 be a4 bb" },
+                { "op": "rx", "channel": "default", "hex": "bb ec c1 00 02 be a4 cc" },
+                { "op": "awaitAction", "expect": "success" },
+                { "op": "assertState", "key": "ancMode", "equals": "anc" },
+                { "op": "action", "id": "battery.refresh" },
+                { "op": "assertTx", "channel": "default", "hex": "aa ec f2 00 00 88" },
+                { "op": "rx", "channel": "default", "hex": "bb ec f2 00 06 a5 a5 a5 a5 a6 a5 7e" },
+                { "op": "awaitAction", "expect": "success" }
             ]
         }
     ]

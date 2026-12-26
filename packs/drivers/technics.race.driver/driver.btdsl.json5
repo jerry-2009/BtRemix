@@ -1,10 +1,10 @@
 {
     "driverFormat": 1,
     "id": "technics.race.driver",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "displayName": "Technics RACE",
     "author": "FusionBT",
-    "description": "RACE 组件电量与三态控制。切换使用降噪 100 和通透 50，关闭自适应。AZ80 以外为家族参考。",
+    "description": "RACE 组件电量（兼容 5B/5D 与显式长度校验）、三态控制与降噪/环境声等级滑块（缓存原等级不覆盖），全部指令按 120ms 串行节流。",
     "driver": {
         "runtime": "quickjs-v1",
         "entry": "driver/driver.js"

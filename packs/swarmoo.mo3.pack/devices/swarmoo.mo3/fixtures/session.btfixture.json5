@@ -1,6 +1,6 @@
 {
     "name": "swarmoo.mo3",
-    "transport": "dual",
+    "transport": "gatt",
     "deviceName": "SWARMOO MO3 PRO",
     "cases": [
         {
@@ -122,6 +122,29 @@
                     "key": "battery.case",
                     "equals": 20
                 }
+            ]
+        },
+        {
+            "name": "transient-readback-retry",
+            "steps": [
+                { "op": "connect" },
+                { "op": "assertTx", "channel": "mode", "hex": "55 aa 0a 00 ff" },
+                { "op": "rx", "channel": "mode", "hex": "55 aa 0b 00 00 00 ff 00 00 00 00 00 01 ff 09 01 00 ff ff ff 01 00 00" },
+                { "op": "advanceTimeMs", "ms": 310 },
+                { "op": "assertTx", "channel": "battery", "hex": "55 aa 0a 00 ff" },
+                { "op": "rx", "channel": "battery", "hex": "55 aa 0b 00 50 50 40" },
+                { "op": "awaitReady" },
+                { "op": "advanceTimeMs", "ms": 310 },
+                { "op": "action", "id": "anc.setMode", "params": { "mode": "ambient" } },
+                { "op": "assertTx", "channel": "mode", "hex": "55 aa 0a 01 02" },
+                { "op": "advanceTimeMs", "ms": 310 },
+                { "op": "assertTx", "channel": "mode", "hex": "55 aa 0a 00 ff" },
+                { "op": "rx", "channel": "mode", "hex": "55 aa 0b 00 00 00 ff 00 00 00 00 00 01 ff 09 01 00 ff ff ff 01 00 00" },
+                { "op": "advanceTimeMs", "ms": 310 },
+                { "op": "assertTx", "channel": "mode", "hex": "55 aa 0a 00 ff" },
+                { "op": "rx", "channel": "mode", "hex": "55 aa 0b 00 00 02 00 00 00 00 00 00 01 ff 09 01 00 ff ff ff 01 00 00" },
+                { "op": "awaitAction", "expect": "success" },
+                { "op": "assertState", "key": "ancMode", "equals": "ambient" }
             ]
         }
     ]

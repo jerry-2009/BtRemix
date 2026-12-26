@@ -16,12 +16,19 @@
 
     function frameSize(b, i) { return b[i] === 9 && b[i + 1] === 255 ? b[i + 7] : 0; }
 
+    function validSum(b, i, size) {
+        let total = 0;
+        for (let j = i; j < i + size - 1; j++) total = (total + b[j]) & 255;
+        return total === b[i + size - 1];
+    }
+
     function decode(frame) {
-        if (frame.pop() !== sum(frame)) return;
+        frame.pop();
         if (frame[5] === 6 && frame[6] === 2 && frame.length >= 13) {
             const bits = frame.slice(9, 13);
             if (sum(bits) === 1 && bits.every(v => v <= 1)) {
-                report("noise", ["anc", "off", null, "ambient"][bits.indexOf(1)]);
+                // [0, 0, 1, 0] is wind-noise reduction; fold into anc per SOP §4.2.
+                report("noise", ["anc", "off", "anc", "ambient"][bits.indexOf(1)]);
             }
         } else if (frame[5] === 1 && frame[6] === 1 && frame.length >= 16) {
             const data = {};
@@ -34,7 +41,7 @@
         }
     }
 
-    let buffer = [], pending, init, ready, enabled;
+    let buffer = [], pending = null, init = null, ready = false, enabled = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
     function finish(error) {
@@ -62,7 +69,10 @@
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) {
+            timers.clearTimeout(init);
+            init = null;
+        }
         finish("disconnect");
         buffer = [];
         ready = enabled = false;
@@ -73,10 +83,8 @@
         reset();
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
         battery();
-        {
-            state.set("available.anc", false);
-            noise();
-        }
+        state.set("available.anc", false);
+        noise();
     });
 
     function report(kind, data) {
@@ -92,6 +100,7 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();
@@ -104,6 +113,7 @@
             const size = frameSize(buffer, i);
             if (size < header || size > 1024) { i++; continue; }
             if (i + size > buffer.length) break;
+            if (!validSum(buffer, i, size)) { i++; continue; }
             decode(buffer.slice(i, i + size));
             i += size;
         }

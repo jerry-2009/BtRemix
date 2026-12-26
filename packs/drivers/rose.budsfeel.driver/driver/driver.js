@@ -19,20 +19,32 @@
     function noise() { battery(); }
     function write(value) { command(2, [9, value]); }
 
+    function findFrameEnd(b, start) {
+        if (b[start] !== 221) return 0;
+        let sum = 0;
+        for (let j = start; j < b.length - 1 && j < start + 1023; j++) {
+            if (j >= start + 3 + b[start + 2] && b[j] === sum && b[j + 1] === 170) return j + 2 - start;
+            sum = (sum + b[j]) & 255;
+        }
+        return 0;
+    }
+
     function frameSize(b, i) {
         if (b[i] !== 221) return 0;
-        let sum = 0;
-        for (let j = i; j < b.length - 1 && j < i + 1023; j++) {
-            if (j >= i + 3 + b[i + 2] && b[j] === sum && b[j + 1] === 170) return j + 2 - i;
-            sum = (sum + b[j]) & 255;
+        const size = findFrameEnd(b, i);
+        if (size > 0) return size;
+        // Resync immediately if another valid frame already sits later in the buffer.
+        for (let k = i + 1; k <= b.length - header; k++) {
+            if (b[k] === 221 && findFrameEnd(b, k) > 0) return 0;
         }
         return b.length - i < 1024 ? 1024 : 0;
     }
 
     function field(p) {
-        if (p[0] === 9 && p.length === 2) {
-            report("noise", [null, "anc", "off", "ambient", null, "anc", "anc"][p[1]]);
-        } else if (p[0] === 12 && p.length === 4) {
+        if (p[0] === 9 && p.length >= 2) {
+            // 4=WIND folds into anc per SOP §4.2.
+            report("noise", [null, "anc", "off", "ambient", "anc", "anc", "anc"][p[1]]);
+        } else if (p[0] === 12 && p.length >= 4) {
             const data = {};
             ["left", "right", "case"].forEach((part, i) => {
                 const value = p[i + 1] & 127;
@@ -42,12 +54,18 @@
         }
     }
 
-    function block(p) {
+    function block(p, depth = 0) {
+        if (depth > 4) return;
         for (let i = 0; i < p.length;) {
-            const size = p[i++];
-            if (size < 2 || i + size > p.length) return;
-            field(p.slice(i, i + size));
-            i += size;
+            const size = p[i];
+            if (size < 2 || i + 1 + size > p.length) {
+                i += 1;
+                continue;
+            }
+            const entry = p.slice(i + 1, i + 1 + size);
+            field(entry);
+            if (entry.length >= 4) block(entry.slice(1), depth + 1);
+            i += 1 + size;
         }
     }
 
@@ -55,11 +73,11 @@
         const end = 3 + frame[2];
         const p = frame.slice(3, end);
         if ((p[0] === 9 && p.length === 2) || (p[0] === 12 && p.length === 4)) field(p);
-        else block(p);
-        block(frame.slice(end, -2));
+        else block(p, 0);
+        block(frame.slice(end, -2), 0);
     }
 
-    let buffer = [], pending, init, ready, enabled;
+    let buffer = [], pending = null, init = null, ready = false, enabled = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
     function finish(error) {
@@ -88,7 +106,7 @@
     });
 
     function reset() {
-        if (init != null) timers.clearTimeout(init);
+        if (init != null) { timers.clearTimeout(init); init = null; }
         finish("disconnect");
         buffer = [];
         ready = enabled = false;
@@ -100,9 +118,7 @@
         init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
         sequence = 0;
         battery();
-        {
-            state.set("available.anc", false);
-        }
+        state.set("available.anc", false);
     });
 
     function report(kind, data) {
@@ -118,6 +134,7 @@
         if (!ready) {
             ready = true;
             timers.clearTimeout(init);
+            init = null;
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();
