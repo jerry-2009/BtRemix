@@ -27,6 +27,11 @@ object CapabilityRegistry {
         DefinitionManifest.DRIVER_CAPABILITY to CapabilityDescriptor(
             DefinitionManifest.DRIVER_CAPABILITY, DefinitionRuntimeApi.V3, "verified sandboxed package driver",
         ),
+        DefinitionManifest.COMPANION_PEER_CAPABILITY to CapabilityDescriptor(
+            id = DefinitionManifest.COMPANION_PEER_CAPABILITY,
+            minRuntimeApi = DefinitionRuntimeApi.V3,
+            parameterRule = "sandboxed driver may register btremix.transport.setCompanionResolver to resolve a companion BLE GATT endpoint before connecting",
+        ),
         "checksum.none" to CapabilityDescriptor(
             id = "checksum.none",
             minRuntimeApi = 1,

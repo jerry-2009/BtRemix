@@ -364,9 +364,11 @@ data class DefinitionManifest(
     val extensions: List<ProtocolExtensionDeclaration> = emptyList(),
 ) : DeviceDefinition {
     val requiresDriver: Boolean get() = requires.any { it.trim() == DRIVER_CAPABILITY }
+    val requiresCompanionPeer: Boolean get() = requires.any { it.trim() == COMPANION_PEER_CAPABILITY }
 
     companion object {
         const val DRIVER_CAPABILITY = "driver.sandbox.v1"
+        const val COMPANION_PEER_CAPABILITY = "driver.companionPeer"
     }
 }
 

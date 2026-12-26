@@ -28,7 +28,12 @@
     const connectListeners = [], disconnectListeners = [];
     let next = 0, state = Object.create(null);
     let phase = "init", config = deepFreeze({}), baseExports = deepFreeze({}), exportedObj = null, hasExported = false;
+    let companionResolver = null, inCompanionHook = false;
+    const forbidInCompanionHook = name => {
+        if (inCompanionHook) throw new Error(name + " is not allowed inside companion resolver");
+    };
     const set = (key, value) => {
+        forbidInCompanionHook("state.set");
         const binary = value instanceof Uint8Array;
         const tag = binary ? "bytes" : typeof value;
         if (!["bytes", "string", "boolean", "number"].includes(tag)) throw new TypeError("invalid state");
@@ -66,8 +71,12 @@
             get base() { return baseExports; }
         }),
         transport: Object.freeze({
-            send: (channel, data) => { call("SEND", channel, hex(data)); },
+            send: (channel, data) => {
+                forbidInCompanionHook("transport.send");
+                call("SEND", channel, hex(data));
+            },
             onBytes: (channel, fn) => {
+                forbidInCompanionHook("transport.onBytes");
                 if (typeof fn !== "function") throw new TypeError("expected bytes handler");
                 receivers.set(channel, fn);
             },
@@ -84,18 +93,59 @@
                 }
                 list.push(interceptor);
             },
+            setCompanionResolver: resolver => {
+                if (phase !== "base" && phase !== "overlay") {
+                    throw new Error("transport.setCompanionResolver() is only allowed during driver loading");
+                }
+                if (resolver === null || typeof resolver !== "object" || Array.isArray(resolver)) {
+                    throw new TypeError("expected companion resolver object");
+                }
+                if (typeof resolver.match !== "function") {
+                    throw new TypeError("companion resolver match must be a function");
+                }
+                if (resolver.isCompanion !== undefined && typeof resolver.isCompanion !== "function") {
+                    throw new TypeError("companion resolver isCompanion must be a function");
+                }
+                const preferCompanion = resolver.preferCompanion === undefined ? false : resolver.preferCompanion;
+                if (typeof preferCompanion !== "boolean") {
+                    throw new TypeError("companion resolver preferCompanion must be a boolean");
+                }
+                const scanTimeoutMs = resolver.scanTimeoutMs === undefined ? 6000 : resolver.scanTimeoutMs;
+                if (!Number.isSafeInteger(scanTimeoutMs) || scanTimeoutMs < 1000 || scanTimeoutMs > 30000) {
+                    throw new RangeError("companion resolver scanTimeoutMs must be in 1000..30000");
+                }
+                const manufacturerId = resolver.manufacturerId === undefined ? null : resolver.manufacturerId;
+                if (manufacturerId !== null && (!Number.isSafeInteger(manufacturerId) || manufacturerId < 0 || manufacturerId > 0xFFFF)) {
+                    throw new RangeError("companion resolver manufacturerId must be null or in 0..65535");
+                }
+                companionResolver = {
+                    preferCompanion,
+                    scanTimeoutMs,
+                    manufacturerId,
+                    isCompanion: resolver.isCompanion || null,
+                    match: resolver.match
+                };
+            },
             onConnected: fn => {
+                forbidInCompanionHook("transport.onConnected");
                 if (typeof fn !== "function") throw new TypeError("expected connect handler");
                 connectListeners.push(fn);
             },
             onDisconnected: fn => {
+                forbidInCompanionHook("transport.onDisconnected");
                 if (typeof fn !== "function") throw new TypeError("expected disconnect handler");
                 disconnectListeners.push(fn);
             }
         }),
         runtime: Object.freeze({
-            markReady: () => { call("READY"); },
-            failInit: (code, message) => { call("FAIL", code, message); }
+            markReady: () => {
+                forbidInCompanionHook("runtime.markReady");
+                call("READY");
+            },
+            failInit: (code, message) => {
+                forbidInCompanionHook("runtime.failInit");
+                call("FAIL", code, message);
+            }
         }),
         state: Object.freeze({
             set,
@@ -107,6 +157,7 @@
         }),
         action: Object.freeze({
             on: (id, fn) => {
+                forbidInCompanionHook("action.on");
                 if (typeof fn !== "function") throw new TypeError("expected action handler");
                 actions.set(id, fn);
                 call("REGISTER", id);
@@ -138,13 +189,17 @@
         }),
         timers: Object.freeze({
             setTimeout: (ms, fn) => {
+                forbidInCompanionHook("timers.setTimeout");
                 if (timers.size >= 16 || !Number.isSafeInteger(ms) || ms < 0 || typeof fn !== "function")
                     throw new RangeError("invalid timer");
                 timers.set(++next, fn);
                 call("TIMER", next, ms);
                 return next;
             },
-            clearTimeout: id => { if (timers.delete(id)) call("CANCEL", id); }
+            clearTimeout: id => {
+                forbidInCompanionHook("timers.clearTimeout");
+                if (timers.delete(id)) call("CANCEL", id);
+            }
         }),
         crypto: Object.freeze(crypto),
         log: Object.freeze(Object.fromEntries(["debug", "info", "warn"].map(level =>
@@ -208,6 +263,13 @@
                 }
                 if (phase === "base") baseExports = deepFreeze(exportedObj || {});
                 phase = "runtime";
+                if (companionResolver !== null) {
+                    call("COMPANION", "config", JSON.stringify({
+                        preferCompanion: companionResolver.preferCompanion,
+                        scanTimeoutMs: companionResolver.scanTimeoutMs,
+                        manufacturerId: companionResolver.manufacturerId
+                    }), "");
+                }
                 return;
             }
         }
@@ -245,6 +307,62 @@
                     if (result?.ok === false) call("RESULT", event.token, result.error || "action failed", "error");
                     else call("RESULT", event.token, "", "ok");
                 }, error => call("RESULT", event.token, String(error), "error"));
+                break;
+            }
+            case "companion.isSelf": {
+                if (!companionResolver || !companionResolver.isCompanion) {
+                    call("COMPANION", "isSelf", "false", "");
+                    break;
+                }
+                const sessionInfo = deepFreeze({
+                    mac: String(event.session?.mac || ""),
+                    name: event.session?.name == null ? undefined : String(event.session.name)
+                });
+                let matched = false;
+                inCompanionHook = true;
+                try {
+                    matched = Boolean(companionResolver.isCompanion(sessionInfo));
+                } finally {
+                    inCompanionHook = false;
+                }
+                call("COMPANION", "isSelf", matched ? "true" : "false", "");
+                break;
+            }
+            case "companion.match": {
+                if (!companionResolver || !companionResolver.match) {
+                    call("COMPANION", "match", "false", "");
+                    break;
+                }
+                const sessionInfo = deepFreeze({
+                    mac: String(event.session?.mac || ""),
+                    name: event.session?.name == null ? undefined : String(event.session.name)
+                });
+                const rawMfg = event.candidate?.manufacturerData;
+                const manufacturerData = Object.create(null);
+                if (rawMfg && typeof rawMfg === "object" && !Array.isArray(rawMfg)) {
+                    for (const [id, hexStr] of Object.entries(rawMfg)) {
+                        if (typeof hexStr === "string" && hexStr.length % 2 === 0 && /^[0-9a-fA-F]*$/.test(hexStr)) {
+                            manufacturerData[id] = bytes(hexStr);
+                        }
+                    }
+                }
+                const rawUuids = Array.isArray(event.candidate?.serviceUuids) ? event.candidate.serviceUuids : [];
+                const candidateInfo = deepFreeze({
+                    mac: String(event.candidate?.mac || ""),
+                    name: event.candidate?.name == null ? undefined : String(event.candidate.name),
+                    source: event.candidate?.source === "bonded" ? "bonded" : "scan",
+                    rssi: typeof event.candidate?.rssi === "number" ? event.candidate.rssi : undefined,
+                    manufacturerData,
+                    serviceUuids: rawUuids.map(u => String(u))
+                });
+                let matched = false;
+                inCompanionHook = true;
+                try {
+                    matched = Boolean(companionResolver.match(sessionInfo, candidateInfo));
+                } finally {
+                    inCompanionHook = false;
+                }
+                call("COMPANION", "match", matched ? "true" : "false", "");
                 break;
             }
         }

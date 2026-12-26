@@ -144,8 +144,11 @@ class DeviceSessionOpener(
         device: BleDevice,
         definition: LoadedDeviceDefinition,
     ): DeviceSession {
-        val canResolveCompanion = !GattCompanionMatcher.isCompanionEndpointName(device.name)
-        val cachedCompanion = if (canResolveCompanion) companionResolver.cached(device.address) else null
+        if (!definition.manifest.requiresCompanionPeer) {
+            return connectAndAttach(device, device, definition)
+        }
+
+        val cachedCompanion = companionResolver.cached(device.address)
         if (cachedCompanion != null) {
             try {
                 return connectAndAttach(device, cachedCompanion, definition)
@@ -156,51 +159,67 @@ class DeviceSessionOpener(
             }
         }
 
-        if (GattCompanionMatcher.prefersCompanionScan(device, definition)) {
-            val bonded = companionResolver.findBondedCompanion(device)
-            if (bonded != null && bonded.address != cachedCompanion?.address) {
-                try {
-                    return connectAndAttach(device, bonded, definition).also {
-                        companionResolver.remember(device.address, bonded)
+        return when (
+            val decision = companionResolver.resolveBeforeDirect(
+                device = device,
+                definition = definition,
+                excludeAddress = cachedCompanion?.address,
+            )
+        ) {
+            PreConnectCompanionDecision.DirectOnly -> connectAndAttach(device, device, definition)
+            is PreConnectCompanionDecision.Preferred -> {
+                val target = decision.target
+                if (target != null) {
+                    companionResolver.remember(device.address, target)
+                    try {
+                        return connectAndAttach(device, target, definition)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        companionResolver.invalidate(device.address)
+                        if (decision.fromBonded) {
+                            val scanned = companionResolver.resolveFallback(
+                                device = device,
+                                definition = definition,
+                                excludeAddress = target.address,
+                                includeBonded = false,
+                            )
+                            if (scanned != null) {
+                                companionResolver.remember(device.address, scanned)
+                                try {
+                                    return connectAndAttach(device, scanned, definition)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Throwable) {
+                                    companionResolver.invalidate(device.address)
+                                }
+                            }
+                        }
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Throwable) {
-                    // Continue to active scan and direct fallback.
                 }
+                connectAndAttach(device, device, definition)
             }
-            val scanned = companionResolver.scanForCompanion(device)
-            if (scanned != null && scanned.address != cachedCompanion?.address) {
-                companionResolver.remember(device.address, scanned)
+            PreConnectCompanionDecision.DirectThenFallback -> {
                 try {
-                    return connectAndAttach(device, scanned, definition)
+                    connectAndAttach(device, device, definition)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Throwable) {
-                    // Continue to direct fallback.
+                } catch (directError: Throwable) {
+                    val companion = companionResolver.resolveFallback(
+                        device = device,
+                        definition = definition,
+                        excludeAddress = cachedCompanion?.address,
+                    ) ?: throw directError
+                    try {
+                        connectAndAttach(device, companion, definition).also {
+                            companionResolver.remember(device.address, companion)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        throw directError
+                    }
                 }
-            }
-            return connectAndAttach(device, device, definition)
-        }
-
-        return try {
-            connectAndAttach(device, device, definition)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (directError: Throwable) {
-            if (!canResolveCompanion) throw directError
-            val companion = companionResolver.findBondedCompanion(device)
-                ?: companionResolver.scanForCompanion(device)
-                ?: throw directError
-            if (companion.address == cachedCompanion?.address) throw directError
-            try {
-                connectAndAttach(device, companion, definition).also {
-                    companionResolver.remember(device.address, companion)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                throw directError
             }
         }
     }

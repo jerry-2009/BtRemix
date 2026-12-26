@@ -201,13 +201,17 @@ class BtRemixApplication : Application() {
     /** L2CAP CoC transport backend. */
     val l2cap: L2capManager by lazy { AndroidL2capManager(this) }
 
+    private val driverVmFactory: com.Fusion.Btremix.driver.DriverVmFactory by lazy {
+        com.Fusion.Btremix.driver.IsolatedDriverFactory(this)
+    }
+
     /** Device runtime and the Definition->session wiring layer, reused for every session. */
     val deviceRuntime: DeviceRuntime by lazy { DefaultDeviceRuntime() }
     val sessionFactory: DefinitionSessionFactory by lazy {
         DefinitionSessionFactory(
             runtime = deviceRuntime,
             extensionRegistry = protocolExtensions,
-            driverFactory = com.Fusion.Btremix.driver.IsolatedDriverFactory(this),
+            driverFactory = driverVmFactory,
             resolveDriverBundle = { definition -> packageRegistry.resolveDriverBundle(definition, driverRegistry) },
         )
     }
@@ -231,7 +235,12 @@ class BtRemixApplication : Application() {
 
     /** Shared companion BLE endpoint resolver/cache across UI, Explorer, and auto-connect. */
     val gattCompanionResolver by lazy {
-        com.Fusion.Btremix.device.session.GattCompanionResolver(bleRepository, rfcomm)
+        com.Fusion.Btremix.device.session.GattCompanionResolver(
+            ble = bleRepository,
+            rfcomm = rfcomm,
+            driverFactory = driverVmFactory,
+            resolveDriverBundle = { definition -> packageRegistry.resolveDriverBundle(definition, driverRegistry) },
+        )
     }
 
     /**

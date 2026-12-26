@@ -144,6 +144,20 @@ object DefinitionValidator {
         if (manifest.requiresDriver && definition.protocol.transport == null) {
             errors += DefinitionValidationError("protocol.transport", "a driver requires a transport")
         }
+        if (manifest.requiresCompanionPeer) {
+            if (!manifest.requiresDriver) {
+                errors += DefinitionValidationError(
+                    "manifest.requires",
+                    "capability '${DefinitionManifest.COMPANION_PEER_CAPABILITY}' requires '${DefinitionManifest.DRIVER_CAPABILITY}'",
+                )
+            }
+            if (definition.protocol.transport?.type != TransportType.GATT) {
+                errors += DefinitionValidationError(
+                    "protocol.transport",
+                    "capability '${DefinitionManifest.COMPANION_PEER_CAPABILITY}' requires a GATT transport",
+                )
+            }
+        }
         definition.driverRef?.let { driverRef ->
             if (manifest.schemaVersion < DefinitionSchema.VERSION_V7) {
                 errors += DefinitionValidationError("driverRef", "requires manifest.schemaVersion ${DefinitionSchema.VERSION_V7}")

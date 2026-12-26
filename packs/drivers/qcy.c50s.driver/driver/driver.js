@@ -3,6 +3,45 @@
     "use strict";
     const { transport, timers, state, runtime, action } = btremix;
     // QcyWireCodec: validate the complete block list before emitting any state.
+    const QCY_MFG_ID = String(0x521C);
+    const QCY_ADDR_LAYOUTS = [[12, 11, 13, 16, 15, 14], [19, 18, 20, 23, 22, 21]];
+    const ZERO_MAC = "00:00:00:00:00:00";
+    function normMac(v) { return typeof v === "string" ? v.trim().toUpperCase().replace(/-/g, ":") : ""; }
+    function normName(v) { return typeof v === "string" ? v.toLowerCase().replace(/[^a-z0-9]/g, "") : ""; }
+    function decodeIndexedMac(data, layout) {
+        if (!data) return null;
+        const parts = [];
+        for (let i = 0; i < layout.length; i++) {
+            const idx = layout[i];
+            if (idx < 0 || idx >= data.length) return null;
+            parts.push(data[idx].toString(16).toUpperCase().padStart(2, "0"));
+        }
+        const mac = parts.join(":");
+        return mac === ZERO_MAC ? null : mac;
+    }
+    if (transport.setCompanionResolver) {
+        transport.setCompanionResolver({
+            preferCompanion: true,
+            scanTimeoutMs: 6000,
+            isCompanion: session => normName(session.name).endsWith("app"),
+            match: (session, candidate) => {
+                const sm = normMac(session.mac), cm = normMac(candidate.mac);
+                if (!sm || !cm || sm === cm) return false;
+                const mfg = candidate.manufacturerData && candidate.manufacturerData[QCY_MFG_ID];
+                if (mfg) {
+                    const addrs = [];
+                    for (const layout of QCY_ADDR_LAYOUTS) {
+                        const mac = decodeIndexedMac(mfg, layout);
+                        if (mac && !addrs.includes(mac)) addrs.push(mac);
+                    }
+                    // When manufacturer data encodes Classic MAC(s), do not fall back to name matching.
+                    if (addrs.length > 0) return addrs.includes(sm);
+                }
+                const sn = normName(session.name), cn = normName(candidate.name);
+                return (sn.length > 0 && cn === sn + "app") || (cn === "qcyapp" && sn.startsWith("qcy"));
+            }
+        });
+    }
     const header = 2;
     const codes = { off: 0, anc: 1, ambient: 3 };
     function battery() { send([255, 3, 254, 1, 47]); }
