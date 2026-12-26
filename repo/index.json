@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-26T10:06:56Z",
+  "updatedAt": "2026-12-26T13:45:33Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
@@ -105,12 +105,12 @@
     {
       "id": "qcy.c50s.driver",
       "displayName": "QCY Crossky C50S 协议",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。",
-      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.1.drpkg",
-      "sha256": "cffeb633aa7d4ac8294515d59f6bf2c5b274da5ade4cb8fd7aea32969ccd2f04",
-      "sizeBytes": 2108,
+      "description": "QCY 标准 GATT 协议：支持 0008 电量特征、主帧 2F 电量、09 低延迟与 0C 降噪三态控制。支持伴随 BLE 自动回退及手动绑定。",
+      "url": "drivers/qcy.c50s.driver/qcy.c50s.driver-1.0.2.drpkg",
+      "sha256": "d48bcc98f91a64a4e6ffaa547e0c97fa56da36df5b29cf9bf7afd00e21978d29",
+      "sizeBytes": 2461,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -629,11 +629,11 @@
     {
       "id": "qcy.c50s.pack",
       "displayName": "QCY Crossky C50S",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "author": "FusionBT",
-      "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。 需 qcy.c50s.driver。",
+      "description": "标准 GATT 电量（0008/2F）与低延迟控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。 需 qcy.c50s.driver。",
       "deviceType": "earbuds",
-      "capabilities": ["battery", "spatial", "anc"],
+      "capabilities": ["battery", "spatial", "audio"],
       "driverRef": "qcy.c50s.driver",
       "driverRefs": ["qcy.c50s.driver"],
       "deviceCount": 1,
@@ -643,12 +643,12 @@
           "displayName": "QCY Crossky C50S",
           "deviceType": "earbuds",
           "driverRef": "qcy.c50s.driver",
-          "capabilities": ["battery", "spatial", "anc"]
+          "capabilities": ["battery", "spatial", "audio"]
         }
       ],
-      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.2.dcpkg",
-      "sha256": "dd7a853e524b9790897fe949baba7adafa62498aac564c0a26e4527a06b0048e",
-      "sizeBytes": 2096,
+      "url": "devices/qcy.c50s.pack/qcy.c50s.pack-1.0.3.dcpkg",
+      "sha256": "279c1c29f22d86de402464b0da9c646467668e392ab01b7497200850c9e726c3",
+      "sizeBytes": 2683,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

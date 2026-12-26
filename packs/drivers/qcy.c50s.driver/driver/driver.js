@@ -2,6 +2,9 @@
 (() => {
     "use strict";
     const { transport, timers, state, runtime, action } = btremix;
+    const cfg = btremix.config || {};
+    const ancEnabled = cfg.anc !== false;
+    const lowLatencyEnabled = cfg.lowLatency !== false;
     // QcyWireCodec: validate the complete block list before emitting any state.
     const minFrameSize = 4;
     const readbackDelayMs = 120;
@@ -9,7 +12,20 @@
     function battery() { send([255, 3, 254, 1, 47]); }
     function noise() { send([255, 3, 254, 1, 12]); }
     function write(value) { send([255, 3, 12, 1, value]); }
+    function lowLatency() { send([255, 3, 254, 1, 9]); }
+    function writeLowLatency(on) { send([255, 3, 9, 1, on ? 1 : 2]); }
     function frameSize(b, i) { return b[i] === 255 ? b[i + 1] + 2 : 0; }
+
+    function decodeBatteryBytes(p) {
+        const data = {};
+        ["left", "right", "case"].forEach((part, i) => {
+            const value = p[i] & 127;
+            if (value > 100) return;
+            data["battery." + part] = value;
+            data["battery." + part + "Charging"] = p[i] >= 128;
+        });
+        return data;
+    }
 
     function decode(frame) {
         const blocks = [];
@@ -23,19 +39,14 @@
             if (tag === 12 && p.length === 1) {
                 report("noise", ["off", "anc", "anc", "ambient"][p[0]]);
             } else if (tag === 47 && p.length >= 3) {
-                const data = {};
-                ["left", "right", "case"].forEach((part, i) => {
-                    const value = p[i] & 127;
-                    if (value > 100) return;
-                    data["battery." + part] = value;
-                    data["battery." + part + "Charging"] = p[i] >= 128;
-                });
-                report("battery", data);
+                report("battery", decodeBatteryBytes(p));
+            } else if (tag === 9 && p.length === 1) {
+                report("lowLatency", p[0] === 1);
             }
         }
     }
 
-    let buffer = [], pending = null, readbackTimer = null, init = null, ready = false, enabled = false;
+    let buffer = [], pending = null, readbackTimer = null, init = null, ready = false, enabled = false, lowLatencyAvailable = false;
     function send(bytes) { transport.send("default", new Uint8Array(bytes)); }
 
     function clearReadback() {
@@ -73,6 +84,16 @@
             });
         }, mode);
     });
+    action.on("audio.setLowLatency", ({ enabled: target }) => {
+        if (!lowLatencyAvailable || typeof target !== "boolean") return { ok: false, error: "unsupported" };
+        return request("lowLatency", () => {
+            writeLowLatency(target);
+            readbackTimer = timers.setTimeout(readbackDelayMs, () => {
+                readbackTimer = null;
+                if (pending?.cmd === "lowLatency") lowLatency();
+            });
+        }, target);
+    });
 
     function reset() {
         if (init != null) {
@@ -81,16 +102,24 @@
         }
         finish("disconnect");
         buffer = [];
-        ready = enabled = false;
+        ready = enabled = lowLatencyAvailable = false;
     }
 
     transport.onDisconnected(reset);
     transport.onConnected(() => {
+        const hasInitBattery = state.get("battery.left") != null || state.get("battery.right") != null || state.get("battery.case") != null;
         reset();
-        init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
-        battery();
-        state.set("available.anc", false);
-        noise();
+        if (ancEnabled) state.set("available.anc", false);
+        if (lowLatencyEnabled) state.set("available.lowLatency", false);
+        if (hasInitBattery) {
+            ready = true;
+            runtime.markReady();
+        } else {
+            init = timers.setTimeout(5000, () => runtime.failInit("timeout", "无有效响应"));
+            battery();
+        }
+        if (lowLatencyEnabled) lowLatency();
+        if (ancEnabled) noise();
     });
 
     function report(kind, data) {
@@ -99,18 +128,29 @@
             enabled = true;
             state.setMany({ "available.anc": true, ancMode: data });
             if (pending?.target && pending.target !== data) return;
+        } else if (kind === "lowLatency") {
+            const value = Boolean(data);
+            lowLatencyAvailable = true;
+            state.setMany({ "available.lowLatency": true, "audio.lowLatency": value });
+            if (pending?.cmd === "lowLatency" && typeof pending.target === "boolean" && pending.target !== value) return;
         } else {
             if (!Object.keys(data).length) return;
             state.setMany(data);
         }
         if (!ready) {
             ready = true;
-            timers.clearTimeout(init);
-            init = null;
+            if (init != null) {
+                timers.clearTimeout(init);
+                init = null;
+            }
             runtime.markReady();
         }
         if (pending?.cmd === kind) finish();
     }
+
+    transport.onBytes("battery", chunk => {
+        if (chunk.length >= 3) report("battery", decodeBatteryBytes(Array.from(chunk)));
+    });
 
     transport.onBytes("default", chunk => {
         buffer = buffer.concat(Array.from(chunk));

@@ -66,7 +66,7 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 | 水月雨 SPP 五款 | `moondrop.direct` | `1.0.1` | `moondrop.gaia.driver` (1.6.1) | 5 |
 | Moondrop 通用合集 | `moondrop.universal` | `0.3.2` | `moondrop.gaia.driver` (1.6.1) | 3 |
 | NiceHCK YuanDao OriG in | `nicehck.orig.pack` | `1.0.1` | `nicehck.orig.driver` (1.0.1) | 1 |
-| QCY Crossky C50S | `qcy.c50s.pack` | `1.0.2` | `qcy.c50s.driver` (1.0.1) | 1 |
+| QCY Crossky C50S | `qcy.c50s.pack` | `1.0.3` | `qcy.c50s.driver` (1.0.2) | 1 |
 | ROSE BudsFeel / Ceramics Ultra / Furina | `rose.budsfeel.pack` | `1.0.1` | `rose.budsfeel.driver` (1.0.2) | 3 |
 | ROSE Ceramics X | `rose.ceramicsx.pack` | `1.0.1` | `rose.ceramicsx.driver` (1.0.1) | 1 |
 | Samsung Galaxy Buds 合集 | `samsung.buds.pack` | `1.0.1` | `samsung.buds.driver` (1.0.1) | 11 |

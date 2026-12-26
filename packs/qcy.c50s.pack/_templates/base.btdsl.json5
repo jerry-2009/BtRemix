@@ -5,7 +5,7 @@
         "schemaVersion": 7,
         "runtimeApi": 3,
         "deviceType": "earbuds",
-        "description": "标准 GATT 电量与三态控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。 需 qcy.c50s.driver。",
+        "description": "标准 GATT 电量（0008/2F）与低延迟控制。支持同定义伴随 BLE（-APP / -BLE）自动回退及手动伴随地址绑定。 需 qcy.c50s.driver。",
         "capabilities": "$caps",
         "requires": [
             "driver.sandbox.v1"
@@ -13,15 +13,117 @@
         "matchers": "$matchers"
     },
     "protocol": {
-        "transport": "$transport"
+        "transport": "$transport",
+        "initialize": [
+            {
+                "required": false,
+                "program": [
+                    {
+                        "op": "ble.read",
+                        "service": "0000a001-0000-1000-8000-00805f9b34fb",
+                        "characteristic": "00000008-0000-1000-8000-00805f9b34fb",
+                        "into": "raw"
+                    },
+                    {
+                        "op": "if",
+                        "condition": { "ge": [{ "len": { "var": "raw" } }, 3] },
+                        "then": [
+                            { "op": "let", "name": "l", "value": { "at": [{ "var": "raw" }, 0] } },
+                            { "op": "let", "name": "lv", "value": { "bitAnd": [{ "var": "l" }, 127] } },
+                            {
+                                "op": "if",
+                                "condition": { "le": [{ "var": "lv" }, 100] },
+                                "then": [
+                                    { "op": "state.set", "key": "battery.left", "value": { "var": "lv" } },
+                                    { "op": "state.set", "key": "battery.leftCharging", "value": { "ge": [{ "var": "l" }, 128] } }
+                                ]
+                            },
+                            { "op": "let", "name": "r", "value": { "at": [{ "var": "raw" }, 1] } },
+                            { "op": "let", "name": "rv", "value": { "bitAnd": [{ "var": "r" }, 127] } },
+                            {
+                                "op": "if",
+                                "condition": { "le": [{ "var": "rv" }, 100] },
+                                "then": [
+                                    { "op": "state.set", "key": "battery.right", "value": { "var": "rv" } },
+                                    { "op": "state.set", "key": "battery.rightCharging", "value": { "ge": [{ "var": "r" }, 128] } }
+                                ]
+                            },
+                            { "op": "let", "name": "c", "value": { "at": [{ "var": "raw" }, 2] } },
+                            { "op": "let", "name": "cv", "value": { "bitAnd": [{ "var": "c" }, 127] } },
+                            {
+                                "op": "if",
+                                "condition": { "le": [{ "var": "cv" }, 100] },
+                                "then": [
+                                    { "op": "state.set", "key": "battery.case", "value": { "var": "cv" } },
+                                    { "op": "state.set", "key": "battery.caseCharging", "value": { "ge": [{ "var": "c" }, 128] } }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
     },
     "driverRef": {
         "id": "qcy.c50s.driver",
-        "config": "$config"
+        "config": "$config",
+        "overrideActions": [
+            "battery.refresh"
+        ]
     },
     "actions": {
         "battery.refresh": {
-            "displayName": "刷新电量"
+            "displayName": "刷新电量",
+            "script": [
+                {
+                    "op": "ble.read",
+                    "service": "0000a001-0000-1000-8000-00805f9b34fb",
+                    "characteristic": "00000008-0000-1000-8000-00805f9b34fb",
+                    "into": "raw"
+                },
+                {
+                    "op": "if",
+                    "condition": { "ge": [{ "len": { "var": "raw" } }, 3] },
+                    "then": [
+                        { "op": "let", "name": "l", "value": { "at": [{ "var": "raw" }, 0] } },
+                        { "op": "let", "name": "lv", "value": { "bitAnd": [{ "var": "l" }, 127] } },
+                        {
+                            "op": "if",
+                            "condition": { "le": [{ "var": "lv" }, 100] },
+                            "then": [
+                                { "op": "state.set", "key": "battery.left", "value": { "var": "lv" } },
+                                { "op": "state.set", "key": "battery.leftCharging", "value": { "ge": [{ "var": "l" }, 128] } }
+                            ]
+                        },
+                        { "op": "let", "name": "r", "value": { "at": [{ "var": "raw" }, 1] } },
+                        { "op": "let", "name": "rv", "value": { "bitAnd": [{ "var": "r" }, 127] } },
+                        {
+                            "op": "if",
+                            "condition": { "le": [{ "var": "rv" }, 100] },
+                            "then": [
+                                { "op": "state.set", "key": "battery.right", "value": { "var": "rv" } },
+                                { "op": "state.set", "key": "battery.rightCharging", "value": { "ge": [{ "var": "r" }, 128] } }
+                            ]
+                        },
+                        { "op": "let", "name": "c", "value": { "at": [{ "var": "raw" }, 2] } },
+                        { "op": "let", "name": "cv", "value": { "bitAnd": [{ "var": "c" }, 127] } },
+                        {
+                            "op": "if",
+                            "condition": { "le": [{ "var": "cv" }, 100] },
+                            "then": [
+                                { "op": "state.set", "key": "battery.case", "value": { "var": "cv" } },
+                                { "op": "state.set", "key": "battery.caseCharging", "value": { "ge": [{ "var": "c" }, 128] } }
+                            ]
+                        }
+                    ],
+                    "else": [
+                        {
+                            "op": "session.send",
+                            "bytes": "ff03fe012f"
+                        }
+                    ]
+                }
+            ]
         }
     },
     "ui": {

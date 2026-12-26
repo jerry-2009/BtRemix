@@ -17,14 +17,35 @@
                 {
                     "op": "assertTx",
                     "channel": "default",
-                    "hex": "ff 03 fe 01 0c"
+                    "hex": "ff 03 fe 01 09"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "bb ff 03",
+                        "09 01 02"
+                    ]
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "available.lowLatency",
+                    "equals": true
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.lowLatency",
+                    "equals": false
                 },
                 {
                     "op": "rx",
                     "channel": "default",
                     "chunks": [
                         "bb ff 05",
-                        "2f 03 50 c1 5f ff 03 0c 01 00"
+                        "2f 03 50 c1 5f"
                     ]
                 },
                 {
@@ -39,25 +60,25 @@
                 },
                 {
                     "op": "assertState",
+                    "key": "battery.rightCharging",
+                    "equals": true
+                },
+                {
+                    "op": "assertState",
                     "key": "battery.case",
                     "equals": 95
                 },
                 {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "off"
-                },
-                {
                     "op": "action",
-                    "id": "anc.setMode",
+                    "id": "audio.setLowLatency",
                     "params": {
-                        "mode": "anc"
+                        "enabled": true
                     }
                 },
                 {
                     "op": "assertTx",
                     "channel": "default",
-                    "hex": "ff 03 0c 01 01"
+                    "hex": "ff 03 09 01 01"
                 },
                 {
                     "op": "advanceTimeMs",
@@ -66,12 +87,12 @@
                 {
                     "op": "assertTx",
                     "channel": "default",
-                    "hex": "ff 03 fe 01 0c"
+                    "hex": "ff 03 fe 01 09"
                 },
                 {
                     "op": "rx",
                     "channel": "default",
-                    "hex": "ff 03 0c 01 01"
+                    "hex": "ff 03 09 01 01"
                 },
                 {
                     "op": "awaitAction",
@@ -79,8 +100,43 @@
                 },
                 {
                     "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "anc"
+                    "key": "audio.lowLatency",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setLowLatency",
+                    "params": {
+                        "enabled": false
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 09 01 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 fe 01 09"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 03 09 01 02"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.lowLatency",
+                    "equals": false
                 },
                 {
                     "op": "action",
@@ -92,9 +148,39 @@
                     "hex": "ff 03 fe 01 2f"
                 },
                 {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
                     "op": "rx",
                     "channel": "default",
-                    "hex": "ff 03 0c 01 01"
+                    "hex": "ff 01 ff 03 09 01 01"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.lowLatency",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setLowLatency",
+                    "params": {
+                        "enabled": false
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 09 01 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 fe 01 09"
                 },
                 {
                     "op": "advanceTimeMs",
@@ -106,23 +192,8 @@
                 },
                 {
                     "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "anc"
-                },
-                {
-                    "op": "assertState",
-                    "key": "battery.rightCharging",
+                    "key": "audio.lowLatency",
                     "equals": true
-                },
-                {
-                    "op": "rx",
-                    "channel": "default",
-                    "hex": "ff 01 ff 03 0c 01 03"
-                },
-                {
-                    "op": "assertState",
-                    "key": "ancMode",
-                    "equals": "ambient"
                 }
             ]
         }

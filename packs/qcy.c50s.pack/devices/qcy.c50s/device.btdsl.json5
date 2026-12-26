@@ -2,8 +2,7 @@
     "$extends": "../../_templates/base.btdsl.json5",
     "$mixins": [
         "../../_templates/battery.btdsl.json5",
-        "../../_templates/melody.btdsl.json5",
-        "../../_templates/anc3.btdsl.json5"
+        "../../_templates/melody.btdsl.json5"
     ],
     "$params": {
         "id": "qcy.c50s",
@@ -21,14 +20,60 @@
             "service": "0000a001-0000-1000-8000-00805f9b34fb",
             "writeCharacteristic": "00001001-0000-1000-8000-00805f9b34fb",
             "notifyCharacteristic": "00001002-0000-1000-8000-00805f9b34fb",
-            "withResponse": true
+            "withResponse": true,
+            "mtu": 512
         },
-        "config": {},
+        "config": {
+            "anc": false,
+            "lowLatency": true
+        },
         "caps": [
             "battery",
             "spatial",
-            "anc"
+            "audio"
         ],
         "uuid": "0000a001-0000-1000-8000-00805f9b34fb"
+    },
+    "states": {
+        "available.lowLatency": {
+            "type": "boolean",
+            "displayName": "已读取低延迟状态",
+            "default": false
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        }
+    },
+    "actions": {
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "title": "延迟",
+                    "visibleWhen": {
+                        "state": "available.lowLatency"
+                    },
+                    "children": [
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        }
+                    ]
+                }
+            ]
+        }
     }
 }
