@@ -158,7 +158,7 @@
                 {
                     "op": "assertState",
                     "key": "ancMode",
-                    "equals": "anc"
+                    "equals": "wind"
                 },
                 {
                     "op": "rx",
@@ -169,6 +169,41 @@
                     "op": "assertState",
                     "key": "ancMode",
                     "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "wind"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "01 06 02 01 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "01 06 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "01 06 03 02 02 03"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "wind"
                 }
             ]
         }

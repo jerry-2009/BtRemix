@@ -3,7 +3,7 @@
     "$mixins": [
         "../../_templates/single.btdsl.json5",
         "../../_templates/headset.btdsl.json5",
-        "../../_templates/anc2.btdsl.json5"
+        "../../_templates/wind.btdsl.json5"
     ],
     "$params": {
         "id": "bose.p400c",

@@ -57,7 +57,7 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 <!-- packages:start -->
 | 设备包 | 包 ID | 当前版本 | 依赖驱动 | 型号数 |
 | --- | --- | --- | --- | --- |
-| Bose QuietComfort / NC 700 | `bose.bmap.pack` | `1.0.1` | `bose.bmap.driver` (1.0.1) | 11 |
+| Bose QuietComfort / NC 700 | `bose.bmap.pack` | `1.0.2` | `bose.bmap.driver` (1.0.2) | 11 |
 | Cleer ARC 3 | `cleer.arc3` | `2.2.2` | `cleer.v5.driver` (1.2.0) | 1 |
 | DAILING T3 | `dailing.t3.pack` | `1.0.1` | `dailing.t3.driver` (1.0.1) | 1 |
 | EARFREE i5 / StarRing Ultra | `earfree.stream.pack` | `1.0.1` | `earfree.stream.driver` (1.0.1) | 2 |
@@ -70,7 +70,7 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 | ROSE BudsFeel / Ceramics Ultra / Furina | `rose.budsfeel.pack` | `1.0.1` | `rose.budsfeel.driver` (1.0.2) | 3 |
 | ROSE Ceramics X | `rose.ceramicsx.pack` | `1.0.1` | `rose.ceramicsx.driver` (1.0.1) | 1 |
 | Samsung Galaxy Buds 合集 | `samsung.buds.pack` | `1.0.1` | `samsung.buds.driver` (1.0.1) | 11 |
-| Sennheiser MOMENTUM 4 / ACCENTUM | `sennheiser.gaia.pack` | `1.0.1` | `sennheiser.gaia.driver` (1.0.1) | 3 |
+| Sennheiser MOMENTUM 4 / ACCENTUM | `sennheiser.gaia.pack` | `1.0.2` | `sennheiser.gaia.driver` (1.0.2) | 3 |
 | Sony 耳机与音响合集 | `sony.audio` | `1.0.5` | `sony.tandem.driver` (1.0.2) | 63 |
 | 华为 FreeBuds / FreeClip / FreeArc / Eyewear 与荣耀 X5s Pro | `spp.tlv5a` | `2.1.0` | `spp.tlv5a.driver` (2.0.0) | 21 |
 | SWARMOO MO3 PRO | `swarmoo.mo3.pack` | `1.0.1` | `swarmoo.mo3.driver` (1.0.1) | 1 |

@@ -5,7 +5,6 @@
     // BoseBmapWireCodec. Require the model's product ID before selecting a control block.
     const header = 4;
     const cfg = btremix.config;
-    const codes = { anc: 1, off: 0, ambient: 2 };
     const anr = cfg.dialect === "anr", cnc = cfg.dialect === "cnc";
     let identified = false, previous = null, lastAudioIndex = null, modeConfigs = {};
     let buffer = [], pending = null, stepTimer = null, readbackTimer = null, init = null, ready = false, enabled = false;
@@ -27,14 +26,14 @@
         });
     }
 
-    function writeWithReadback(value) {
+    function writeWithReadback(mode) {
         if (anr) {
-            send([1, 6, 2, 1, value]);
+            send([1, 6, 2, 1, mode === "anc" ? 1 : mode === "wind" ? 2 : 0]);
             scheduleReadback(120);
         } else if (cnc) {
-            const command = [1, 5, 2, 2, value === 2 ? 10 : 0, value ? 1 : 0];
+            const command = [1, 5, 2, 2, mode === "ambient" ? 10 : 0, mode === "off" ? 0 : 1];
             send(command);
-            if (value === 2 && previous === "off") {
+            if (mode === "ambient" && previous === "off") {
                 stepTimer = timers.setTimeout(120, () => {
                     stepTimer = null;
                     if (pending?.cmd !== "noise") return;
@@ -45,7 +44,11 @@
                 scheduleReadback(120);
             }
         } else {
-            send([31, 3, 5, 2, value - 1, 0]);
+            const windIndex = Object.keys(modeConfigs)
+                .find(key => modeConfigs[key] === "wind");
+            const index = mode === "wind" ? Number(windIndex) :
+                mode === "anc" ? 0 : 1;
+            send([31, 3, 5, 2, index, 0]);
             scheduleReadback(120);
         }
     }
@@ -90,7 +93,7 @@
         }
         if (cfg.modeConfig && id === 7942 && p.length >= 47) {
             const idx = p[0];
-            modeConfigs[idx] = p[42] >= 10 ? "ambient" : "anc";
+            modeConfigs[idx] = p[46] ? "wind" : p[42] >= 10 ? "ambient" : "anc";
             if (lastAudioIndex === idx && idx >= 2) {
                 previous = modeConfigs[idx];
                 report("noise", modeConfigs[idx]);
@@ -100,7 +103,7 @@
         let mode;
         if (anr && id === 262 && p.length >= 1) {
             // 0=off, 1=high ANC, 2=wind, 3=low ANC
-            mode = ["off", "anc", "anc", "anc"][p[0]];
+            mode = ["off", "anc", "wind", "anc"][p[0]];
         }
         if (cnc && id === 261 && p.length >= 3) {
             const maxStep = Math.max(0, p[0] - 1);
@@ -135,10 +138,13 @@
     action.on("battery.refresh", () => request("battery", battery));
     action.on("anc.refresh", () => request("noise", noise));
     action.on("anc.setMode", ({ mode }) => {
-        if (!enabled || (anr && mode === "ambient") || (!anr && !cnc && mode === "off") || typeof codes[mode] !== "number") {
+        const supported = anr ? ["anc", "off", "wind"] :
+            cnc ? ["anc", "off", "ambient"] :
+                ["anc", "ambient"].concat(mode === "wind" && Object.values(modeConfigs).includes("wind") ? ["wind"] : []);
+        if (!enabled || !supported.includes(mode)) {
             return { ok: false, error: "unsupported" };
         }
-        return request("noise", () => writeWithReadback(codes[mode]), mode);
+        return request("noise", () => writeWithReadback(mode), mode);
     });
 
     function reset() {

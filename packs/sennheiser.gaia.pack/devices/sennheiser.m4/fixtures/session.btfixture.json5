@@ -30,6 +30,11 @@
                 {
                     "op": "assertTx",
                     "channel": "default",
+                    "hex": "ff 03 00 00 04 95 06 02 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
                     "hex": "ff 03 00 01 04 95 00 07 03"
                 },
                 {
@@ -124,12 +129,62 @@
                 },
                 {
                     "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "wind"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 02 04 95 1a 00 01 02"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 150
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 1a 05 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 18 05 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 1a 01 "
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "ff 03 00 01 04 95 1b 05 01 ff 03 00 01 04 95 19 05 00 ff 03 00 06 04 95 1b 01 01 02 02 00 03 01"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "wind"
+                },
+                {
+                    "op": "action",
                     "id": "battery.refresh"
                 },
                 {
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "ff 03 00 00 04 95 06 03 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 06 02 "
                 },
                 {
                     "op": "rx",

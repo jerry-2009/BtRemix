@@ -4,17 +4,17 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-26T15:05:47Z",
+  "updatedAt": "2026-12-26T16:07:38Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
       "displayName": "Bose BMAP",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "BMAP 产品 ID 确认后读取电量（不匹配立即失败）。QC35 含风噪归降噪，700 三态动态步进与写间隔，Ultra 含索引 2/3，QC Headphones 读取 [31.6] ModeConfig，逐字节校验 operator。",
-      "url": "drivers/bose.bmap.driver/bose.bmap.driver-1.0.1.drpkg",
-      "sha256": "3716702a15196f305ef5e7db1dc7821ae4a8ea99c884d3a9fffbc89b39478503",
-      "sizeBytes": 2892,
+      "description": "BMAP 产品 ID 确认后读取电量（不匹配立即失败）。QC35 支持降噪、关闭和风噪，700 三态动态步进与写间隔，Ultra 含索引 2/3，QC Headphones 从 [31.6] ModeConfig 识别并选择风噪预设。",
+      "url": "drivers/bose.bmap.driver/bose.bmap.driver-1.0.2.drpkg",
+      "sha256": "dda0527d342c2c2c154b4bdf40f29b1156243f88da9b45d3ebc1fefd8da6e62d",
+      "sizeBytes": 2986,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -153,12 +153,12 @@
     {
       "id": "sennheiser.gaia.driver",
       "displayName": "Sennheiser GAIA",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "GAIA 0495 整机电量及三态控制（支持 512B 帧、重连清缓存、差量写入与有界延迟重读）。MOMENTUM 4 抗风噪显示为降噪。",
-      "url": "drivers/sennheiser.gaia.driver/sennheiser.gaia.driver-1.0.1.drpkg",
-      "sha256": "d3995c4395ceddc8898f8e066484ea4084ed131910b91066d8a2453f642e0766",
-      "sizeBytes": 2844,
+      "description": "GAIA 0495 整机或组件电量、充电状态及噪声控制（支持 512B 帧、重连清缓存、差量写入与有界延迟重读）。ACCENTUM True Wireless 支持左右耳和盒电量，MOMENTUM 4 支持独立风噪模式。",
+      "url": "drivers/sennheiser.gaia.driver/sennheiser.gaia.driver-1.0.2.drpkg",
+      "sha256": "96b9ad6c81291666c4a99d7045d3c02c2b0ea1f9c12158ddfcc70abb22a89abf",
+      "sizeBytes": 3101,
       "driverFormat": 1,
       "minRuntime": null
     },
@@ -239,9 +239,9 @@
     {
       "id": "bose.bmap.pack",
       "displayName": "Bose QuietComfort / NC 700",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "BMAP 产品 ID 确认后读取电量，QC35 含风噪归降噪，700 支持三态，Ultra 与 QC Headphones 兼容沉浸/风噪模式。 需 bose.bmap.driver。",
+      "description": "BMAP 产品 ID 确认后读取电量；QC35 支持降噪、关闭和风噪，700 支持三态，QC Headphones 从 ModeConfig 识别并选择风噪预设。 需 bose.bmap.driver。",
       "deviceType": "earbuds",
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "bose.bmap.driver",
@@ -326,9 +326,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/bose.bmap.pack/bose.bmap.pack-1.0.1.dcpkg",
-      "sha256": "6b5eaceb7970c9e67de888a03497e45d5e518e6b7b96f9b0136a3c13534895d1",
-      "sizeBytes": 17943,
+      "url": "devices/bose.bmap.pack/bose.bmap.pack-1.0.2.dcpkg",
+      "sha256": "136030a39268a677e4635619afe12b14dfa90f9946e2c7e839e9690e3f7bdfda",
+      "sizeBytes": 18378,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null
@@ -821,9 +821,9 @@
     {
       "id": "sennheiser.gaia.pack",
       "displayName": "Sennheiser MOMENTUM 4 / ACCENTUM",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "author": "FusionBT",
-      "description": "GAIA 0495 整机电量及三态控制。MOMENTUM 4 抗风噪显示为降噪。 需 sennheiser.gaia.driver。",
+      "description": "GAIA 0495 整机或组件电量、充电状态及噪声控制；ACCENTUM True Wireless 支持左右耳和盒电量，MOMENTUM 4 支持独立风噪模式。 需 sennheiser.gaia.driver。",
       "deviceType": null,
       "capabilities": ["battery", "spatial", "anc"],
       "driverRef": "sennheiser.gaia.driver",
@@ -852,9 +852,9 @@
           "capabilities": ["battery", "spatial", "anc"]
         }
       ],
-      "url": "devices/sennheiser.gaia.pack/sennheiser.gaia.pack-1.0.1.dcpkg",
-      "sha256": "9e0371344a3f22d894dd7328240784b4dd7c1ba7dea1529c6e43a88835c1334c",
-      "sizeBytes": 4878,
+      "url": "devices/sennheiser.gaia.pack/sennheiser.gaia.pack-1.0.2.dcpkg",
+      "sha256": "4a5307da551a20547b151f2ba040c488135491f428a6362fc2ca0db5b3a7ae55",
+      "sizeBytes": 5232,
       "packageFormat": 3,
       "schemaVersion": 7,
       "minRuntime": null

@@ -3,7 +3,7 @@
     "$mixins": [
         "../../_templates/single.btdsl.json5",
         "../../_templates/headset.btdsl.json5",
-        "../../_templates/audio.btdsl.json5"
+        "../../_templates/audio-wind.btdsl.json5"
     ],
     "$params": {
         "id": "bose.p4075",

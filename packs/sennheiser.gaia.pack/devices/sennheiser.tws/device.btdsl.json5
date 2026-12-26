@@ -1,7 +1,7 @@
 {
     "$extends": "../../_templates/base.btdsl.json5",
     "$mixins": [
-        "../../_templates/battery.btdsl.json5",
+        "../../_templates/battery-multi.btdsl.json5",
         "../../_templates/melody.btdsl.json5",
         "../../_templates/anc3.btdsl.json5"
     ],
@@ -22,7 +22,8 @@
             "bonded": true
         },
         "config": {
-            "master": false
+            "master": false,
+            "battery": "multiple"
         },
         "caps": [
             "battery",

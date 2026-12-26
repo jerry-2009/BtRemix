@@ -3,7 +3,7 @@
     "$mixins": [
         "../../_templates/battery.btdsl.json5",
         "../../_templates/melody.btdsl.json5",
-        "../../_templates/anc3.btdsl.json5"
+        "../../_templates/anc4.btdsl.json5"
     ],
     "$params": {
         "id": "sennheiser.m4",

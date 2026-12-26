@@ -176,6 +176,97 @@
                     "equals": "ambient"
                 }
             ]
+        },
+        {
+            "name": "prince-wind-mode-config",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 01 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "00 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "00 03 03 03 40 75 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "02 02 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 01 00"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 06 05 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 03 03 01 03"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 06 03 2f 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 07 00 00 00 01"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "wind"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "wind"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 05 02 03 00"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "1f 03 01 00"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "1f 03 03 01 03"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "wind"
+                }
+            ]
         }
     ]
 }

@@ -7,7 +7,7 @@
     const maxPayloadLen = 512;
     const retryDelays = [150, 300, 500];
     const master = btremix.config.master;
-    const codes = { off: 0, anc: 1, ambient: 2 };
+    const batteryComponents = btremix.config.battery === "multiple";
     let started = false, anc, ambient, wind, received = 0;
     let buffer = [], pending = null, readbackTimer = null, init = null, ready = false, enabled = false;
 
@@ -15,36 +15,53 @@
     function packet(cmd, ...p) {
         send([255, 3, (p.length >> 8) & 255, p.length & 255, 4, 149, cmd >> 8, cmd & 255, ...p]);
     }
-    function battery() { packet(0x0603); }
+    function battery() {
+        packet(0x0603);
+        packet(0x0602);
+    }
     function noise() {
         received = 0;
         packet(0x1a05);
         packet(0x1805);
         if (master) packet(0x1a01);
     }
-    function write(value) {
+    function write(mode) {
         const cmds = [];
         if (master) {
-            if (!value) {
+            if (mode === "off") {
                 cmds.push([0x1a04, 0]);
+            } else if (mode === "ambient") {
+                if (!anc) cmds.push([0x1a04, 1]);
+                if (!anc || ambient !== true) cmds.push([0x1804, 1]);
+                if (!cmds.length) cmds.push([0x1804, 1]);
+            } else if (mode === "wind") {
+                if (!anc) cmds.push([0x1a04, 1]);
+                if (!anc || ambient !== false || wind !== 2) cmds.push([0x1a00, 1, 2]);
+                if (!cmds.length) cmds.push([0x1a00, 1, 2]);
             } else {
                 if (!anc) cmds.push([0x1a04, 1]);
-                if (value === 2) {
-                    if (!anc || !ambient) cmds.push([0x1804, 1]);
-                } else {
-                    if (anc && ambient) cmds.push([0x1804, 0]);
-                    if (wind) cmds.push([0x1a00, 1, 0]);
-                }
-                if (!cmds.length) cmds.push([value === 2 ? 0x1804 : 0x1a04, 1]);
+                if (anc && ambient !== false) cmds.push([0x1804, 0]);
+                if (wind !== 0) cmds.push([0x1a00, 1, 0]);
+                if (!cmds.length) cmds.push([0x1a04, 1]);
             }
         } else {
-            const wantAnc = value === 1 ? 1 : 0;
-            const wantAmb = value === 2 ? 1 : 0;
+            const wantAnc = mode === "anc" ? 1 : 0;
+            const wantAmb = mode === "ambient" ? 1 : 0;
             if (anc !== wantAnc) cmds.push([0x1a04, wantAnc]);
             if (ambient !== wantAmb) cmds.push([0x1804, wantAmb]);
-            if (!cmds.length) cmds.push([value === 2 ? 0x1804 : 0x1a04, value === 0 ? 0 : 1]);
+            if (!cmds.length) cmds.push([mode === "ambient" ? 0x1804 : 0x1a04, mode === "off" ? 0 : 1]);
         }
         cmds.forEach(([cmd, ...args]) => packet(cmd, ...args));
+    }
+
+    function projectedMode() {
+        if (master) {
+            if (!anc) return "off";
+            if (ambient) return "ambient";
+            if (wind) return "wind";
+            return "anc";
+        }
+        return ambient ? "ambient" : anc ? "anc" : "off";
     }
 
     function clearReadback() {
@@ -88,8 +105,20 @@
             return;
         }
         if (!started || vendor !== 0x0495) return;
-        if ((cmd === 0x0703 || cmd === 0x0683) && p.length === 1 && p[0] <= 100) {
-            report("battery", { "battery.left": p[0] }, cmd === 0x0683);
+        if (cmd === 0x0703 || cmd === 0x0683) {
+            const data = {};
+            [["left", 0], ["right", 1], ["case", 2]].forEach(([part, index]) => {
+                if ((batteryComponents || index === 0) && p[index] <= 100) data["battery." + part] = p[index];
+            });
+            if (Object.keys(data).length) report("battery", data, cmd === 0x0683);
+            return;
+        }
+        if (cmd === 0x0702 || cmd === 0x0682) {
+            const data = {};
+            [["left", 0], ["right", 1], ["case", 2]].forEach(([part, index]) => {
+                if ((batteryComponents || index === 0) && p[index] <= 1) data["battery." + part + "Charging"] = p[index] === 1;
+            });
+            if (Object.keys(data).length) report("battery", data, cmd === 0x0682);
             return;
         }
         const notify = (cmd & 128) !== 0;
@@ -106,11 +135,10 @@
             received |= 4;
         } else return;
         if (received === (master ? 7 : 3)) {
-            const mode = master && !anc ? "off" : ambient ? "ambient" : anc ? "anc" : "off";
-            report("noise", mode, notify);
+            report("noise", projectedMode(), notify);
         } else if (notify && pending?.cmd === "noise" && pending.target &&
                    anc != null && ambient != null && (!master || wind != null)) {
-            const mode = master && !anc ? "off" : ambient ? "ambient" : anc ? "anc" : "off";
+            const mode = projectedMode();
             if (mode === pending.target) report("noise", mode, notify);
         }
     }
@@ -134,9 +162,10 @@
     action.on("battery.refresh", () => request("battery", battery));
     action.on("anc.refresh", () => request("noise", noise));
     action.on("anc.setMode", ({ mode }) => {
-        if (!enabled || typeof codes[mode] !== "number") return { ok: false, error: "unsupported" };
+        const supported = ["off", "anc", "ambient"].includes(mode) || (master && mode === "wind");
+        if (!enabled || !supported) return { ok: false, error: "unsupported" };
         return request("noise", () => {
-            write(codes[mode]);
+            write(mode);
             scheduleReadback(0);
         }, mode);
     });

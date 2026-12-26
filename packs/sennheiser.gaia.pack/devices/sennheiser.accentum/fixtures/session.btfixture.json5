@@ -30,6 +30,11 @@
                 {
                     "op": "assertTx",
                     "channel": "default",
+                    "hex": "ff 03 00 00 04 95 06 02 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
                     "hex": "ff 03 00 01 04 95 00 07 03"
                 },
                 {
@@ -120,6 +125,11 @@
                     "op": "assertTx",
                     "channel": "default",
                     "hex": "ff 03 00 00 04 95 06 03 "
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "ff 03 00 00 04 95 06 02 "
                 },
                 {
                     "op": "rx",
