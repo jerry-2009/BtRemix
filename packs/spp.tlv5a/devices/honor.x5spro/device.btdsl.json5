@@ -9,6 +9,7 @@
         "id": "honor.x5spro",
         "model": "荣耀亲选耳机 X5s Pro",
         "brand": "HONOR",
+        "description": "荣耀亲选 X5s Pro 兼容定义：支持三路电量、单耳解码、三态声音模式与四档降噪深度。",
         "matchers": [
             {
                 "type": "nameRegex",
@@ -26,15 +27,17 @@
         },
         "config": {
             "honor": true,
-            "modes": 3,
-            "honorDepth": true
+            "anc": {
+                "modes": 3,
+                "honorDepth": true
+            }
         },
         "caps": [
             "battery",
-            "spatial",
             "anc"
         ],
-        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
     },
     "states": {
         "available.ancLevel": {

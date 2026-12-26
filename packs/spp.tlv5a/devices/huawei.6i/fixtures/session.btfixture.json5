@@ -1,0 +1,406 @@
+{
+    "name": "huawei.6i",
+    "transport": "rfcomm",
+    "deviceName": "HUAWEI FreeBuds 6i",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "5a 00 10",
+                        "00 01 08 01 01 40 02 03 3e 3a 54 03 03 00 00 01 06 87"
+                    ]
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 62
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 58
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 84
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 2a 01 02 00 00 15 31"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 25 00 01 07 02 02 01 53 0a 0f 42 54 46 54 30 30 30 31 2d 30 30 30 31 35 33 0f 08 42 54 46 54 30 30 30 31 19 01 17 75 d3"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.modelId",
+                    "equals": "000153"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.colorway",
+                    "equals": "17"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 04 01 02 01 03 d1 7f"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 04 01 01 00 68 21"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 2a 01 02 03 01 50 43"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setLevel",
+                    "params": {
+                        "value": "deep"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 04 01 02 01 02 c1 5e"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 2a 01 02 02 01 63 72"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancLevel",
+                    "equals": "deep"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setAmbientLevel",
+                    "params": {
+                        "value": "voice"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 04 01 02 02 01 a4 6e"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 2a 01 02 01 02 06 42"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "ambient"
+                },
+                {
+                    "op": "assertState",
+                    "key": "anc.ambientLevel",
+                    "equals": "voice"
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setPreset",
+                    "params": {
+                        "preset": "bass"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 49 01 01 02 1f 79"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 4a 02 00 8c 46"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 2b 4a 01 01 01 02 01 02 b5 6f"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "bass"
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setBand0",
+                    "params": {
+                        "value": 3
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 20 00 2b 49 01 01 64 02 01 0a 05 01 01 03 0a 1e 00 00 00 00 00 00 00 00 00 04 06 43 75 73 74 6f 6d c9 a6"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 4a 02 00 8c 46"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 18 00 2b 4a 01 01 01 02 01 64 05 01 0a 06 0a 1e 00 00 00 00 00 00 00 00 00 a0 fa"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "custom"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.band0",
+                    "equals": 3
+                },
+                {
+                    "op": "action",
+                    "id": "wear.setAutoPause",
+                    "params": {
+                        "enabled": true
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 10 01 01 01 a9 56"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 200
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 11 01 00 77 2a"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 11 01 01 01 df e2"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "wear.autoPause",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setUpscaling",
+                    "params": {
+                        "enabled": true
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b a2 01 01 01 b5 ef"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b a3 01 01 f7 94"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b a3 02 01 01 9a 0b"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.upscaling",
+                    "equals": true
+                }
+            ]
+        },
+        {
+            "name": "bad-crc-timeout-preserves-state",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 10 00 01 08 01 01 40 02 03 3e 3a 54 03 03 00 00 01 06 87"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 2a 01 02 00 00 15 31"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 04 01 02 01 03 d1 7f"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 2a 01 00 42 7e"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 2a 01 02 03 01 50 bc"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 2000
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "failure"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "off"
+                }
+            ]
+        }
+    ]
+}

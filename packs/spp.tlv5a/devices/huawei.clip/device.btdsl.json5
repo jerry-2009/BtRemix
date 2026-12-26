@@ -8,6 +8,7 @@
         "id": "huawei.clip",
         "model": "HUAWEI FreeClip",
         "brand": "HUAWEI",
+        "description": "支持三路电量与设备信息（耳夹式，无主动降噪）。",
         "matchers": [
             {
                 "type": "nameRegex",
@@ -20,18 +21,54 @@
             "service": "00001101-0000-1000-8000-00805f9b34fb",
             "bonded": true,
             "fallbackChannels": [
-                1
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
             ]
         },
-        "config": {
-            "honor": false,
-            "modes": 0
-        },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "config": {},
         "caps": [
-            "battery",
-            "spatial"
+            "battery"
         ],
         "uuid": "00001101-0000-1000-8000-00805f9b34fb",
         "productType": 4
+    },
+    "states": {},
+    "actions": {},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                }
+            ]
+        }
     }
 }

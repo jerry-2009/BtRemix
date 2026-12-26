@@ -18,24 +18,42 @@
                     "op": "rx",
                     "channel": "default",
                     "chunks": [
-                        "5a 00",
-                        "10 00 01 08 01 01 40 02 03 10 20 30 03 03 00 01 00 5d 62"
+                        "5a 00 10",
+                        "00 01 08 01 01 40 02 03 3e 3a 54 03 03 00 00 01 06 87"
                     ]
+                },
+                {
+                    "op": "awaitReady"
                 },
                 {
                     "op": "assertState",
                     "key": "battery.left",
-                    "equals": 16
+                    "equals": 62
                 },
                 {
                     "op": "assertState",
                     "key": "battery.right",
-                    "equals": 32
+                    "equals": 58
                 },
                 {
                     "op": "assertState",
                     "key": "battery.case",
-                    "equals": 48
+                    "equals": 84
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 25 00 01 07 02 02 01 4b 0a 0f 42 54 46 54 30 30 30 31 2d 30 30 30 31 34 42 0f 08 42 54 46 54 30 30 30 31 19 01 17 82 9d"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.modelId",
+                    "equals": "00014B"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.colorway",
+                    "equals": "17"
                 }
             ]
         }

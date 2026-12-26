@@ -1,0 +1,81 @@
+{
+    "name": "huawei.3",
+    "transport": "rfcomm",
+    "deviceName": "HUAWEI FreeBuds 3",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 04 01 01 01 78 00"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setLevel",
+                    "params": {
+                        "value": 5
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 08 01 01 05 77 b6"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancLevel",
+                    "equals": 5
+                },
+                {
+                    "op": "action",
+                    "id": "controls.setLeftDoubleTap",
+                    "params": {
+                        "value": "next"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 01 1f 01 01 04 63 07"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "controls.leftDoubleTap",
+                    "equals": "next"
+                }
+            ]
+        }
+    ]
+}

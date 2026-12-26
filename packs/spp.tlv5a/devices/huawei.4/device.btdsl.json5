@@ -9,6 +9,7 @@
         "id": "huawei.4",
         "model": "HUAWEI FreeBuds 4",
         "brand": "HUAWEI",
+        "description": "支持电量、2 档降噪（轻度/均衡）、音效预设、双击/长按手势与佩戴检测。依据官方配置推断，待真机复测。",
         "matchers": [
             {
                 "type": "nameRegex",
@@ -21,18 +22,358 @@
             "service": "00001101-0000-1000-8000-00805f9b34fb",
             "bonded": true,
             "fallbackChannels": [
-                1
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
             ]
         },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
         "config": {
-            "honor": false,
-            "modes": 2
+            "anc": {
+                "modes": 2,
+                "levels": {
+                    "light": 1,
+                    "balanced": 0
+                },
+                "defaultLevel": 1
+            },
+            "eq": {
+                "presets": {
+                    "default": 1,
+                    "bass": 2,
+                    "treble": 3
+                }
+            },
+            "gestures": {
+                "doubleTap": {
+                    "options": {
+                        "play_pause": 1,
+                        "next": 2,
+                        "prev": 7,
+                        "voice": 0,
+                        "none": 255
+                    }
+                },
+                "longPress": {
+                    "options": {
+                        "anc": 3,
+                        "song_rec": 14,
+                        "none": 255
+                    }
+                }
+            },
+            "settings": {
+                "wear": true
+            }
         },
         "caps": [
             "battery",
-            "spatial",
-            "anc"
+            "anc",
+            "eq",
+            "wear",
+            "controls"
         ],
-        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
+    },
+    "states": {
+        "available.ancLevel": {
+            "type": "boolean",
+            "displayName": "已读取降噪档位",
+            "default": false
+        },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪档位",
+            "enumValues": {
+                "light": "轻度",
+                "balanced": "均衡"
+            }
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
+        },
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
+        },
+        "available.eq": {
+            "type": "boolean",
+            "displayName": "已读取音效状态",
+            "default": false
+        },
+        "eq.preset": {
+            "type": "enum",
+            "displayName": "音效预设",
+            "enumValues": {
+                "default": "默认",
+                "bass": "低音增强",
+                "treble": "高音增强"
+            }
+        },
+        "controls.leftDoubleTap": {
+            "type": "enum",
+            "displayName": "左耳双击",
+            "enumValues": {
+                "play_pause": "播放/暂停",
+                "next": "下一首",
+                "prev": "上一首",
+                "voice": "语音助手",
+                "none": "无"
+            }
+        },
+        "controls.rightDoubleTap": {
+            "type": "enum",
+            "displayName": "右耳双击",
+            "enumValues": {
+                "play_pause": "播放/暂停",
+                "next": "下一首",
+                "prev": "上一首",
+                "voice": "语音助手",
+                "none": "无"
+            }
+        },
+        "controls.leftLongPress": {
+            "type": "enum",
+            "displayName": "左耳长按",
+            "enumValues": {
+                "anc": "降噪控制",
+                "song_rec": "识曲",
+                "none": "无"
+            }
+        },
+        "controls.rightLongPress": {
+            "type": "enum",
+            "displayName": "右耳长按",
+            "enumValues": {
+                "anc": "降噪控制",
+                "song_rec": "识曲",
+                "none": "无"
+            }
+        }
+    },
+    "actions": {
+        "anc.setLevel": {
+            "displayName": "降噪档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "light": "轻度",
+                        "balanced": "均衡"
+                    }
+                }
+            ]
+        },
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "eq.setPreset": {
+            "displayName": "音效预设",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "default": "默认",
+                        "bass": "低音增强",
+                        "treble": "高音增强"
+                    }
+                }
+            ]
+        },
+        "controls.setLeftDoubleTap": {
+            "displayName": "左耳双击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "play_pause": "播放/暂停",
+                        "next": "下一首",
+                        "prev": "上一首",
+                        "voice": "语音助手",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightDoubleTap": {
+            "displayName": "右耳双击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "play_pause": "播放/暂停",
+                        "next": "下一首",
+                        "prev": "上一首",
+                        "voice": "语音助手",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setLeftLongPress": {
+            "displayName": "左耳长按",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "anc": "降噪控制",
+                        "song_rec": "识曲",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightLongPress": {
+            "displayName": "右耳长按",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "anc": "降噪控制",
+                        "song_rec": "识曲",
+                        "none": "无"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel",
+                            "options": [
+                                "light",
+                                "balanced"
+                            ],
+                            "visibleWhen": {
+                                "state": "available.ancLevel"
+                            }
+                        },
+                        {
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "eqSettings",
+                    "title": "音效与均衡器",
+                    "melodyPresentation": "link",
+                    "linkTarget": "eq",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "eq.preset",
+                            "action": "eq.setPreset",
+                            "options": [
+                                "default",
+                                "bass",
+                                "treble"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "gestureSettings",
+                    "title": "手势与头动控制",
+                    "melodyPresentation": "link",
+                    "linkTarget": "gestures",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftDoubleTap",
+                            "action": "controls.setLeftDoubleTap",
+                            "options": [
+                                "play_pause",
+                                "next",
+                                "prev",
+                                "voice",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightDoubleTap",
+                            "action": "controls.setRightDoubleTap",
+                            "options": [
+                                "play_pause",
+                                "next",
+                                "prev",
+                                "voice",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftLongPress",
+                            "action": "controls.setLeftLongPress",
+                            "options": [
+                                "anc",
+                                "song_rec",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightLongPress",
+                            "action": "controls.setRightLongPress",
+                            "options": [
+                                "anc",
+                                "song_rec",
+                                "none"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
     }
 }

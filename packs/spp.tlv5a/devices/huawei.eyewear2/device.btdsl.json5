@@ -1,0 +1,259 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery-eyewear.btdsl.json5",
+        "../../_templates/melody-eyewear.btdsl.json5"
+    ],
+    "$params": {
+        "id": "huawei.eyewear2",
+        "model": "HUAWEI Eyewear 2",
+        "brand": "HUAWEI",
+        "description": "提供左右镜腿电量、双击与滑动手势（写缓存）及低延迟开关（无充电盒）。",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:HUAWEI[ _-]*)?Eyewear[ _-]*2$",
+                "priority": 145
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true,
+            "fallbackChannels": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
+            ]
+        },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "config": {
+            "hasCase": false,
+            "gestures": {
+                "doubleTap": {
+                    "options": {
+                        "play_pause": 1,
+                        "voice": 0,
+                        "none": 255
+                    },
+                    "readback": false
+                },
+                "swipeEyewear2": {
+                    "options": {
+                        "volume": 0,
+                        "track": 1,
+                        "none": 255
+                    }
+                }
+            },
+            "settings": {
+                "lowLatency": "w"
+            }
+        },
+        "caps": [
+            "battery",
+            "audio",
+            "controls"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 4
+    },
+    "states": {
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "controls.leftDoubleTap": {
+            "type": "enum",
+            "displayName": "左耳双击",
+            "enumValues": {
+                "play_pause": "播放/暂停",
+                "voice": "语音助手",
+                "none": "无"
+            }
+        },
+        "controls.rightDoubleTap": {
+            "type": "enum",
+            "displayName": "右耳双击",
+            "enumValues": {
+                "play_pause": "播放/暂停",
+                "voice": "语音助手",
+                "none": "无"
+            }
+        },
+        "controls.leftSwipe": {
+            "type": "enum",
+            "displayName": "左耳滑动",
+            "enumValues": {
+                "volume": "调节音量",
+                "track": "切换曲目",
+                "none": "无"
+            }
+        },
+        "controls.rightSwipe": {
+            "type": "enum",
+            "displayName": "右耳滑动",
+            "enumValues": {
+                "volume": "调节音量",
+                "track": "切换曲目",
+                "none": "无"
+            }
+        }
+    },
+    "actions": {
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setLeftDoubleTap": {
+            "displayName": "左耳双击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "play_pause": "播放/暂停",
+                        "voice": "语音助手",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightDoubleTap": {
+            "displayName": "右耳双击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "play_pause": "播放/暂停",
+                        "voice": "语音助手",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setLeftSwipe": {
+            "displayName": "左耳滑动",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "volume": "调节音量",
+                        "track": "切换曲目",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightSwipe": {
+            "displayName": "右耳滑动",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "volume": "调节音量",
+                        "track": "切换曲目",
+                        "none": "无"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "gestureSettings",
+                    "title": "手势与头动控制",
+                    "melodyPresentation": "link",
+                    "linkTarget": "gestures",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftDoubleTap",
+                            "action": "controls.setLeftDoubleTap",
+                            "options": [
+                                "play_pause",
+                                "voice",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightDoubleTap",
+                            "action": "controls.setRightDoubleTap",
+                            "options": [
+                                "play_pause",
+                                "voice",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftSwipe",
+                            "action": "controls.setLeftSwipe",
+                            "options": [
+                                "volume",
+                                "track",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightSwipe",
+                            "action": "controls.setRightSwipe",
+                            "options": [
+                                "volume",
+                                "track",
+                                "none"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

@@ -18,24 +18,309 @@
                     "op": "rx",
                     "channel": "default",
                     "chunks": [
-                        "5a 00",
-                        "10 00 01 08 01 01 40 02 03 10 20 30 03 03 00 01 00 5d 62"
+                        "5a 00 10",
+                        "00 01 08 01 01 40 02 03 3e 3a 54 03 03 00 00 01 06 87"
                     ]
+                },
+                {
+                    "op": "awaitReady"
                 },
                 {
                     "op": "assertState",
                     "key": "battery.left",
-                    "equals": 16
+                    "equals": 62
                 },
                 {
                     "op": "assertState",
                     "key": "battery.right",
-                    "equals": 32
+                    "equals": 58
                 },
                 {
                     "op": "assertState",
                     "key": "battery.case",
-                    "equals": 48
+                    "equals": 84
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 25 00 01 07 02 02 01 67 0a 0f 42 54 46 54 30 30 30 31 2d 30 30 30 31 36 37 0f 08 42 54 46 54 30 30 30 31 19 01 17 d7 1d"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.modelId",
+                    "equals": "000167"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.colorway",
+                    "equals": "17"
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setPreset",
+                    "params": {
+                        "preset": "default"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 49 01 01 01 2f 1a"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 4a 02 00 8c 46"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 2b 4a 01 01 01 02 01 01 85 0c"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "default"
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setSpatial",
+                    "params": {
+                        "value": "head_tracking"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 2b b4 01 01 18 02 01 01 70 cc"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 0c 00 2b b4 01 01 18 02 01 01 03 01 00 a1 9e"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.spatial",
+                    "equals": "head_tracking"
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setSpatialScene",
+                    "params": {
+                        "value": "cinema"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 2b b4 01 01 18 03 01 02 77 9f"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 0c 00 2b b4 01 01 18 02 01 01 03 01 02 81 dc"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.spatialScene",
+                    "equals": "cinema"
+                },
+                {
+                    "op": "action",
+                    "id": "wear.setAutoPause",
+                    "params": {
+                        "enabled": true
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 10 01 01 01 a9 56"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 200
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 11 01 00 77 2a"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 11 01 01 01 df e2"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "wear.autoPause",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setLowLatency",
+                    "params": {
+                        "enabled": true
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 6c 01 01 01 a4 11"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 6c 02 00 b8 20"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 6c 02 01 01 fd 41"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.lowLatency",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "audio.setNoisyVolumeBoost",
+                    "params": {
+                        "enabled": true
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 87 01 01 01 3e e4"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 88 01 00 91 82"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 88 01 01 01 ea 0a"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "audio.noisyVolumeBoost",
+                    "equals": true
+                },
+                {
+                    "op": "action",
+                    "id": "controls.setHeadNod",
+                    "params": {
+                        "value": "answer"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 2b b4 01 01 0b 03 01 01 c7 87"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b b4 01 01 0b 28 9b"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 0f 00 2b b4 01 01 0b 02 01 01 03 01 01 04 01 02 c5 5b"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "controls.headNod",
+                    "equals": "answer"
+                },
+                {
+                    "op": "assertState",
+                    "key": "controls.headShake",
+                    "equals": "reject"
+                },
+                {
+                    "op": "action",
+                    "id": "controls.setLeftDoubleTap",
+                    "params": {
+                        "value": "spatial"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 01 1f 01 01 07 53 64"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 01 20 01 00 02 00 e8 97"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 20 01 01 07 02 01 01 08 d5"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "controls.leftDoubleTap",
+                    "equals": "spatial"
                 }
             ]
         }

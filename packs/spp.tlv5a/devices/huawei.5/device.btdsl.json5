@@ -1,0 +1,254 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc2.btdsl.json5"
+    ],
+    "$params": {
+        "id": "huawei.5",
+        "model": "HUAWEI FreeBuds 5",
+        "brand": "HUAWEI",
+        "description": "支持电量、3 档降噪（动态/轻度/均衡）、4 预设音效、佩戴检测、低延迟与高清音质。",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:HUAWEI[ _-]*)?FreeBuds[ _-]*5$",
+                "priority": 140
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true,
+            "fallbackChannels": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
+            ]
+        },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "config": {
+            "anc": {
+                "modes": 2,
+                "levels": {
+                    "adaptive": 3,
+                    "light": 1,
+                    "balanced": 0
+                },
+                "defaultLevel": 3
+            },
+            "eq": {
+                "presets": {
+                    "default": 1,
+                    "bass": 2,
+                    "treble": 3,
+                    "vocal": 9
+                }
+            },
+            "settings": {
+                "wear": true,
+                "lowLatency": "w",
+                "hdAudio": true
+            }
+        },
+        "caps": [
+            "battery",
+            "anc",
+            "eq",
+            "wear",
+            "audio"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
+    },
+    "states": {
+        "available.ancLevel": {
+            "type": "boolean",
+            "displayName": "已读取降噪档位",
+            "default": false
+        },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪档位",
+            "enumValues": {
+                "adaptive": "智慧动态",
+                "light": "轻度",
+                "balanced": "均衡"
+            }
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
+        },
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "audio.upscaling": {
+            "type": "boolean",
+            "displayName": "高清音质（音质优先）"
+        },
+        "available.eq": {
+            "type": "boolean",
+            "displayName": "已读取音效状态",
+            "default": false
+        },
+        "eq.preset": {
+            "type": "enum",
+            "displayName": "音效预设",
+            "enumValues": {
+                "default": "默认",
+                "bass": "低音增强",
+                "treble": "高音增强",
+                "vocal": "清晰人声"
+            }
+        }
+    },
+    "actions": {
+        "anc.setLevel": {
+            "displayName": "降噪档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "adaptive": "智慧动态",
+                        "light": "轻度",
+                        "balanced": "均衡"
+                    }
+                }
+            ]
+        },
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setUpscaling": {
+            "displayName": "高清音质（音质优先）",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "eq.setPreset": {
+            "displayName": "音效预设",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "default": "默认",
+                        "bass": "低音增强",
+                        "treble": "高音增强",
+                        "vocal": "清晰人声"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel",
+                            "options": [
+                                "adaptive",
+                                "light",
+                                "balanced"
+                            ],
+                            "visibleWhen": {
+                                "state": "available.ancLevel"
+                            }
+                        },
+                        {
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.upscaling",
+                            "action": "audio.setUpscaling"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "eqSettings",
+                    "title": "音效与均衡器",
+                    "melodyPresentation": "link",
+                    "linkTarget": "eq",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "eq.preset",
+                            "action": "eq.setPreset",
+                            "options": [
+                                "default",
+                                "bass",
+                                "treble",
+                                "vocal"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

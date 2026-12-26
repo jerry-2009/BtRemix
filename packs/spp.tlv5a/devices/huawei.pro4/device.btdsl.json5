@@ -1,0 +1,81 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc2.btdsl.json5"
+    ],
+    "$params": {
+        "id": "huawei.pro4",
+        "model": "HUAWEI FreeBuds Pro 4",
+        "brand": "HUAWEI",
+        "description": "基础协议支持：三路电量与降噪开/关（无状态回读，不套用 Pro 3/5 档位）。",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:HUAWEI[ _-]*)?FreeBuds[ _-]*Pro[ _-]*4$",
+                "priority": 145
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true,
+            "fallbackChannels": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
+            ]
+        },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "config": {
+            "anc": {
+                "modes": 2,
+                "readback": false
+            }
+        },
+        "caps": [
+            "battery",
+            "anc"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
+    },
+    "states": {},
+    "actions": {},
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

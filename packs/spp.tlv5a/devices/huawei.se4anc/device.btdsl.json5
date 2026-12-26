@@ -1,0 +1,294 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5",
+        "../../_templates/eq-10band.btdsl.json5"
+    ],
+    "$params": {
+        "id": "huawei.se4anc",
+        "model": "HUAWEI FreeBuds SE 4 ANC",
+        "brand": "HUAWEI",
+        "description": "支持电量、三态声音模式、4 档降噪（默认轻度）、防风噪、4 预设与 10 段自定义 EQ、低延迟。",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:HUAWEI[ _-]*)?FreeBuds[ _-]*SE[ _-]*4[ _-]*ANC$",
+                "priority": 145
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true,
+            "fallbackChannels": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
+            ]
+        },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "config": {
+            "anc": {
+                "modes": 3,
+                "levels": {
+                    "adaptive": 3,
+                    "light": 1,
+                    "balanced": 0,
+                    "deep": 2
+                },
+                "defaultLevel": 1,
+                "defaultAmbient": 255
+            },
+            "eq": {
+                "presets": {
+                    "default": 1,
+                    "bass": 2,
+                    "treble": 3,
+                    "vocal": 9
+                },
+                "custom": {
+                    "op": 1,
+                    "scale": 10,
+                    "slot": 100
+                }
+            },
+            "settings": {
+                "lowLatency": "w",
+                "windNoise": true
+            }
+        },
+        "caps": [
+            "battery",
+            "anc",
+            "eq",
+            "audio"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
+    },
+    "states": {
+        "available.ancLevel": {
+            "type": "boolean",
+            "displayName": "已读取降噪档位",
+            "default": false
+        },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪档位",
+            "enumValues": {
+                "adaptive": "智慧动态",
+                "light": "轻度",
+                "balanced": "均衡",
+                "deep": "深度"
+            }
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
+        },
+        "anc.windNoise": {
+            "type": "boolean",
+            "displayName": "防风噪"
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "available.eq": {
+            "type": "boolean",
+            "displayName": "已读取音效状态",
+            "default": false
+        },
+        "eq.preset": {
+            "type": "enum",
+            "displayName": "音效预设",
+            "enumValues": {
+                "default": "默认",
+                "bass": "低音增强",
+                "treble": "高音增强",
+                "vocal": "清晰人声",
+                "custom": "自定义"
+            }
+        }
+    },
+    "actions": {
+        "anc.setLevel": {
+            "displayName": "降噪档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "adaptive": "智慧动态",
+                        "light": "轻度",
+                        "balanced": "均衡",
+                        "deep": "深度"
+                    }
+                }
+            ]
+        },
+        "anc.setWindNoise": {
+            "displayName": "防风噪",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "eq.setPreset": {
+            "displayName": "音效预设",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "default": "默认",
+                        "bass": "低音增强",
+                        "treble": "高音增强",
+                        "vocal": "清晰人声",
+                        "custom": "自定义"
+                    }
+                }
+            ]
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel",
+                            "options": [
+                                "adaptive",
+                                "light",
+                                "balanced",
+                                "deep"
+                            ],
+                            "visibleWhen": {
+                                "state": "available.ancLevel"
+                            }
+                        },
+                        {
+                            "type": "switch",
+                            "state": "anc.windNoise",
+                            "action": "anc.setWindNoise"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "eqSettings",
+                    "title": "音效与均衡器",
+                    "melodyPresentation": "link",
+                    "linkTarget": "eq",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "eq.preset",
+                            "action": "eq.setPreset",
+                            "options": [
+                                "default",
+                                "bass",
+                                "treble",
+                                "vocal",
+                                "custom"
+                            ]
+                        },
+                        {
+                            "type": "equalizer",
+                            "showCurve": true,
+                            "bands": [
+                                {
+                                    "state": "eq.band0",
+                                    "action": "eq.setBand0"
+                                },
+                                {
+                                    "state": "eq.band1",
+                                    "action": "eq.setBand1"
+                                },
+                                {
+                                    "state": "eq.band2",
+                                    "action": "eq.setBand2"
+                                },
+                                {
+                                    "state": "eq.band3",
+                                    "action": "eq.setBand3"
+                                },
+                                {
+                                    "state": "eq.band4",
+                                    "action": "eq.setBand4"
+                                },
+                                {
+                                    "state": "eq.band5",
+                                    "action": "eq.setBand5"
+                                },
+                                {
+                                    "state": "eq.band6",
+                                    "action": "eq.setBand6"
+                                },
+                                {
+                                    "state": "eq.band7",
+                                    "action": "eq.setBand7"
+                                },
+                                {
+                                    "state": "eq.band8",
+                                    "action": "eq.setBand8"
+                                },
+                                {
+                                    "state": "eq.band9",
+                                    "action": "eq.setBand9"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

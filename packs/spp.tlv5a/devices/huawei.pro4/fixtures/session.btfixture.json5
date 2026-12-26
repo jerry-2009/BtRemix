@@ -1,0 +1,82 @@
+{
+    "name": "huawei.pro4",
+    "transport": "rfcomm",
+    "deviceName": "HUAWEI FreeBuds Pro 4",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "5a 00 10",
+                        "00 01 08 01 01 40 02 03 3e 3a 54 03 03 00 00 01 06 87"
+                    ]
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 62
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 58
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 84
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 25 00 01 07 02 02 01 57 0a 0f 42 54 46 54 30 30 30 31 2d 30 30 30 31 35 37 0f 08 42 54 46 54 30 30 30 31 19 01 17 90 90"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.modelId",
+                    "equals": "000157"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.colorway",
+                    "equals": "17"
+                },
+                {
+                    "op": "action",
+                    "id": "anc.setMode",
+                    "params": {
+                        "mode": "anc"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 07 00 2b 04 01 02 01 ff ff ec"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "ancMode",
+                    "equals": "anc"
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,136 @@
+{
+    "name": "huawei.freearc",
+    "transport": "rfcomm",
+    "deviceName": "HUAWEI FreeArc",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "5a 00 10",
+                        "00 01 08 01 01 40 02 03 3e 3a 54 03 03 00 00 01 06 87"
+                    ]
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 62
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 58
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.case",
+                    "equals": 84
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 25 00 01 07 02 02 01 5d 0a 0f 42 54 46 54 30 30 30 31 2d 30 30 30 31 35 44 0f 08 42 54 46 54 30 30 30 31 19 01 17 50 0b"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.modelId",
+                    "equals": "00015D"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.colorway",
+                    "equals": "17"
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setPreset",
+                    "params": {
+                        "preset": "bass"
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 06 00 2b 49 01 01 02 1f 79"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 4a 02 00 8c 46"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 2b 4a 01 01 01 02 01 02 b5 6f"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "bass"
+                },
+                {
+                    "op": "action",
+                    "id": "eq.setBand0",
+                    "params": {
+                        "value": 3
+                    }
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 20 00 2b 49 01 01 64 02 01 0a 05 01 01 03 0a 1e 00 00 00 00 00 00 00 00 00 04 06 43 75 73 74 6f 6d c9 a6"
+                },
+                {
+                    "op": "advanceTimeMs",
+                    "ms": 120
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 05 00 2b 4a 02 00 8c 46"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 18 00 2b 4a 01 01 01 02 01 64 05 01 0a 06 0a 1e 00 00 00 00 00 00 00 00 00 a0 fa"
+                },
+                {
+                    "op": "awaitAction",
+                    "expect": "success"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.preset",
+                    "equals": "custom"
+                },
+                {
+                    "op": "assertState",
+                    "key": "eq.band0",
+                    "equals": 3
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,26 @@
+{
+    "states": {
+        "eq.band0": { "type": "integer", "displayName": "31 Hz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band1": { "type": "integer", "displayName": "63 Hz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band2": { "type": "integer", "displayName": "125 Hz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band3": { "type": "integer", "displayName": "250 Hz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band4": { "type": "integer", "displayName": "500 Hz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band5": { "type": "integer", "displayName": "1 kHz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band6": { "type": "integer", "displayName": "2 kHz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band7": { "type": "integer", "displayName": "4 kHz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band8": { "type": "integer", "displayName": "8 kHz", "min": -6, "max": 6, "step": 1, "unit": "dB" },
+        "eq.band9": { "type": "integer", "displayName": "16 kHz", "min": -6, "max": 6, "step": 1, "unit": "dB" }
+    },
+    "actions": {
+        "eq.setBand0": { "displayName": "31 Hz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand1": { "displayName": "63 Hz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand2": { "displayName": "125 Hz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand3": { "displayName": "250 Hz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand4": { "displayName": "500 Hz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand5": { "displayName": "1 kHz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand6": { "displayName": "2 kHz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand7": { "displayName": "4 kHz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand8": { "displayName": "8 kHz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] },
+        "eq.setBand9": { "displayName": "16 kHz", "parameters": [{ "name": "value", "type": "integer", "min": -6, "max": 6, "step": 1 }] }
+    }
+}

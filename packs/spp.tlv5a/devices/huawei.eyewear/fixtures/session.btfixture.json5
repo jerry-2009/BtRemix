@@ -1,0 +1,56 @@
+{
+    "name": "huawei.eyewear",
+    "transport": "rfcomm",
+    "deviceName": "HUAWEI Eyewear",
+    "cases": [
+        {
+            "name": "session",
+            "steps": [
+                {
+                    "op": "connect"
+                },
+                {
+                    "op": "assertTx",
+                    "channel": "default",
+                    "hex": "5a 00 09 00 01 08 01 00 02 00 03 00 fb b9"
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "chunks": [
+                        "5a 00 0e",
+                        "00 01 08 01 01 3a 02 02 3e 3a 03 02 01 00 0f 05"
+                    ]
+                },
+                {
+                    "op": "awaitReady"
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.left",
+                    "equals": 62
+                },
+                {
+                    "op": "assertState",
+                    "key": "battery.right",
+                    "equals": 58
+                },
+                {
+                    "op": "rx",
+                    "channel": "default",
+                    "hex": "5a 00 25 00 01 07 02 02 01 39 0a 0f 42 54 46 54 30 30 30 31 2d 30 30 30 31 33 39 0f 08 42 54 46 54 30 30 30 31 19 01 17 da df"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.modelId",
+                    "equals": "000139"
+                },
+                {
+                    "op": "assertState",
+                    "key": "device.colorway",
+                    "equals": "17"
+                }
+            ]
+        }
+    ]
+}

@@ -72,7 +72,7 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 | Samsung Galaxy Buds 合集 | `samsung.buds.pack` | `1.0.1` | `samsung.buds.driver` (1.0.1) | 11 |
 | Sennheiser MOMENTUM 4 / ACCENTUM | `sennheiser.gaia.pack` | `1.0.1` | `sennheiser.gaia.driver` (1.0.1) | 3 |
 | Sony 耳机与音响合集 | `sony.audio` | `1.0.5` | `sony.tandem.driver` (1.0.2) | 63 |
-| 华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro | `spp.tlv5a` | `1.0.2` | `spp.tlv5a.driver` (1.0.2) | 6 |
+| 华为 FreeBuds / FreeClip / FreeArc / Eyewear 与荣耀 X5s Pro | `spp.tlv5a` | `2.0.0` | `spp.tlv5a.driver` (2.0.0) | 21 |
 | SWARMOO MO3 PRO | `swarmoo.mo3.pack` | `1.0.1` | `swarmoo.mo3.driver` (1.0.1) | 1 |
 | Technics EAH-AZ | `technics.race.pack` | `1.0.1` | `technics.race.driver` (1.0.1) | 5 |
 | vivo / iQOO TWS 合集 | `vivo.tws.family` | `1.0.1` | `vivo.gaia.driver` (1.0.1) | 19 |

@@ -9,11 +9,12 @@
         "id": "huawei.pro3",
         "model": "HUAWEI FreeBuds Pro 3",
         "brand": "HUAWEI",
+        "description": "三段式 ANC 按钮；修正 Pro 3 专属 4 档降噪(00轻度/01动态/02均衡/03深度)与 2 档通透(FF标准/01人声)，并含手势/捏合、佩戴与低延迟。",
         "matchers": [
             {
                 "type": "nameRegex",
                 "value": "(?i)^(?:HUAWEI[ _-]*)?FreeBuds[ _-]*Pro[ _-]*3$",
-                "priority": 140
+                "priority": 145
             }
         ],
         "transport": {
@@ -21,20 +22,73 @@
             "service": "00001101-0000-1000-8000-00805f9b34fb",
             "bonded": true,
             "fallbackChannels": [
-                1
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
             ]
         },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
         "config": {
-            "honor": false,
-            "modes": 3,
-            "pro3Level": true
+            "anc": {
+                "modes": 3,
+                "levels": {
+                    "adaptive": 1,
+                    "light": 0,
+                    "balanced": 2,
+                    "deep": 3
+                },
+                "defaultLevel": 1,
+                "ambientLevels": {
+                    "normal": 255,
+                    "voice": 1
+                },
+                "defaultAmbient": 255,
+                "pro3AmbientFallback": true
+            },
+            "gestures": {
+                "longPress": {
+                    "options": {
+                        "voice": 0,
+                        "anc": 10,
+                        "none": 255
+                    },
+                    "readback": false
+                },
+                "swipeToggle": {
+                    "readback": false
+                },
+                "pinch": {
+                    "slots": [
+                        "callAnswer",
+                        "callReject",
+                        "playPause",
+                        "next",
+                        "prev"
+                    ],
+                    "readback": false
+                }
+            },
+            "settings": {
+                "wear": true,
+                "lowLatency": "w"
+            }
         },
         "caps": [
             "battery",
-            "spatial",
-            "anc"
+            "anc",
+            "wear",
+            "audio",
+            "controls"
         ],
-        "uuid": "00001101-0000-1000-8000-00805f9b34fb"
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
     },
     "states": {
         "available.ancLevel": {
@@ -42,33 +96,83 @@
             "displayName": "已读取降噪档位",
             "default": false
         },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪档位",
+            "enumValues": {
+                "adaptive": "智慧动态",
+                "light": "轻度",
+                "balanced": "均衡",
+                "deep": "深度"
+            }
+        },
         "available.ambientLevel": {
             "type": "boolean",
             "displayName": "已读取透传档位",
             "default": false
+        },
+        "anc.ambientLevel": {
+            "type": "enum",
+            "displayName": "透传档位",
+            "enumValues": {
+                "normal": "标准通透",
+                "voice": "人声增强"
+            }
         },
         "available.modeLevel": {
             "type": "boolean",
             "displayName": "支持档位调节",
             "default": false
         },
-        "ancLevel": {
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "controls.leftLongPress": {
             "type": "enum",
-            "displayName": "降噪档位",
+            "displayName": "左耳长按",
             "enumValues": {
-                "normal": "均衡",
-                "comfort": "舒适",
-                "ultra": "超强",
-                "dynamic": "动态"
+                "voice": "语音助手",
+                "anc": "降噪控制",
+                "none": "无"
             }
         },
-        "anc.ambientLevel": {
+        "controls.rightLongPress": {
             "type": "enum",
-            "displayName": "透传档位",
+            "displayName": "右耳长按",
             "enumValues": {
-                "voice_boost": "人声增强",
-                "normal": "均衡"
+                "voice": "语音助手",
+                "anc": "降噪控制",
+                "none": "无"
             }
+        },
+        "controls.swipeVolume": {
+            "type": "boolean",
+            "displayName": "滑动调节音量"
+        },
+        "controls.pinchCallAnswer": {
+            "type": "boolean",
+            "displayName": "单捏接听/挂断来电"
+        },
+        "controls.pinchCallReject": {
+            "type": "boolean",
+            "displayName": "双捏拒接来电"
+        },
+        "controls.pinchPlayPause": {
+            "type": "boolean",
+            "displayName": "单捏播放/暂停"
+        },
+        "controls.pinchNext": {
+            "type": "boolean",
+            "displayName": "双捏下一首"
+        },
+        "controls.pinchPrev": {
+            "type": "boolean",
+            "displayName": "三捏上一首"
         }
     },
     "actions": {
@@ -79,10 +183,10 @@
                     "name": "value",
                     "type": "enum",
                     "enumValues": {
-                        "normal": "均衡",
-                        "comfort": "舒适",
-                        "ultra": "超强",
-                        "dynamic": "动态"
+                        "adaptive": "智慧动态",
+                        "light": "轻度",
+                        "balanced": "均衡",
+                        "deep": "深度"
                     }
                 }
             ]
@@ -94,9 +198,109 @@
                     "name": "value",
                     "type": "enum",
                     "enumValues": {
-                        "voice_boost": "人声增强",
-                        "normal": "均衡"
+                        "normal": "标准通透",
+                        "voice": "人声增强"
                     }
+                }
+            ]
+        },
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setLeftLongPress": {
+            "displayName": "左耳长按",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "voice": "语音助手",
+                        "anc": "降噪控制",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightLongPress": {
+            "displayName": "右耳长按",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "voice": "语音助手",
+                        "anc": "降噪控制",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setSwipeVolume": {
+            "displayName": "滑动调节音量",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setPinchCallAnswer": {
+            "displayName": "单捏接听/挂断来电",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setPinchCallReject": {
+            "displayName": "双捏拒接来电",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setPinchPlayPause": {
+            "displayName": "单捏播放/暂停",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setPinchNext": {
+            "displayName": "双捏下一首",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setPinchPrev": {
+            "displayName": "三捏上一首",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
                 }
             ]
         }
@@ -106,39 +310,118 @@
             "$append": [
                 {
                     "type": "section",
-                    "id": "ancLevels",
-                    "title": "降噪与透传档位",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
                     "melodyPresentation": "link",
                     "linkTarget": "device",
-                    "visibleWhen": {
-                        "state": "available.modeLevel"
-                    },
                     "children": [
                         {
                             "type": "segmented",
                             "state": "ancLevel",
                             "action": "anc.setLevel",
+                            "options": [
+                                "adaptive",
+                                "light",
+                                "balanced",
+                                "deep"
+                            ],
                             "visibleWhen": {
                                 "state": "available.ancLevel"
-                            },
-                            "options": [
-                                "normal",
-                                "comfort",
-                                "ultra",
-                                "dynamic"
-                            ]
+                            }
                         },
                         {
                             "type": "segmented",
                             "state": "anc.ambientLevel",
                             "action": "anc.setAmbientLevel",
+                            "options": [
+                                "normal",
+                                "voice"
+                            ],
                             "visibleWhen": {
                                 "state": "available.ambientLevel"
-                            },
+                            }
+                        },
+                        {
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "gestureSettings",
+                    "title": "手势与头动控制",
+                    "melodyPresentation": "link",
+                    "linkTarget": "gestures",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftLongPress",
+                            "action": "controls.setLeftLongPress",
                             "options": [
-                                "voice_boost",
-                                "normal"
+                                "voice",
+                                "anc",
+                                "none"
                             ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightLongPress",
+                            "action": "controls.setRightLongPress",
+                            "options": [
+                                "voice",
+                                "anc",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.swipeVolume",
+                            "action": "controls.setSwipeVolume"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.pinchCallAnswer",
+                            "action": "controls.setPinchCallAnswer"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.pinchCallReject",
+                            "action": "controls.setPinchCallReject"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.pinchPlayPause",
+                            "action": "controls.setPinchPlayPause"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.pinchNext",
+                            "action": "controls.setPinchNext"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.pinchPrev",
+                            "action": "controls.setPinchPrev"
                         }
                     ]
                 }

@@ -1,27 +1,30 @@
 {
     "id": "spp.tlv5a",
-    "version": "1.0.2",
-    "displayName": "华为 FreeBuds / FreeClip 与荣耀亲选 X5s Pro",
+    "version": "2.0.0",
+    "displayName": "华为 FreeBuds / FreeClip / FreeArc / Eyewear 与荣耀 X5s Pro",
     "author": "FusionBT",
-    "description": "5A SPP 电量与声音模式。FreeBuds 5i 固定通道 16，FreeClip 仅电量，FreeBuds 4 两态，Pro 3 支持四档降噪/二档通透，荣耀 X5s Pro 支持四档深度。需 spp.tlv5a.driver。",
+    "description": "5A SPP TLV 协议设备合集（v2.0.0）：补齐华为 20 款耳机/眼镜型号、官方默认配色图标与完整控制功能（降噪档位/通透子模式、音效与 10 段自定义均衡器、空间音频与场景、手势/捏合/头动、佩戴检测、低延迟、高清音质、多设备与扩展设置），保留荣耀亲选 X5s Pro 兼容。需 spp.tlv5a.driver 2.0.0。",
     "devices": [
-        {
-            "source": "devices/huawei.5i/device.btdsl.json5"
-        },
-        {
-            "source": "devices/huawei.pro3/device.btdsl.json5"
-        },
-        {
-            "source": "devices/huawei.4/device.btdsl.json5"
-        },
-        {
-            "source": "devices/huawei.clip/device.btdsl.json5"
-        },
-        {
-            "source": "devices/huawei.clip2/device.btdsl.json5"
-        },
-        {
-            "source": "devices/honor.x5spro/device.btdsl.json5"
-        }
+        { "source": "devices/huawei.3/device.btdsl.json5" },
+        { "source": "devices/huawei.4/device.btdsl.json5" },
+        { "source": "devices/huawei.4e/device.btdsl.json5" },
+        { "source": "devices/huawei.5/device.btdsl.json5" },
+        { "source": "devices/huawei.5i/device.btdsl.json5" },
+        { "source": "devices/huawei.se4anc/device.btdsl.json5" },
+        { "source": "devices/huawei.6/device.btdsl.json5" },
+        { "source": "devices/huawei.6i/device.btdsl.json5" },
+        { "source": "devices/huawei.pro2/device.btdsl.json5" },
+        { "source": "devices/huawei.pro3/device.btdsl.json5" },
+        { "source": "devices/huawei.pro4/device.btdsl.json5" },
+        { "source": "devices/huawei.pro5/device.btdsl.json5" },
+        { "source": "devices/huawei.7i/device.btdsl.json5" },
+        { "source": "devices/huawei.7/device.btdsl.json5" },
+        { "source": "devices/huawei.clip/device.btdsl.json5" },
+        { "source": "devices/huawei.clip2/device.btdsl.json5" },
+        { "source": "devices/huawei.clip2.collector/device.btdsl.json5" },
+        { "source": "devices/huawei.freearc/device.btdsl.json5" },
+        { "source": "devices/huawei.eyewear/device.btdsl.json5" },
+        { "source": "devices/huawei.eyewear2/device.btdsl.json5" },
+        { "source": "devices/honor.x5spro/device.btdsl.json5" }
     ]
 }

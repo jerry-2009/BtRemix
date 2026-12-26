@@ -1,0 +1,714 @@
+{
+    "$extends": "../../_templates/base.btdsl.json5",
+    "$mixins": [
+        "../../_templates/battery.btdsl.json5",
+        "../../_templates/melody.btdsl.json5",
+        "../../_templates/anc3.btdsl.json5",
+        "../../_templates/eq-10band.btdsl.json5"
+    ],
+    "$params": {
+        "id": "huawei.7i",
+        "model": "HUAWEI FreeBuds 7i",
+        "brand": "HUAWEI",
+        "description": "支持电量、4 档降噪、2 档通透、自定义 EQ(op=00)、空间音频、头动、手势、佩戴、高清、低延迟与双设备列表只读展示(2B/31)。",
+        "matchers": [
+            {
+                "type": "nameRegex",
+                "value": "(?i)^(?:HUAWEI[ _-]*)?FreeBuds[ _-]*7i$",
+                "priority": 145
+            }
+        ],
+        "transport": {
+            "type": "rfcomm",
+            "service": "00001101-0000-1000-8000-00805f9b34fb",
+            "bonded": true,
+            "fallbackChannels": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8
+            ]
+        },
+        "requires": [
+            "driver.sandbox.v1"
+        ],
+        "config": {
+            "anc": {
+                "modes": 3,
+                "levels": {
+                    "adaptive": 3,
+                    "light": 1,
+                    "balanced": 0,
+                    "deep": 2
+                },
+                "defaultLevel": 3,
+                "ambientLevels": {
+                    "normal": 2,
+                    "voice": 1
+                },
+                "defaultAmbient": 2
+            },
+            "eq": {
+                "presets": {
+                    "default": 1,
+                    "bass": 2,
+                    "treble": 3,
+                    "vocal": 9
+                },
+                "custom": {
+                    "op": 0,
+                    "scale": 10,
+                    "slot": 100
+                }
+            },
+            "spatial": {
+                "mode": true,
+                "scene": false
+            },
+            "gestures": {
+                "doubleTap": {
+                    "options": {
+                        "play_pause": 1,
+                        "next": 2,
+                        "prev": 7,
+                        "voice": 0,
+                        "none": 255
+                    }
+                },
+                "tripleTap": {
+                    "options": {
+                        "next": 2,
+                        "prev": 7,
+                        "none": 255
+                    }
+                },
+                "longPress": {
+                    "options": {
+                        "voice": 0,
+                        "anc": 10,
+                        "none": 255
+                    }
+                },
+                "swipeToggle": {
+                    "readback": true
+                }
+            },
+            "settings": {
+                "wear": true,
+                "lowLatency": "w",
+                "hdAudio": true,
+                "headMotion": "toggle",
+                "dualDeviceList": true
+            }
+        },
+        "caps": [
+            "battery",
+            "anc",
+            "eq",
+            "wear",
+            "audio",
+            "controls"
+        ],
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "productType": 1
+    },
+    "states": {
+        "available.ancLevel": {
+            "type": "boolean",
+            "displayName": "已读取降噪档位",
+            "default": false
+        },
+        "ancLevel": {
+            "type": "enum",
+            "displayName": "降噪档位",
+            "enumValues": {
+                "adaptive": "智慧动态",
+                "light": "轻度",
+                "balanced": "均衡",
+                "deep": "深度"
+            }
+        },
+        "available.ambientLevel": {
+            "type": "boolean",
+            "displayName": "已读取透传档位",
+            "default": false
+        },
+        "anc.ambientLevel": {
+            "type": "enum",
+            "displayName": "透传档位",
+            "enumValues": {
+                "normal": "标准通透",
+                "voice": "人声增强"
+            }
+        },
+        "available.modeLevel": {
+            "type": "boolean",
+            "displayName": "支持档位调节",
+            "default": false
+        },
+        "wear.autoPause": {
+            "type": "boolean",
+            "displayName": "佩戴检测"
+        },
+        "audio.lowLatency": {
+            "type": "boolean",
+            "displayName": "低延迟模式"
+        },
+        "audio.upscaling": {
+            "type": "boolean",
+            "displayName": "高清音质（音质优先）"
+        },
+        "available.eq": {
+            "type": "boolean",
+            "displayName": "已读取音效状态",
+            "default": false
+        },
+        "eq.preset": {
+            "type": "enum",
+            "displayName": "音效预设",
+            "enumValues": {
+                "default": "默认",
+                "bass": "低音增强",
+                "treble": "高音增强",
+                "vocal": "清晰人声",
+                "custom": "自定义"
+            }
+        },
+        "available.spatial": {
+            "type": "boolean",
+            "displayName": "已读取空间音频",
+            "default": false
+        },
+        "audio.spatial": {
+            "type": "enum",
+            "displayName": "空间音频模式",
+            "enumValues": {
+                "off": "关闭",
+                "fixed": "固定",
+                "head_tracking": "头部跟踪"
+            }
+        },
+        "controls.leftDoubleTap": {
+            "type": "enum",
+            "displayName": "左耳双击",
+            "enumValues": {
+                "play_pause": "播放/暂停",
+                "next": "下一首",
+                "prev": "上一首",
+                "voice": "语音助手",
+                "none": "无"
+            }
+        },
+        "controls.rightDoubleTap": {
+            "type": "enum",
+            "displayName": "右耳双击",
+            "enumValues": {
+                "play_pause": "播放/暂停",
+                "next": "下一首",
+                "prev": "上一首",
+                "voice": "语音助手",
+                "none": "无"
+            }
+        },
+        "controls.leftTripleTap": {
+            "type": "enum",
+            "displayName": "左耳三击",
+            "enumValues": {
+                "next": "下一首",
+                "prev": "上一首",
+                "none": "无"
+            }
+        },
+        "controls.rightTripleTap": {
+            "type": "enum",
+            "displayName": "右耳三击",
+            "enumValues": {
+                "next": "下一首",
+                "prev": "上一首",
+                "none": "无"
+            }
+        },
+        "controls.leftLongPress": {
+            "type": "enum",
+            "displayName": "左耳长按",
+            "enumValues": {
+                "voice": "语音助手",
+                "anc": "降噪控制",
+                "none": "无"
+            }
+        },
+        "controls.rightLongPress": {
+            "type": "enum",
+            "displayName": "右耳长按",
+            "enumValues": {
+                "voice": "语音助手",
+                "anc": "降噪控制",
+                "none": "无"
+            }
+        },
+        "controls.swipeVolume": {
+            "type": "boolean",
+            "displayName": "滑动调节音量"
+        },
+        "controls.headMotion": {
+            "type": "boolean",
+            "displayName": "头动控制"
+        },
+        "available.dualDeviceList": {
+            "type": "boolean",
+            "displayName": "已读取双设备列表",
+            "default": false
+        },
+        "device.connectedDevices": {
+            "type": "string",
+            "displayName": "已连接设备列表"
+        }
+    },
+    "actions": {
+        "anc.setLevel": {
+            "displayName": "降噪档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "adaptive": "智慧动态",
+                        "light": "轻度",
+                        "balanced": "均衡",
+                        "deep": "深度"
+                    }
+                }
+            ]
+        },
+        "anc.setAmbientLevel": {
+            "displayName": "透传档位",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "normal": "标准通透",
+                        "voice": "人声增强"
+                    }
+                }
+            ]
+        },
+        "wear.setAutoPause": {
+            "displayName": "佩戴检测",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setLowLatency": {
+            "displayName": "低延迟模式",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "audio.setUpscaling": {
+            "displayName": "高清音质（音质优先）",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "eq.setPreset": {
+            "displayName": "音效预设",
+            "parameters": [
+                {
+                    "name": "preset",
+                    "type": "enum",
+                    "enumValues": {
+                        "default": "默认",
+                        "bass": "低音增强",
+                        "treble": "高音增强",
+                        "vocal": "清晰人声",
+                        "custom": "自定义"
+                    }
+                }
+            ]
+        },
+        "audio.setSpatial": {
+            "displayName": "空间音频模式",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "off": "关闭",
+                        "fixed": "固定",
+                        "head_tracking": "头部跟踪"
+                    }
+                }
+            ]
+        },
+        "controls.setLeftDoubleTap": {
+            "displayName": "左耳双击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "play_pause": "播放/暂停",
+                        "next": "下一首",
+                        "prev": "上一首",
+                        "voice": "语音助手",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightDoubleTap": {
+            "displayName": "右耳双击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "play_pause": "播放/暂停",
+                        "next": "下一首",
+                        "prev": "上一首",
+                        "voice": "语音助手",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setLeftTripleTap": {
+            "displayName": "左耳三击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "next": "下一首",
+                        "prev": "上一首",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightTripleTap": {
+            "displayName": "右耳三击",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "next": "下一首",
+                        "prev": "上一首",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setLeftLongPress": {
+            "displayName": "左耳长按",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "voice": "语音助手",
+                        "anc": "降噪控制",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setRightLongPress": {
+            "displayName": "右耳长按",
+            "parameters": [
+                {
+                    "name": "value",
+                    "type": "enum",
+                    "enumValues": {
+                        "voice": "语音助手",
+                        "anc": "降噪控制",
+                        "none": "无"
+                    }
+                }
+            ]
+        },
+        "controls.setSwipeVolume": {
+            "displayName": "滑动调节音量",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "controls.setHeadMotion": {
+            "displayName": "头动控制",
+            "parameters": [
+                {
+                    "name": "enabled",
+                    "type": "boolean"
+                }
+            ]
+        },
+        "device.refreshConnectedDevices": {
+            "displayName": "刷新双设备列表"
+        }
+    },
+    "ui": {
+        "children": {
+            "$append": [
+                {
+                    "type": "section",
+                    "id": "deviceSettings",
+                    "title": "设备与降噪设置",
+                    "melodyPresentation": "link",
+                    "linkTarget": "device",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "ancLevel",
+                            "action": "anc.setLevel",
+                            "options": [
+                                "adaptive",
+                                "light",
+                                "balanced",
+                                "deep"
+                            ],
+                            "visibleWhen": {
+                                "state": "available.ancLevel"
+                            }
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "anc.ambientLevel",
+                            "action": "anc.setAmbientLevel",
+                            "options": [
+                                "normal",
+                                "voice"
+                            ],
+                            "visibleWhen": {
+                                "state": "available.ambientLevel"
+                            }
+                        },
+                        {
+                            "type": "switch",
+                            "state": "wear.autoPause",
+                            "action": "wear.setAutoPause"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.lowLatency",
+                            "action": "audio.setLowLatency"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "audio.upscaling",
+                            "action": "audio.setUpscaling"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.modelId"
+                        },
+                        {
+                            "type": "value",
+                            "state": "device.colorway"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshAll",
+                            "label": "刷新全部状态"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "eqSettings",
+                    "title": "音效与均衡器",
+                    "melodyPresentation": "link",
+                    "linkTarget": "eq",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "eq.preset",
+                            "action": "eq.setPreset",
+                            "options": [
+                                "default",
+                                "bass",
+                                "treble",
+                                "vocal",
+                                "custom"
+                            ]
+                        },
+                        {
+                            "type": "equalizer",
+                            "showCurve": true,
+                            "bands": [
+                                {
+                                    "state": "eq.band0",
+                                    "action": "eq.setBand0"
+                                },
+                                {
+                                    "state": "eq.band1",
+                                    "action": "eq.setBand1"
+                                },
+                                {
+                                    "state": "eq.band2",
+                                    "action": "eq.setBand2"
+                                },
+                                {
+                                    "state": "eq.band3",
+                                    "action": "eq.setBand3"
+                                },
+                                {
+                                    "state": "eq.band4",
+                                    "action": "eq.setBand4"
+                                },
+                                {
+                                    "state": "eq.band5",
+                                    "action": "eq.setBand5"
+                                },
+                                {
+                                    "state": "eq.band6",
+                                    "action": "eq.setBand6"
+                                },
+                                {
+                                    "state": "eq.band7",
+                                    "action": "eq.setBand7"
+                                },
+                                {
+                                    "state": "eq.band8",
+                                    "action": "eq.setBand8"
+                                },
+                                {
+                                    "state": "eq.band9",
+                                    "action": "eq.setBand9"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "audio.spatial",
+                            "action": "audio.setSpatial",
+                            "options": [
+                                "off",
+                                "fixed",
+                                "head_tracking"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "gestureSettings",
+                    "title": "手势与头动控制",
+                    "melodyPresentation": "link",
+                    "linkTarget": "gestures",
+                    "children": [
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftDoubleTap",
+                            "action": "controls.setLeftDoubleTap",
+                            "options": [
+                                "play_pause",
+                                "next",
+                                "prev",
+                                "voice",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightDoubleTap",
+                            "action": "controls.setRightDoubleTap",
+                            "options": [
+                                "play_pause",
+                                "next",
+                                "prev",
+                                "voice",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftTripleTap",
+                            "action": "controls.setLeftTripleTap",
+                            "options": [
+                                "next",
+                                "prev",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightTripleTap",
+                            "action": "controls.setRightTripleTap",
+                            "options": [
+                                "next",
+                                "prev",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.leftLongPress",
+                            "action": "controls.setLeftLongPress",
+                            "options": [
+                                "voice",
+                                "anc",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "segmented",
+                            "state": "controls.rightLongPress",
+                            "action": "controls.setRightLongPress",
+                            "options": [
+                                "voice",
+                                "anc",
+                                "none"
+                            ]
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.swipeVolume",
+                            "action": "controls.setSwipeVolume"
+                        },
+                        {
+                            "type": "switch",
+                            "state": "controls.headMotion",
+                            "action": "controls.setHeadMotion"
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "id": "multipointSettings",
+                    "title": "多设备连接",
+                    "melodyPresentation": "link",
+                    "linkTarget": "multipoint",
+                    "children": [
+                        {
+                            "type": "value",
+                            "state": "device.connectedDevices"
+                        },
+                        {
+                            "type": "button",
+                            "action": "device.refreshConnectedDevices",
+                            "label": "刷新双设备列表"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}
