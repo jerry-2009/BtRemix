@@ -106,6 +106,7 @@ import kotlinx.coroutines.delay
 private const val REPO_URL = "https://github.com/jerry-2009/BtRemix"
 private const val SOP_URL = "https://github.com/jerry-2009/BtRemix/blob/master/doc/AI_DEVICE_ADAPTATION_SOP.md"
 private const val ISSUES_URL = "https://github.com/jerry-2009/BtRemix/issues"
+private const val NOTICES_URL = "https://github.com/jerry-2009/BtRemix/blob/master/THIRD_PARTY_NOTICES.md"
 
 private val EMBLEM_CYCLE = listOf(
     ExpressiveShapeKind.SOFT_BURST,
@@ -150,6 +151,16 @@ private val OPEN_SOURCE_CREDITS = listOf(
         name = "COUI KMP",
         description = "系统风格半屏设备面板界面组件",
         url = "https://github.com/suqi8/coui-kmp",
+    ),
+    OpenSourceCredit(
+        name = "HyperEars",
+        description = "多款蓝牙耳机私有协议、状态机与型号画像参考 (silverpoetry · GPL-3.0)",
+        url = "https://github.com/silverpoetry/HyperEars",
+    ),
+    OpenSourceCredit(
+        name = "第三方开源声明与协议来源",
+        description = "查看完整上游协议署名、修改说明与开源许可 (THIRD_PARTY_NOTICES.md)",
+        url = NOTICES_URL,
     ),
 )
 
@@ -357,7 +368,7 @@ fun AboutScreen(
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = "BtRemix · MelodyLinkNeo",
+                        text = "BtRemix · MelodyLinkNeo · GNU GPL v3.0",
                         style = DcType.mono.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                         textAlign = TextAlign.Center,

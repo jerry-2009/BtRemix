@@ -195,6 +195,17 @@ Gradle 的 `:tools:btxc:run` 默认以 `tools/btxc/` 为工作目录，传入相
 
 ## 开源组件与致谢
 
+### 协议参考与开源致谢
+
+- **[HyperEars](https://github.com/silverpoetry/HyperEars)**（`silverpoetry` · GNU GPL-3.0-only，参考基线 `v4.1.0` / `4b5ab1a`）— 本仓库多品牌蓝牙耳机 QuickJS 驱动与设备包（包括 Bose BMAP、DAILING T3、EARFREE / StarRing、Edifier BES、Flo S2、MOONDROP Direct SPP、NiceHCK OriG in、QCY C50S、ROSE BudsFeel / Ceramics X、Samsung Galaxy Buds、Sennheiser GAIA、Sony WH-1000XM4 握手参考、荣耀 X5s Pro 与早期华为 5A TLV、SWARMOO MO3、Technics RACE、vivo / iQOO GAIA 等）参考了 HyperEars 的协议文档、编解码逻辑、状态机边界与型号画像，在此谨向原作者与社区贡献者致以诚挚感谢。
+- **[HuaweiPods](https://github.com/Nshpiter/HuaweiPods)**（`Nshpiter` · GNU GPL-3.0）— 华为全系 SPP 5A TLV 协议参考（`spp.tlv5a` v2.x）
+- **[SonyPods ColorOS](https://github.com/nicochanyo/sonypods-coloros)**（`nicochanyo` · GNU GPL-3.0）与 **[BudsLink](https://github.com/maniacx/BudsLink)**（`maniacx` · GNU GPL-3.0）— Sony Tandem T1 协议参考（`sony.tandem.driver`）
+- **[MiEarphonePC](https://github.com/Tomiya233/MiEarphonePC)**（`Tomiya233`）— 小米 / Redmi MMA 与 RCSP 认证协议参考（`xiaomi.mma.driver`）
+
+> 完整的协议来源对照表、GPL-3.0 修改说明以及上游许可证原文（含 Apache-2.0 与 MIT）请见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
+### 核心组件与依赖
+
 - [Jetpack Compose & Material 3](https://developer.android.com/compose) — 声明式 UI 与 Material 3 Expressive 体系
 - [QuickJS](https://bellard.org/quickjs/) — 轻量级嵌入式 JavaScript 协议沙箱引擎
 - [libxposed API](https://github.com/libxposed/api) — 现代 Xposed 模块接口规范
@@ -210,4 +221,6 @@ Gradle 的 `:tools:btxc:run` 默认以 `tools/btxc/` 为工作目录，传入相
 
 ## 开源许可
 
-本项目采用 [GNU GPL v3.0](LICENSE)。
+本项目采用 [GNU GPL v3.0](LICENSE)。第三方组件、上游协议参考与修改说明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
+所有商标、品牌与产品名称仅用于描述兼容性，归其各自权利人所有。本项目与相关硬件或手机厂商无隶属关系。

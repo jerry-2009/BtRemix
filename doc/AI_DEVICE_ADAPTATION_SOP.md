@@ -488,3 +488,11 @@ feature | direction | channel | value/offset | source | assertion | status
 ```
 
 不得把“未运行”“未验证”“推断”写成“已支持”。不得只说“应该可以”，必须给出状态和下一步所需的最小证据。
+
+### 开源协议署名要求
+
+任何参考了上游开源项目（如 HyperEars、HuaweiPods、SonyPods ColorOS 等）的驱动包或设备包，在提交或发布前必须完成以下署名：
+
+1. 在 `driver/driver.js` 文件头部添加 SPDX 许可标识（如 `// SPDX-License-Identifier: GPL-3.0-only`）、上游仓库 URL、固定提交/版本、许可证与修改/移植说明。
+2. 在仓库根目录 `THIRD_PARTY_NOTICES.md` 的对照表中登记驱动 ID、设备包 ID、上游项目、提交哈希、许可证与参考范围，并保留上游要求的许可证全文或致谢（如 Apache-2.0 / MIT）。
+3. 如有新增上游项目，同步更新 `README.md` 与 `repo/README.md` 的「协议参考与开源致谢」列表。

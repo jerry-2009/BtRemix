@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // SPP 5A TLV protocol driver v2.0.0
-// Aligned with HUAWEIPODS_PROTOCOL_ANALYSIS.md (HuaweiPods bb3ffacc) while preserving Honor X5s Pro compatibility.
+// Protocol references:
+// - HuaweiPods (https://github.com/Nshpiter/HuaweiPods, bb3ffacc, GNU GPL-3.0) via HUAWEIPODS_PROTOCOL_ANALYSIS.md.
+// - HyperEars (https://github.com/silverpoetry/HyperEars, v4.1.0 / 4b5ab1a, GNU GPL-3.0-only, by silverpoetry & contributors) for Honor X5s Pro & initial 5A TLV baseline.
+// Ported and modified for BtRemix; see THIRD_PARTY_NOTICES.md.
 (() => {
     "use strict";
     const { transport, timers, state, runtime, action, crypto, config } = btremix;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// v1.6.x directSpp dialect & profiles reference: HyperEars (https://github.com/silverpoetry/HyperEars, v4.1.0 / 4b5ab1a, GNU GPL-3.0-only, by silverpoetry & contributors); see THIRD_PARTY_NOTICES.md.
 // MOONDROP GAIA v3 protocol driver for BtRemix (quickjs-v1), v1.6.1.
 //
 // Evidence used for the protocol core:

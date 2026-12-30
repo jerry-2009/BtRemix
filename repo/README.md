@@ -56,3 +56,14 @@ btxc index-repo --repo ./repo --repo-id my-repo --name "我的仓库" --descript
 打开「定义」右上角的云下载图标，选择「管理源」→「添加源」。输入 `https://example.org/repo/` 或完整索引地址，例如 `https://example.org/repo/index.json`。名称留空会在同步成功后采用索引名称。官方源可停用，自定义源还可删除。
 
 安装设备包时，如果本地缺少引用的驱动，客户端先在当前源查找，再查找其他已启用源。找到后先安装驱动，再安装设备包。若设备包随后安装失败，已安装的独立驱动会保留。
+
+## 协议来源与开源致谢
+
+本仓库中多个驱动包与设备包参考了以下开源项目（均按其开源协议标明来源并遵循 GNU GPL v3.0 发布）：
+
+- **[HyperEars](https://github.com/silverpoetry/HyperEars)**（`silverpoetry` · GNU GPL-3.0-only，参考基线 `v4.1.0` / `4b5ab1a`）
+- **[HuaweiPods](https://github.com/Nshpiter/HuaweiPods)**（`Nshpiter` · GNU GPL-3.0）
+- **[SonyPods ColorOS](https://github.com/nicochanyo/sonypods-coloros)**（`nicochanyo` · GNU GPL-3.0）与 **[BudsLink](https://github.com/maniacx/BudsLink)**（`maniacx` · GNU GPL-3.0）
+- **[MiEarphonePC](https://github.com/Tomiya233/MiEarphonePC)**（`Tomiya233`）
+
+完整驱动/设备包来源对照、修改说明及上游许可证原文请见 [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)。

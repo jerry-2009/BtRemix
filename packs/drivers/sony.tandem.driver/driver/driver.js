@@ -1,5 +1,9 @@
-// Sony Tandem T1 over RFCOMM. Wire references: SonyPods ColorOS a37e004
-// (SonyTandemFraming, SonyTandemProtocol), BudsLink sonyConfig / sonySocketV1,V2.
+// SPDX-License-Identifier: GPL-3.0-only
+// Sony Tandem T1 over RFCOMM. Wire references:
+// - SonyPods ColorOS (https://github.com/nicochanyo/sonypods-coloros, a37e004, GNU GPL-3.0): SonyTandemFraming, SonyTandemProtocol.
+// - BudsLink (https://github.com/maniacx/BudsLink, GNU GPL-3.0): sonyConfig / sonySocketV1,V2.
+// - HyperEars (https://github.com/silverpoetry/HyperEars, v4.1.0 / 4b5ab1a, GNU GPL-3.0-only, by silverpoetry & contributors): WH-1000XM4 unsolicited A5 ACK/retry behavior.
+// Ported and modified for BtRemix; see THIRD_PARTY_NOTICES.md.
 // Each connection owns its sequence, parser, negotiated inquiries and observed values.
 (() => {
     "use strict";

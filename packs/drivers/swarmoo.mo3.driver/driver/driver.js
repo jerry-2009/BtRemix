@@ -1,4 +1,6 @@
-// Reference: HyperEars 4b5ab1a.
+// SPDX-License-Identifier: GPL-3.0-only
+// Protocol & behavior reference: HyperEars (https://github.com/silverpoetry/HyperEars, v4.1.0 / 4b5ab1a, GNU GPL-3.0-only, by silverpoetry & contributors).
+// Ported and modified into a BtRemix QuickJS sandbox driver (2026-12) by FusionBT; see THIRD_PARTY_NOTICES.md.
 (() => {
     "use strict";
     const { transport, timers, state, runtime, action } = btremix;
