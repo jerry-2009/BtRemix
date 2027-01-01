@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// AKG N5 Hybrid (Airoha RACE over Classic RFCOMM SPP) standalone v7 device definition.
+// Protocol evidence sourced from AKG Headphones 3.5.20 and sanitized HCI/SPP captures.
+// All firmware, serial number, battery, wear and feature states are queried live from the headset.
+{
+  manifest: {
+    id: "akg.n5_hybrid",
+    displayName: "AKG N5 Hybrid",
+    version: "1.0.3",
+    schemaVersion: 7,
+    runtimeApi: 3,
+    author: "AKG N5 适配",
+    deviceType: "earbuds",
+    description: "AKG N5 Hybrid 实时电量、佩戴、降噪与通透强度、自适应降噪、漏音补偿、空间音效、智能对话、通话优化、手势与设备信息。",
+    capabilities: [
+      "battery",
+      "anc",
+      "wear",
+      "spatial",
+      "audio",
+      "controls",
+      "find-device",
+    ],
+    requires: [
+      "driver.sandbox.v1",
+    ],
+    matchers: [
+      {
+        type: "nameExact",
+        value: "AKG N5 Hybrid",
+        priority: 140,
+      },
+      {
+        type: "nameRegex",
+        value: "(?i)^AKG[\\s_-]*N5[\\s_-]*Hybrid(?:[-\\s_]?LE)?$",
+        priority: 110,
+      },
+    ],
+  },
+
+  protocol: {
+    transport: {
+      type: "rfcomm",
+      service: "00000000-0000-0000-0099-aabbccddeeff",
+      fallbackServices: [
+        "5052494d-2dab-0341-6972-6f6861424c45",
+        "00001101-0000-1000-8000-00805f9b34fb",
+      ],
+      bonded: true,
+    },
+  },
+
+  melody: {
+    support: {
+      mode: "bridge",
+      brand: "AKG",
+      name: "AKG N5 Hybrid",
+      productType: 1,
+      uuid: "00000000-0000-0000-0099-aabbccddeeff",
+      supportSpp: false,
+      suppressMelodyTransport: true,
+    },
+    panel: {
+      sectionTitle: "高级功能",
+      hideSections: [
+        "devices",
+        "control",
+        "other",
+        "earphone",
+        "about",
+        "my",
+        "guide",
+      ],
+      hideKeys: [],
+      greyKeys: [],
+    },
+    anc: {
+      uiVersion: 1,
+      modes: [
+        { modeType: 5, protocolIndex: 0, state: "降噪", label: "降噪" },
+        { modeType: 1, protocolIndex: 1, state: "关闭", label: "关闭" },
+        { modeType: 2, protocolIndex: 2, state: "环境声", label: "环境声" },
+      ],
+    },
+    bindings: {
+      battery: {
+        left: "battery.left",
+        leftCharging: "battery.leftCharging",
+        right: "battery.right",
+        rightCharging: "battery.rightCharging",
+        case: "battery.case",
+      },
+      anc: {
+        modeState: "ancMode",
+        modeAction: "anc.setMode",
+        modeParam: "mode",
+      },
+    },
+  },
+
+  enums: {
+    ancMode: [
+      { key: "降噪", code: 1, label: "降噪" },
+      { key: "关闭", code: 0, label: "关闭" },
+      { key: "环境声", code: 2, label: "环境声" },
+      { key: "对话", code: 3, label: "对话" },
+    ],
+    spatialMode: [
+      { key: "音乐", code: 1, label: "音乐" },
+      { key: "电影", code: 2, label: "电影" },
+      { key: "游戏", code: 3, label: "游戏" },
+    ],
+    smartTalkTime: [
+      { key: "5 秒", code: 5, label: "5 秒" },
+      { key: "15 秒", code: 15, label: "15 秒" },
+      { key: "20 秒", code: 20, label: "20 秒" },
+    ],
+    voiceAwareLevel: [
+      { key: "低", code: 1, label: "低" },
+      { key: "中", code: 2, label: "中" },
+      { key: "高", code: 3, label: "高" },
+    ],
+    voicePromptMode: [
+      { key: "关闭", code: 0, label: "关闭" },
+      { key: "语音", code: 1, label: "语音" },
+      { key: "提示音", code: 2, label: "提示音" },
+    ],
+    gestureMode: [
+      { key: "无", code: 0, label: "无" },
+      { key: "环境声音", code: 1, label: "环境声音" },
+      { key: "播放控制", code: 2, label: "播放控制" },
+      { key: "音量控制", code: 3, label: "音量控制" },
+    ],
+  },
+
+  states: {
+    "available.anc": { type: "boolean", displayName: "已读取声音模式", default: false },
+    "battery.left": { type: "integer", displayName: "左耳", unit: "%", min: 0, max: 100, step: 1 },
+    "battery.right": { type: "integer", displayName: "右耳", unit: "%", min: 0, max: 100, step: 1 },
+    "battery.case": { type: "integer", displayName: "充电盒", unit: "%", min: 0, max: 100, step: 1 },
+    "battery.leftCharging": { type: "boolean", displayName: "左耳充电中" },
+    "battery.rightCharging": { type: "boolean", displayName: "右耳充电中" },
+    "wear.left": { type: "boolean", displayName: "左耳佩戴" },
+    "wear.right": { type: "boolean", displayName: "右耳佩戴" },
+    "wear.both": { type: "boolean", displayName: "双耳佩戴" },
+    "wear.autoPause": { type: "boolean", displayName: "摘下自动暂停" },
+    ancMode: { type: "enum", displayName: "环境声音模式", enumRef: "ancMode" },
+    ancLevel: { type: "integer", displayName: "降噪强度", min: 1, max: 7, step: 1 },
+    "anc.ambientLevel": { type: "integer", displayName: "通透强度", min: 1, max: 7, step: 1 },
+    "anc.adaptive": { type: "boolean", displayName: "自适应降噪" },
+    "anc.autoComp": { type: "boolean", displayName: "漏音补偿" },
+    "audio.spatial": { type: "boolean", displayName: "空间音效" },
+    "audio.spatialMode": { type: "enum", displayName: "空间音效场景", enumRef: "spatialMode" },
+    "audio.lowVolEq": { type: "boolean", displayName: "低音量 EQ" },
+    "audio.upscaling": { type: "boolean", displayName: "Hi-Res 高清音频" },
+    "audio.smartTalk": { type: "boolean", displayName: "智能对话" },
+    "audio.smartTalkTime": { type: "enum", displayName: "对话恢复时间", enumRef: "smartTalkTime" },
+    "audio.volumeLimit": { type: "boolean", displayName: "最大音量限制" },
+    "call.voiceAware": { type: "boolean", displayName: "通话监听" },
+    "call.voiceAwareLevel": { type: "enum", displayName: "通话监听强度", enumRef: "voiceAwareLevel" },
+    "call.privateMode": { type: "boolean", displayName: "私密通话" },
+    "call.limiter": { type: "boolean", displayName: "声压级优化" },
+    "controls.leftMode": { type: "enum", displayName: "左耳触控", enumRef: "gestureMode" },
+    "controls.rightMode": { type: "enum", displayName: "右耳触控", enumRef: "gestureMode" },
+    "device.voicePrompt": { type: "enum", displayName: "语音提示", enumRef: "voicePromptMode" },
+    "device.firmwareVersion": { type: "string", displayName: "耳机固件" },
+    "device.dongleFirmware": { type: "string", displayName: "接收器固件" },
+    "device.serialNumber": { type: "string", displayName: "序列号" },
+  },
+
+  actions: {
+    "battery.refresh": { displayName: "刷新电量与佩戴" },
+    "anc.refresh": { displayName: "刷新声音模式" },
+    "anc.setMode": {
+      displayName: "切换声音模式",
+      parameters: [{ name: "mode", type: "enum", enumRef: "ancMode" }],
+    },
+    "anc.setLevel": {
+      displayName: "调整降噪强度",
+      parameters: [{ name: "value", type: "integer", min: 1, max: 7, step: 1 }],
+    },
+    "anc.setAmbientLevel": {
+      displayName: "调整通透强度",
+      parameters: [{ name: "value", type: "integer", min: 1, max: 7, step: 1 }],
+    },
+    "anc.setAdaptive": {
+      displayName: "自适应降噪",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "anc.setAutoComp": {
+      displayName: "漏音补偿",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setSpatial": {
+      displayName: "空间音效",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setSpatialMode": {
+      displayName: "空间音效场景",
+      parameters: [{ name: "mode", type: "enum", enumRef: "spatialMode" }],
+    },
+    "audio.setLowVolEq": {
+      displayName: "低音量 EQ",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setUpscaling": {
+      displayName: "Hi-Res 高清音频",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setSmartTalk": {
+      displayName: "智能对话",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "audio.setSmartTalkTime": {
+      displayName: "对话恢复时间",
+      parameters: [{ name: "mode", type: "enum", enumRef: "smartTalkTime" }],
+    },
+    "audio.setVolumeLimit": {
+      displayName: "最大音量限制",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "wear.setAutoPause": {
+      displayName: "摘下自动暂停",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "call.setVoiceAware": {
+      displayName: "通话监听",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "call.setVoiceAwareLevel": {
+      displayName: "通话监听强度",
+      parameters: [{ name: "mode", type: "enum", enumRef: "voiceAwareLevel" }],
+    },
+    "call.setPrivateMode": {
+      displayName: "私密通话",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "call.setLimiter": {
+      displayName: "声压级优化",
+      parameters: [{ name: "enabled", type: "boolean" }],
+    },
+    "controls.setLeftMode": {
+      displayName: "左耳触控",
+      parameters: [{ name: "mode", type: "enum", enumRef: "gestureMode" }],
+    },
+    "controls.setRightMode": {
+      displayName: "右耳触控",
+      parameters: [{ name: "mode", type: "enum", enumRef: "gestureMode" }],
+    },
+    "device.setVoicePrompt": {
+      displayName: "语音提示",
+      parameters: [{ name: "mode", type: "enum", enumRef: "voicePromptMode" }],
+    },
+    "device.findLeft": { displayName: "查找左耳" },
+    "device.findRight": { displayName: "查找右耳" },
+    "device.stopFind": { displayName: "停止查找提示音" },
+  },
+
+  ui: {
+    title: "AKG N5 Hybrid",
+    children: [
+      {
+        type: "section",
+        title: "电量",
+        melodyPresentation: "hidden",
+        children: [
+          { type: "progress", state: "battery.left" },
+          { type: "progress", state: "battery.right" },
+          { type: "progress", state: "battery.case" },
+        ],
+      },
+      {
+        type: "section",
+        title: "环境声音",
+        melodyPresentation: "hidden",
+        visibleWhen: { state: "available.anc" },
+        children: [
+          { type: "segmented", state: "ancMode", action: "anc.setMode", options: ["降噪", "关闭", "环境声", "对话"] },
+          { type: "button", action: "battery.refresh", label: "刷新电量与佩戴" },
+        ],
+      },
+      {
+        type: "section",
+        id: "n5AncAndDevice",
+        title: "降噪、通透与设备",
+        melodyPresentation: "link",
+        linkTarget: "device",
+        visibleWhen: { state: "available.anc" },
+        children: [
+          { type: "slider", state: "ancLevel", action: "anc.setLevel" },
+          { type: "slider", state: "anc.ambientLevel", action: "anc.setAmbientLevel" },
+          { type: "switch", state: "anc.adaptive", action: "anc.setAdaptive" },
+          { type: "switch", state: "anc.autoComp", action: "anc.setAutoComp" },
+          { type: "switch", state: "audio.smartTalk", action: "audio.setSmartTalk" },
+          { type: "segmented", state: "audio.smartTalkTime", action: "audio.setSmartTalkTime", options: ["5 秒", "15 秒", "20 秒"] },
+          { type: "switch", state: "wear.autoPause", action: "wear.setAutoPause" },
+          { type: "segmented", state: "device.voicePrompt", action: "device.setVoicePrompt", options: ["关闭", "语音", "提示音"] },
+          { type: "button", action: "device.findLeft", label: "查找左耳" },
+          { type: "button", action: "device.findRight", label: "查找右耳" },
+          { type: "button", action: "device.stopFind", label: "停止提示音" },
+          { type: "value", state: "device.firmwareVersion" },
+          { type: "value", state: "device.dongleFirmware" },
+          { type: "value", state: "device.serialNumber" },
+        ],
+      },
+      {
+        type: "section",
+        id: "n5AudioAndCall",
+        title: "音效与通话优化",
+        melodyPresentation: "link",
+        linkTarget: "eq",
+        children: [
+          { type: "switch", state: "audio.spatial", action: "audio.setSpatial" },
+          { type: "segmented", state: "audio.spatialMode", action: "audio.setSpatialMode", options: ["音乐", "电影", "游戏"] },
+          { type: "switch", state: "audio.lowVolEq", action: "audio.setLowVolEq" },
+          { type: "switch", state: "audio.upscaling", action: "audio.setUpscaling" },
+          { type: "switch", state: "audio.volumeLimit", action: "audio.setVolumeLimit" },
+          { type: "switch", state: "call.voiceAware", action: "call.setVoiceAware" },
+          { type: "segmented", state: "call.voiceAwareLevel", action: "call.setVoiceAwareLevel", options: ["低", "中", "高"] },
+          { type: "switch", state: "call.privateMode", action: "call.setPrivateMode" },
+          { type: "switch", state: "call.limiter", action: "call.setLimiter" },
+        ],
+      },
+      {
+        type: "section",
+        id: "n5Gestures",
+        title: "触控手势",
+        melodyPresentation: "link",
+        linkTarget: "gestures",
+        children: [
+          { type: "segmented", state: "controls.leftMode", action: "controls.setLeftMode", options: ["环境声音", "播放控制", "音量控制", "无"] },
+          { type: "segmented", state: "controls.rightMode", action: "controls.setRightMode", options: ["环境声音", "播放控制", "音量控制", "无"] },
+        ],
+      },
+    ],
+  },
+}

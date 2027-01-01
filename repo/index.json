@@ -4,7 +4,7 @@
   "name": "BtRemix 官方仓库",
   "description": "BtRemix 官方维护的协议驱动包与设备定义包仓库",
   "homepage": "https://github.com/jerry-2009/BtRemix",
-  "updatedAt": "2026-12-26T16:07:38Z",
+  "updatedAt": "2027-01-01T15:56:00Z",
   "drivers": [
     {
       "id": "bose.bmap.driver",
@@ -236,6 +236,33 @@
     }
   ],
   "devices": [
+    {
+      "id": "akg.n5_hybrid",
+      "displayName": "AKG N5 Hybrid",
+      "version": "1.0.3",
+      "author": "AKG N5 适配",
+      "description": "AKG N5 Hybrid 实时电量、佩戴、降噪与通透强度、自适应降噪、漏音补偿、空间音效、智能对话、通话优化、手势与设备信息。",
+      "deviceType": "earbuds",
+      "capabilities": ["battery", "anc", "wear", "spatial", "audio", "controls", "find-device"],
+      "driverRef": null,
+      "driverRefs": [],
+      "deviceCount": 1,
+      "devices": [
+        {
+          "id": "akg.n5_hybrid",
+          "displayName": "AKG N5 Hybrid",
+          "deviceType": "earbuds",
+          "driverRef": null,
+          "capabilities": ["battery", "anc", "wear", "spatial", "audio", "controls", "find-device"]
+        }
+      ],
+      "url": "devices/akg.n5_hybrid/akg.n5_hybrid-1.0.3.dcpkg",
+      "sha256": "1bd39cd622ebffbd1b728282a2332b7f5fc7dd8491777d6b7c856925c79a5956",
+      "sizeBytes": 251958,
+      "packageFormat": 2,
+      "schemaVersion": 7,
+      "minRuntime": null
+    },
     {
       "id": "bose.bmap.pack",
       "displayName": "Bose QuietComfort / NC 700",

@@ -57,6 +57,7 @@ BtRemix（应用显示名 **MelodyLinkNeo**，应用包名 `com.Fusion.Btremix`�
 <!-- packages:start -->
 | 设备包 | 包 ID | 当前版本 | 依赖驱动 | 型号数 |
 | --- | --- | --- | --- | --- |
+| AKG N5 Hybrid | `akg.n5_hybrid` | `1.0.3` |  | 1 |
 | Bose QuietComfort / NC 700 | `bose.bmap.pack` | `1.0.2` | `bose.bmap.driver` (1.0.2) | 11 |
 | Cleer ARC 3 | `cleer.arc3` | `2.2.2` | `cleer.v5.driver` (1.2.0) | 1 |
 | DAILING T3 | `dailing.t3.pack` | `1.0.1` | `dailing.t3.driver` (1.0.1) | 1 |
