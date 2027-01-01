@@ -1,0 +1,128 @@
+// Offline replay fixtures for AKG N5 Hybrid (synthetic / sanitized payloads; zero real serials or MACs).
+// Covers: handshake, agent L/R mapping, split & glued RX frames, unsolicited interference,
+// write+readback controls, wear safety interlock, error status rollback, timeout, and reconnect.
+{
+  name: "akg.n5_hybrid",
+  transport: "rfcomm",
+  deviceName: "AKG N5 Hybrid",
+  cases: [
+    {
+      name: "handshake_split_glued_and_controls",
+      steps: [
+        { op: "connect" },
+        { op: "assertTx", channel: "default", hex: "05 5A 02 00 D4 0C" },
+        { op: "advanceTimeMs", ms: 60 },
+        { op: "assertTx", channel: "default", hex: "05 5A 04 00 01 09 05 00" },
+        { op: "advanceTimeMs", ms: 60 },
+        { op: "assertTx", channel: "default", hex: "05 5A 03 00 D6 0C 00" },
+        { op: "advanceTimeMs", ms: 60 },
+        { op: "assertTx", channel: "default", hex: "05 5A 03 00 D6 0C 01" },
+        { op: "advanceTimeMs", ms: 60 },
+        { op: "assertTx", channel: "default", hex: "05 5A 02 00 0B 00" },
+        // Split packet across chunk boundary + glued multi-frame RX:
+        // 0x0CD4 (agent=1 => role 0 is Right, role 1 is Left)
+        // + 0x0CD6 role0=78% (Right), role1=85% (Left) + 0x000B box=92%
+        // + 0x0009 charging role0=0, role1=1 + 0x000C wear role0=1, role1=0
+        {
+          op: "rx",
+          channel: "default",
+          chunks: [
+            "05 5B 04 00 D4",
+            "0C 00 01 05 5D 05 00 D6 0C 00 00 4E 05 5D 05 00 D6 0C 00 01 55 05 5D 04 00 0B 00 00 5C",
+            "05 5D 05 00 09 00 00 00 00 05 5D 05 00 09 00 00 01 01 05 5D 05 00 0C 00 00 00 01 05 5D 05 00 0C 00 00 01 00",
+          ],
+        },
+        { op: "awaitReady" },
+        { op: "assertState", key: "battery.right", equals: 78 },
+        { op: "assertState", key: "battery.left", equals: 85 },
+        { op: "assertState", key: "battery.case", equals: 92 },
+        { op: "assertState", key: "battery.rightCharging", equals: false },
+        { op: "assertState", key: "battery.leftCharging", equals: true },
+        { op: "assertState", key: "wear.right", equals: true },
+        { op: "assertState", key: "wear.left", equals: false },
+        { op: "assertState", key: "wear.both", equals: false },
+
+        // ANC mode = off (0), level = 5, plus Hi-Res=0, FW="4.9.0", SN="N5DEMO01", spatial=off/music
+        {
+          op: "rx",
+          channel: "default",
+          hex: "05 5B 08 00 01 09 05 00 00 00 05 00 05 5B 04 00 75 00 00 00 05 5D 0A 00 07 1C 00 00 05 34 2E 39 2E 30 05 5B 14 00 0C 0A 00 03 F3 00 00 00 00 00 00 08 4E 35 44 45 4D 4F 30 31 05 5D 05 00 13 00 00 00 01",
+        },
+        { op: "assertState", key: "ancMode", equals: "关闭" },
+        { op: "assertState", key: "audio.upscaling", equals: false },
+        { op: "assertState", key: "device.firmwareVersion", equals: "4.9.0" },
+        { op: "assertState", key: "device.serialNumber", equals: "N5DEMO01" },
+        { op: "assertState", key: "audio.spatial", equals: false },
+        { op: "assertState", key: "audio.spatialMode", equals: "音乐" },
+
+        // Drain remaining init queries
+        { op: "advanceTimeMs", ms: 1600 },
+
+        // Control: setMode("降噪") with unsolicited battery notification interference in between
+        { op: "action", id: "anc.setMode", params: { mode: "降噪" } },
+        { op: "assertTx", channel: "default", hex: "05 5A 06 00 06 0E 00 0A 01 00" },
+        // Unsolicited case battery frame must NOT prematurely resolve anc.setMode
+        { op: "rx", channel: "default", hex: "05 5D 04 00 0B 00 00 5B" },
+        { op: "advanceTimeMs", ms: 65 },
+        { op: "assertTx", channel: "default", hex: "05 5A 04 00 01 09 05 00" },
+        { op: "rx", channel: "default", hex: "05 5B 08 00 01 09 05 00 00 01 06 00" },
+        { op: "awaitAction", expect: "success" },
+        { op: "assertState", key: "ancMode", equals: "降噪" },
+        { op: "assertState", key: "ancLevel", equals: 6 },
+        { op: "assertState", key: "battery.case", equals: 91 },
+
+        // Control: setLevel(4)
+        { op: "action", id: "anc.setLevel", params: { value: 4 } },
+        { op: "assertTx", channel: "default", hex: "05 5A 06 00 06 0E 00 1E 04 00" },
+        { op: "advanceTimeMs", ms: 65 },
+        { op: "assertTx", channel: "default", hex: "05 5A 04 00 01 09 05 00" },
+        { op: "rx", channel: "default", hex: "05 5B 08 00 01 09 05 00 00 01 04 00" },
+        { op: "awaitAction", expect: "success" },
+        { op: "assertState", key: "ancLevel", equals: 4 },
+
+        // Control: setSpatial(true)
+        { op: "action", id: "audio.setSpatial", params: { enabled: true } },
+        { op: "assertTx", channel: "default", hex: "05 5A 04 00 12 00 01 01" },
+        { op: "advanceTimeMs", ms: 65 },
+        { op: "assertTx", channel: "default", hex: "05 5A 02 00 13 00" },
+        { op: "rx", channel: "default", hex: "05 5D 05 00 13 00 00 01 01" },
+        { op: "awaitAction", expect: "success" },
+        { op: "assertState", key: "audio.spatial", equals: true },
+
+        // Wear safety interlock: FindMe must refuse while right bud is worn
+        { op: "action", id: "device.findLeft" },
+        { op: "awaitAction", expect: "failure" },
+      ],
+    },
+    {
+      name: "error_status_timeout_and_reconnect",
+      steps: [
+        { op: "connect" },
+        { op: "rx", channel: "default", hex: "05 5B 04 00 D4 0C 00 00 05 5B 08 00 01 09 05 00 00 01 05 00" },
+        { op: "awaitReady" },
+        { op: "advanceTimeMs", ms: 1800 },
+
+        // Error response on 0x0901 readback (status 0x01) must fail action and keep old mode
+        { op: "action", id: "anc.setMode", params: { mode: "环境声" } },
+        { op: "rx", channel: "default", hex: "05 5B 08 00 01 09 05 00 01 01 05 00" },
+        { op: "awaitAction", expect: "failure" },
+        { op: "assertState", key: "ancMode", equals: "降噪" },
+
+        // Timeout when no readback arrives must fail action and keep state
+        { op: "action", id: "anc.setMode", params: { mode: "关闭" } },
+        { op: "advanceTimeMs", ms: 3400 },
+        { op: "awaitAction", expect: "failure" },
+        { op: "assertState", key: "ancMode", equals: "降噪" },
+
+        // Disconnect and clean reconnect without stale queue/state corruption
+        { op: "disconnect" },
+        { op: "connect" },
+        { op: "assertTx", channel: "default", hex: "05 5A 02 00 D4 0C" },
+        { op: "rx", channel: "default", hex: "05 5B 04 00 D4 0C 00 00 05 5B 08 00 01 09 05 00 00 0A 07 00" },
+        { op: "awaitReady" },
+        { op: "assertState", key: "ancMode", equals: "环境声" },
+        { op: "assertState", key: "anc.ambientLevel", equals: 7 },
+      ],
+    },
+  ],
+}
