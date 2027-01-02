@@ -579,6 +579,11 @@ private fun DeviceCenterShell(
                             onAction = sessionViewModel::execute,
                             onClearActionError = sessionViewModel::clearActionError,
                             onRetry = sessionViewModel::retry,
+                            onReleaseSession = {
+                                sessionViewModel.releaseSession {
+                                    Toast.makeText(context, "已释放会话", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                         )
                     }
 

@@ -61,6 +61,8 @@ class SessionManager(
      */
     private val holds = ConcurrentHashMap<String, Set<HoldReason>>()
 
+    private val autoConnectSuppressed = ConcurrentHashMap.newKeySet<String>()
+
     private val mutableSessions = MutableStateFlow<List<ManagedSession>>(emptyList())
     val sessions: StateFlow<List<ManagedSession>> = mutableSessions.asStateFlow()
 
@@ -84,7 +86,9 @@ class SessionManager(
 
     /** Records "the UI started holding [mac]" so the session timer has a stable origin. */
     fun noteHeld(mac: String) {
-        heldSince.putIfAbsent(SessionRegistry.normalize(mac), clock.instant())
+        val key = SessionRegistry.normalize(mac)
+        autoConnectSuppressed.remove(key)
+        heldSince.putIfAbsent(key, clock.instant())
         refresh()
     }
 
@@ -174,6 +178,35 @@ class SessionManager(
 
     /** Drops every background hold; called when "后台运行" is switched off. */
     suspend fun releaseBackgroundHolds() = releaseHolds(HoldReason.BACKGROUND_RUN)
+
+    fun isAutoConnectSuppressed(mac: String): Boolean =
+        SessionRegistry.normalize(mac) in autoConnectSuppressed
+
+    fun clearAutoConnectSuppression(mac: String) {
+        autoConnectSuppressed.remove(SessionRegistry.normalize(mac))
+    }
+
+    fun retainAutoConnectSuppressions(macs: Set<String>) {
+        autoConnectSuppressed.retainAll(macs)
+    }
+
+    fun clearAllAutoConnectSuppressions() {
+        autoConnectSuppressed.clear()
+    }
+
+    /**
+     * Manually terminates the live session for [mac], dropping every app-scoped hold
+     * ([HoldReason.BACKGROUND_RUN], [HoldReason.AUTO_CONNECT]) and suppressing automatic
+     * reconnection until the Bluetooth link cycles or the user opens the session again.
+     */
+    suspend fun forceRelease(mac: String) {
+        val key = SessionRegistry.normalize(mac)
+        autoConnectSuppressed.add(key)
+        holds.remove(key)
+        heldSince.remove(key)
+        runCatching { registry.close(key) }
+        refresh()
+    }
 
     private suspend fun acquireHold(key: String, reason: HoldReason) {
         runCatching { registry.acquire(key) { error("session disappeared before hold") } }

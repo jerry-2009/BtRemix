@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Fusion.Btremix.BtRemixApplication
+import com.Fusion.Btremix.core.activity.ActivityKind
 import com.Fusion.Btremix.definition.api.LoadedDeviceDefinition
 import com.Fusion.Btremix.definition.session.DefinitionBoundSession
 import com.Fusion.Btremix.device.registry.DeviceEntry
@@ -18,6 +19,7 @@ import com.Fusion.Btremix.device.session.HoldReason
 import com.Fusion.Btremix.device.session.SessionRegistry
 import com.Fusion.Btremix.device.session.isLive
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SessionUiState(
@@ -45,6 +48,8 @@ data class SessionUiState(
     val actionError: String? = null,
     val error: String? = null,
     val opening: Boolean = true,
+    val releasing: Boolean = false,
+    val released: Boolean = false,
 )
 
 internal data class ResolvedSessionDescriptor(
@@ -109,6 +114,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var currentMac: String? = null
     private var startedAtMillis: Long = 0
     private val collectors = mutableListOf<Job>()
+    private var openJob: Job? = null
     private var timerJob: Job? = null
 
     fun open(mac: String, name: String? = null) {
@@ -117,8 +123,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             startCollecting()
             return
         }
-        viewModelScope.launch {
-            mutableState.update { it.copy(opening = true, error = null) }
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
+            mutableState.update { it.copy(opening = true, error = null, releasing = false, released = false) }
             val resolved = resolveSessionDescriptor(
                 mac = normalized,
                 name = name,
@@ -192,6 +199,40 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         if (mac.isNotBlank()) open(mac, mutableState.value.name)
     }
 
+    fun releaseSession(onReleased: () -> Unit = {}) {
+        val mac = currentMac ?: mutableState.value.mac.takeIf { it.isNotBlank() }?.let(SessionRegistry::normalize) ?: return
+        if (mutableState.value.releasing) return
+        openJob?.cancel()
+        openJob = null
+        cancelCollectors()
+        session = null
+        currentMac = null
+        mutableState.update { it.copy(releasing = true, pendingActionId = null, actionError = null) }
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                runCatching { app.sessionManager.forceRelease(mac) }
+                app.activity.record(
+                    kind = ActivityKind.CONNECTION,
+                    title = "手动释放会话",
+                    deviceId = mac,
+                )
+            }
+            mutableState.update {
+                it.copy(
+                    lifecycle = DeviceLifecycleState.Disconnected,
+                    state = emptyMap(),
+                    elapsedSeconds = 0,
+                    releasing = false,
+                    released = true,
+                    opening = false,
+                    error = null,
+                    recentEvents = (listOf("会话已手动释放") + it.recentEvents).take(EVENT_LIMIT),
+                )
+            }
+            onReleased()
+        }
+    }
+
     /**
      * Called when the screen leaves. With [backgroundRun] the connection is kept alive through an
      * app-scoped hold; otherwise the reference is released immediately.
@@ -212,6 +253,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         super.onCleared()
         // Safety net: a ViewModel destroyed without an explicit leave() must not leak its reference.
+        openJob?.cancel()
+        openJob = null
         cancelCollectors()
         val mac = currentMac
         if (mac != null) {

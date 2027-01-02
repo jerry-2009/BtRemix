@@ -395,6 +395,79 @@ class AutoSessionConnectorTest {
         scope.cancel()
     }
 
+    @Test
+    fun manualReleaseSuppressesAutoReconnectUntilLinkDrops() = runBlocking {
+        val registry = SessionRegistry()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val monitor = FakeMonitor()
+        val devices = MutableStateFlow(listOf(entry(mac)))
+        var opened = 0
+        val connector = connector(
+            monitor,
+            manager,
+            open = { _, _, _ -> opened++; openSession() },
+            scope = scope,
+            devices = devices,
+        )
+        connector.start()
+
+        monitor.emit(ClassicLinkEvent(mac, "Demo Buds", connected = true))
+        awaitRefCount(registry, mac, 1)
+        assertEquals(1, opened)
+
+        manager.forceRelease(mac)
+        awaitRefCount(registry, mac, 0)
+        assertNull(registry.find(mac))
+
+        devices.value = listOf(entry(mac).copy(state = DeviceConnectionState.DISCONNECTED))
+        connector.seed(listOf(ClassicDevice(address = mac, name = "Demo Buds")))
+        monitor.emit(ClassicLinkEvent(mac, "Demo Buds", connected = true))
+        delay(20)
+        assertEquals(1, opened)
+        assertNull(registry.find(mac))
+
+        monitor.emit(ClassicLinkEvent(mac, "Demo Buds", connected = false))
+        monitor.emit(ClassicLinkEvent(mac, "Demo Buds", connected = true))
+        awaitRefCount(registry, mac, 1)
+        assertEquals(2, opened)
+
+        connector.stop()
+        scope.cancel()
+    }
+
+    @Test
+    fun manualReleaseSuppressionClearsWhenSeedDropsDisconnectedDevice() = runBlocking {
+        val registry = SessionRegistry()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val monitor = FakeMonitor()
+        var opened = 0
+        val connector = connector(
+            monitor,
+            manager,
+            open = { _, _, _ -> opened++; openSession() },
+            scope = scope,
+        )
+        connector.start()
+
+        monitor.emit(ClassicLinkEvent(mac, "Demo Buds", connected = true))
+        awaitRefCount(registry, mac, 1)
+        assertEquals(1, opened)
+
+        manager.forceRelease(mac)
+        awaitRefCount(registry, mac, 0)
+        assertNull(registry.find(mac))
+
+        connector.seed(emptyList())
+        connector.seed(listOf(ClassicDevice(address = mac, name = "Demo Buds")))
+        awaitRefCount(registry, mac, 1)
+        assertEquals(2, opened)
+
+        connector.stop()
+        scope.cancel()
+    }
+
     private fun connector(
         monitor: FakeMonitor,
         manager: SessionManager,

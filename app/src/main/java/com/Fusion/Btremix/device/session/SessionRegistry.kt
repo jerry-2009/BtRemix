@@ -149,7 +149,12 @@ class SessionRegistry(
 
     /** Detaches and closes the session for [mac]. Safe when the MAC is unknown. */
     suspend fun close(mac: String) {
-        remove(mac)?.close()
+        val key = normalize(mac)
+        lockFor(key).withLock {
+            val entry = entries.remove(key) ?: return@withLock
+            refreshManaged()
+            entry.session.close()
+        }
     }
 
     /** Detaches and closes every registered session; used when the owning service shuts down. */

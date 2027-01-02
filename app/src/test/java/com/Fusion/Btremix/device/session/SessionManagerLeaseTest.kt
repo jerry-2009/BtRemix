@@ -2,6 +2,7 @@ package com.Fusion.Btremix.device.session
 
 import com.Fusion.Btremix.core.bluetooth.api.BleDevice
 import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
+import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.runtime.FakeBleConnection
 import com.Fusion.Btremix.device.runtime.ProtocolSession
 import java.time.Clock
@@ -157,6 +158,33 @@ class SessionManagerLeaseTest {
         assertEquals(1, registry.refCount(mac))
 
         registry.closeAll()
+        scope.cancel()
+    }
+
+    @Test
+    fun forceReleaseDropsAllHoldsClosesSessionAndSuppressesAutoConnect() = runBlocking {
+        val registry = SessionRegistry()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val session = openSession()
+        registry.register(mac, session)
+        manager.noteHeld(mac)
+        manager.hold(mac, HoldReason.BACKGROUND_RUN)
+        manager.hold(mac, HoldReason.AUTO_CONNECT)
+        awaitRefCount(registry, mac, 3)
+
+        manager.forceRelease(mac)
+
+        assertNull(registry.find(mac))
+        assertEquals(0, registry.refCount(mac))
+        assertEquals(DeviceLifecycleState.Disconnected, session.lifecycle.value)
+        assertTrue(manager.heldMacs(HoldReason.BACKGROUND_RUN).isEmpty())
+        assertTrue(manager.heldMacs(HoldReason.AUTO_CONNECT).isEmpty())
+        assertTrue(manager.isAutoConnectSuppressed(mac))
+
+        manager.noteHeld(mac)
+        assertFalse(manager.isAutoConnectSuppressed(mac))
+
         scope.cancel()
     }
 

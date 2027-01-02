@@ -65,6 +65,9 @@ class AutoSessionConnector(
                 monitor.events.collect { event ->
                     val mac = SessionRegistry.normalize(event.address)
                     exhausted.remove(mac)
+                    if (!event.connected) {
+                        sessions.clearAutoConnectSuppression(mac)
+                    }
                     // Logged here (not inside `handle`) so catch-up seeds stay quiet.
                     onEvent(AutoSessionEvent.Link(mac, event.connected))
                     handle(event)
@@ -77,6 +80,7 @@ class AutoSessionConnector(
                 enabled.collect { on ->
                     if (!on) {
                         exhausted.clear()
+                        sessions.clearAllAutoConnectSuppressions()
                         releaseAll("disabled")
                     }
                 }
@@ -93,6 +97,7 @@ class AutoSessionConnector(
                     connected.forEach { mac ->
                         if (mac in inFlight) return@forEach
                         if (mac in held) return@forEach
+                        if (sessions.isAutoConnectSuppressed(mac)) return@forEach
                         val entry = list.firstOrNull { it.key == mac } ?: return@forEach
                         if (exhausted[mac] == entry.definitionId) return@forEach
                         dispatch(mac, list, isConnected = true, name = entry.name)
@@ -107,6 +112,7 @@ class AutoSessionConnector(
                 monitor.adapterOff.collect {
                     connected.clear()
                     exhausted.clear()
+                    sessions.clearAllAutoConnectSuppressions()
                     releaseAll("adapter_off")
                 }
             }
@@ -132,12 +138,14 @@ class AutoSessionConnector(
     suspend fun seed(connectedDevices: List<ClassicDevice>) {
         val currentMacs = connectedDevices.mapTo(mutableSetOf()) { SessionRegistry.normalize(it.address) }
         exhausted.keys.retainAll(currentMacs)
+        sessions.retainAutoConnectSuppressions(currentMacs)
         val held = liveHeldMacs()
         val list = devices.value
         connectedDevices.forEach { device ->
             val mac = SessionRegistry.normalize(device.address)
             if (mac in inFlight) return@forEach
             if (mac in held) return@forEach
+            if (sessions.isAutoConnectSuppressed(mac)) return@forEach
             val definitionId = list.firstOrNull { it.key == mac }?.definitionId
             if (definitionId != null && exhausted[mac] == definitionId) return@forEach
             handle(ClassicLinkEvent(device.address, device.name, connected = true))
@@ -151,6 +159,10 @@ class AutoSessionConnector(
     }
 
     private suspend fun dispatch(mac: String, list: List<DeviceEntry>, isConnected: Boolean, name: String?) {
+        if (isConnected && sessions.isAutoConnectSuppressed(mac)) {
+            onEvent(AutoSessionEvent.Skipped(mac, "manual_release"))
+            return
+        }
         val held = liveHeldMacs()
         when (
             val decision = policy.decide(
@@ -181,6 +193,7 @@ class AutoSessionConnector(
         var attempts = 0
         while (true) {
             attempts += 1
+            if (sessions.isAutoConnectSuppressed(mac)) return
             if (devices.value.none { it.key == mac && it.definitionId == definitionId }) return
             val definition = packageRegistry.findEnabledDevice(definitionId)
                 ?.takeIf { it.packageId == packageId }?.definition ?: return
@@ -191,7 +204,15 @@ class AutoSessionConnector(
                 exhausted.remove(mac)
                 onEvent(AutoSessionEvent.Opened(mac, packageId))
                 // A link that dropped while we were opening must not leave a zombie session.
-                if (mac !in connected) release(mac, "link_lost_during_open")
+                if (mac !in connected) {
+                    release(mac, "link_lost_during_open")
+                } else if (sessions.isAutoConnectSuppressed(mac)) {
+                    release(mac, "manual_release")
+                }
+                return
+            }
+            if (sessions.isAutoConnectSuppressed(mac)) {
+                onEvent(AutoSessionEvent.Skipped(mac, "manual_release"))
                 return
             }
             val waitMs = policy.retryDelayMs(attempts)

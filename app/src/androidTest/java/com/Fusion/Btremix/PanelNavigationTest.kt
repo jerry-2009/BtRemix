@@ -68,6 +68,41 @@ class PanelNavigationTest {
         rule.onNodeWithText("EQ controls").assertIsDisplayed()
         rule.runOnIdle { assertNull(target) }
     }
+
+    @Test
+    fun releaseSessionButtonAppearsNextToAddressAndSwitchesToReconnect() {
+        var released by mutableStateOf(false)
+        var releaseClicks = 0
+        var reconnectClicks = 0
+        val mac = "AA:BB:CC:DD:EE:FF"
+        rule.setContent {
+            BtRemixTheme {
+                DeviceSessionScreen(
+                    state = SessionUiState(
+                        mac = mac,
+                        definition = panelDefinition,
+                        opening = false,
+                        released = released,
+                    ),
+                    developerMode = false,
+                    onBack = {},
+                    onAction = {},
+                    onClearActionError = {},
+                    onRetry = { reconnectClicks += 1 },
+                    onReleaseSession = {
+                        releaseClicks += 1
+                        released = true
+                    },
+                )
+            }
+        }
+        rule.onNodeWithText(mac).assertIsDisplayed()
+        rule.onNodeWithText("释放会话").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals(1, releaseClicks) }
+        rule.onNodeWithText("已释放").assertIsDisplayed()
+        rule.onNodeWithText("重新连接").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals(1, reconnectClicks) }
+    }
 }
 
 class PanelIntentTest {
