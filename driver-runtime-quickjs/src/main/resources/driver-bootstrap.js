@@ -1,16 +1,27 @@
-(function (native) {
+(function (native, nativeBinary) {
     "use strict";
     const call = (op, a = "", b = "", c = "") => native(op, String(a), String(b), String(c));
-    const hex = bytes => {
-        if (!(bytes instanceof Uint8Array)) throw new TypeError("expected Uint8Array");
+    const EMPTY_BYTES = new Uint8Array(0);
+    const ensureBytes = value => {
+        if (!(value instanceof Uint8Array)) throw new TypeError("expected Uint8Array");
+        return value;
+    };
+    const hex = value => {
+        const buf = ensureBytes(value);
         let result = "";
-        for (let i = 0; i < bytes.length; ++i) result += bytes[i].toString(16).padStart(2, "0");
+        for (let i = 0; i < buf.length; ++i) result += buf[i].toString(16).padStart(2, "0");
         return result;
     };
     const bytes = s => {
         const result = new Uint8Array(s.length / 2);
         for (let i = 0; i < result.length; ++i) result[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
         return result;
+    };
+    const asciiNumber = ab => {
+        const u = new Uint8Array(ab);
+        let s = "";
+        for (let i = 0; i < u.length; ++i) s += String.fromCharCode(u[i]);
+        return Number(s);
     };
     const decode = x => x !== null && typeof x === "object" ? bytes(x.hex) : x;
     const deepFreeze = (value, seen = new WeakSet()) => {
@@ -32,23 +43,29 @@
         const binary = value instanceof Uint8Array;
         const tag = binary ? "bytes" : typeof value;
         if (!["bytes", "string", "boolean", "number"].includes(tag)) throw new TypeError("invalid state");
-        call("SET", key, binary ? hex(value) : value, tag);
+        if (binary) {
+            nativeBinary("SET", String(key), value, "bytes");
+        } else {
+            call("SET", key, value, tag);
+        }
         state[key] = binary ? value.slice() : value;
     };
     const crypto = {
-        randomBytes: n => bytes(call("crypto.randomBytes", n)),
-        sha256: data => bytes(call("crypto.sha256", hex(data))),
-        hmacSha256: (key, data) => bytes(call("crypto.hmacSha256", hex(data), hex(key))),
-        crc32: data => Number(call("crypto.crc32", hex(data)))
+        randomBytes: n => new Uint8Array(nativeBinary("crypto.randomBytes", "", EMPTY_BYTES, String(n))),
+        sha256: data => new Uint8Array(nativeBinary("crypto.sha256", "", ensureBytes(data), EMPTY_BYTES)),
+        hmacSha256: (key, data) => new Uint8Array(nativeBinary("crypto.hmacSha256", "", ensureBytes(data), ensureBytes(key))),
+        crc32: data => asciiNumber(nativeBinary("crypto.crc32", "", ensureBytes(data), EMPTY_BYTES))
     };
     for (const width of [8, 16]) {
         crypto["crc" + width] = (data, poly = width === 8 ? 7 : 0x1021, init = 0, xor = 0, reflect = false) =>
-            Number(call("crypto.crc" + width, hex(data), "", [poly, init, xor, +reflect].join(",")));
+            asciiNumber(nativeBinary("crypto.crc" + width, "", ensureBytes(data), [poly, init, xor, +reflect].join(",")));
     }
     for (const suffix of ["Encrypt", "Decrypt"]) {
         const ecb = "aesEcb" + suffix, cbc = "aesCbc" + suffix;
-        crypto[ecb] = (key, data, pad = false) => bytes(call("crypto." + ecb, hex(data), hex(key), +pad));
-        crypto[cbc] = (key, iv, data, pad = false) => bytes(call("crypto." + cbc, hex(data), hex(key), +pad + hex(iv)));
+        crypto[ecb] = (key, data, pad = false) =>
+            new Uint8Array(nativeBinary("crypto." + ecb, String(+pad), ensureBytes(data), ensureBytes(key)));
+        crypto[cbc] = (key, iv, data, pad = false) =>
+            new Uint8Array(nativeBinary("crypto." + cbc, String(+pad) + hex(ensureBytes(iv)), ensureBytes(data), ensureBytes(key)));
     }
     const api = {
         get config() { return config; },
@@ -66,7 +83,7 @@
             get base() { return baseExports; }
         }),
         transport: Object.freeze({
-            send: (channel, data) => { call("SEND", channel, hex(data)); },
+            send: (channel, data) => { nativeBinary("SEND", String(channel), ensureBytes(data), ""); },
             onBytes: (channel, fn) => {
                 if (typeof fn !== "function") throw new TypeError("expected bytes handler");
                 receivers.set(channel, fn);
@@ -184,7 +201,23 @@
         dispatchChain(payload);
     };
 
-    return input => {
+    const loadState = rawState => {
+        state = Object.create(null);
+        for (const [k, v] of Object.entries(rawState || {})) state[k] = decode(v);
+    };
+
+    const dispatchAction = (id, token, rawParams) => {
+        const handler = actions.get(id);
+        if (!handler) throw new Error("unregistered action");
+        const params = Object.create(null);
+        for (const [k, v] of Object.entries(rawParams || {})) params[k] = decode(v);
+        Promise.resolve(handler(params)).then(result => {
+            if (result?.ok === false) call("RESULT", token, result.error || "action failed", "error");
+            else call("RESULT", token, "", "ok");
+        }, error => call("RESULT", token, String(error), "error"));
+    };
+
+    const dispatch = input => {
         const event = JSON.parse(input);
         switch (event.kind) {
             case "__init_config": {
@@ -214,18 +247,13 @@
         if (typeof event.kind === "string" && event.kind.startsWith("__")) {
             throw new Error("unexpected internal event: " + event.kind);
         }
-        state = Object.create(null);
-        for (const [k, v] of Object.entries(event.state || {})) state[k] = decode(v);
+        loadState(event.state);
         switch (event.kind) {
             case "connect":
-                for (let i = 0; i < connectListeners.length; ++i) {
-                    connectListeners[i]({ deviceName: event.name });
-                }
+                for (let i = 0; i < connectListeners.length; ++i) connectListeners[i]({ deviceName: event.name });
                 break;
             case "disconnect":
-                for (let i = 0; i < disconnectListeners.length; ++i) {
-                    disconnectListeners[i](event.reason);
-                }
+                for (let i = 0; i < disconnectListeners.length; ++i) disconnectListeners[i](event.reason);
                 break;
             case "bytes":
                 dispatchBytes(event.channel, bytes(event.hex));
@@ -236,17 +264,39 @@
                 handler?.();
                 break;
             }
-            case "action": {
-                const handler = actions.get(event.id);
-                if (!handler) throw new Error("unregistered action");
-                const params = Object.create(null);
-                for (const [k, v] of Object.entries(event.params)) params[k] = decode(v);
-                Promise.resolve(handler(params)).then(result => {
-                    if (result?.ok === false) call("RESULT", event.token, result.error || "action failed", "error");
-                    else call("RESULT", event.token, "", "ok");
-                }, error => call("RESULT", event.token, String(error), "error"));
+            case "action":
+                dispatchAction(event.id, event.token, event.params);
                 break;
-            }
         }
     };
+
+    // Binary fast-path: payload arrives directly as a raw ArrayBuffer (zero hex decoding).
+    dispatch.binary = (kindCode, channel, arrayBuffer, metaJson) => {
+        const meta = metaJson ? JSON.parse(metaJson) : {};
+        loadState(meta.state);
+        switch (kindCode) {
+            case 1: // CONNECT
+                for (let i = 0; i < connectListeners.length; ++i) connectListeners[i]({ deviceName: meta.name });
+                break;
+            case 2: // DISCONNECT
+                for (let i = 0; i < disconnectListeners.length; ++i) disconnectListeners[i](meta.reason);
+                break;
+            case 3: // BYTES
+                dispatchBytes(channel, new Uint8Array(arrayBuffer));
+                break;
+            case 4: { // TIMER
+                const handler = timers.get(meta.id);
+                timers.delete(meta.id);
+                handler?.();
+                break;
+            }
+            case 5: // ACTION
+                dispatchAction(meta.id, meta.token, meta.params);
+                break;
+            default:
+                throw new Error("unknown binary event kind: " + kindCode);
+        }
+    };
+
+    return dispatch;
 })

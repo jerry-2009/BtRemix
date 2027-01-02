@@ -109,9 +109,12 @@ object FixtureRunner {
             ResolvedDriverBundle(base = com.Fusion.Btremix.definition.packages.PackageDriver.fromBytes(bytes))
         }
         val trackingVmFactory = driverVmFactory?.let { delegateFactory ->
-            DriverVmFactory {
-                val delegate = delegateFactory.open()
-                object : DriverVm {
+            object : DriverVmFactory {
+                override suspend fun open(): DriverVm = wrap(delegateFactory.open())
+                override suspend fun open(trustDomain: com.Fusion.Btremix.driver.DriverTrustDomain): DriverVm =
+                    wrap(delegateFactory.open(trustDomain))
+
+                private fun wrap(delegate: DriverVm): DriverVm = object : DriverVm {
                     override val failures: Flow<DriverFailure> get() = delegate.failures
                     override suspend fun load(source: ByteArray): List<DriverCommand> {
                         dispatcher.beginExternalCall()

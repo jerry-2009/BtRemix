@@ -31,6 +31,7 @@ internal class MelodyDoorbellSender(
     private val clientAttached: () -> Boolean,
     private val senderName: String,
     private val handler: Handler = Handler(Looper.getMainLooper()),
+    private val transportProvider: () -> IBinder? = { null },
 ) {
 
     @Volatile
@@ -48,7 +49,7 @@ internal class MelodyDoorbellSender(
      */
     private val base: Int = (SystemClock.elapsedRealtime() and 0x3FFF_FFFFL).toInt()
 
-    private val ring = Runnable { ringDoorbell() }
+    private val ring = Runnable { ringDoorbell(forceSend = false) }
 
     @Synchronized
     fun start() {
@@ -73,29 +74,67 @@ internal class MelodyDoorbellSender(
 
     /**
      * M5.4 D-31: one immediate extra broadcast, requested by a host process that just attached (the
-     * `:fg` panel process would otherwise wait for the keepalive). Keeps the normal cadence intact -
-     * the next scheduled ring is simply replaced by this earlier one.
+     * `:fg` panel process would otherwise wait) or woke up with `HOST_ALIVE`. Does not restart a
+     * periodic keepalive loop once idle.
      */
     @Synchronized
     fun ringNow(reason: String) {
         if (!running) return
         log.event("melody.bridge.doorbell_requested", "reason" to reason, "attempt" to attempt)
-        ringDoorbell()
+        ringDoorbell(forceSend = true)
     }
 
-    private fun schedule(delayMs: Long) {
-        handler.removeCallbacks(ring)
-        handler.postDelayed(ring, delayMs)
-    }
-
-    private fun ringDoorbell() {
+    /**
+     * Restarts the short initial burst when no host client is attached yet (for example, when a
+     * session transitions from empty to non-empty).
+     */
+    @Synchronized
+    fun restartBurst(reason: String) {
         if (!running) return
+        if (runCatching { clientAttached() }.getOrDefault(false)) return
+        attempt = 0
+        log.event("melody.bridge.doorbell_burst_restart", "reason" to reason)
+        schedule(MelodyDoorbellProtocol.nextDelayMs(attempt = 1, clientAttached = false))
+    }
+
+    private fun schedule(delayMs: Long?) {
+        handler.removeCallbacks(ring)
+        if (delayMs != null) {
+            handler.postDelayed(ring, delayMs)
+        }
+    }
+
+    @Synchronized
+    private fun ringDoorbell(forceSend: Boolean) {
+        if (!running) return
+        val attached = runCatching { clientAttached() }.getOrDefault(false)
+        if (!forceSend && attached) {
+            handler.removeCallbacks(ring)
+            log.event(
+                "melody.bridge.doorbell_idle",
+                "reason" to "client_attached",
+                "attempt" to attempt,
+                "client" to true,
+            )
+            return
+        }
         attempt += 1
         val binder = binderProvider()
         if (binder == null) {
-            // No binder yet (service still coming up): keep the cadence, do not spin.
+            // No binder yet (service still coming up): continue only while the short burst remains.
             log.event("melody.bridge.doorbell_unavailable", "attempt" to attempt)
-            schedule(MelodyDoorbellProtocol.nextDelayMs(attempt + 1, clientAttached = false))
+            val next = MelodyDoorbellProtocol.nextDelayMs(attempt + 1, clientAttached = false)
+            if (next != null) {
+                schedule(next)
+            } else {
+                handler.removeCallbacks(ring)
+                log.event(
+                    "melody.bridge.doorbell_idle",
+                    "reason" to "burst_exhausted_no_binder",
+                    "attempt" to attempt,
+                    "client" to false,
+                )
+            }
             return
         }
         if (lastBinder !== binder) {
@@ -103,27 +142,46 @@ internal class MelodyDoorbellSender(
             revision += 1
         }
         val generation = base + revision
-        val attached = runCatching { clientAttached() }.getOrDefault(false)
+        val transportBinder = runCatching { transportProvider() }.getOrNull()
+        val wireProtocol = MelodyDoorbellProtocol.wireProtocolVersion(includesLegacyBridge = true)
         val sent = runCatching {
             // Let the host authenticate the diagnostics callback without package visibility.
             val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true)
-            context.sendBroadcast(intent(binder, generation), null, options.toBundle())
+            context.sendBroadcast(intent(binder, transportBinder, generation, wireProtocol), null, options.toBundle())
         }
         if (sent.isSuccess) {
             log.event(
                 "melody.bridge.doorbell_sent",
                 "generation" to generation,
-                "protocol" to MelodyDoorbellProtocol.VERSION,
+                "protocol" to wireProtocol,
+                "transport" to (transportBinder != null),
                 "attempt" to attempt,
                 "client" to attached,
             )
         } else {
             log.warn("melody.bridge.doorbell_failed", sent.exceptionOrNull())
         }
-        schedule(MelodyDoorbellProtocol.nextDelayMs(attempt + 1, attached))
+        val attachedAfter = runCatching { clientAttached() }.getOrDefault(attached)
+        val next = MelodyDoorbellProtocol.nextDelayMs(attempt + 1, attachedAfter)
+        if (next != null) {
+            schedule(next)
+        } else {
+            handler.removeCallbacks(ring)
+            log.event(
+                "melody.bridge.doorbell_idle",
+                "reason" to if (attachedAfter) "client_attached" else "burst_exhausted",
+                "attempt" to attempt,
+                "client" to attachedAfter,
+            )
+        }
     }
 
-    private fun intent(binder: IBinder, generation: Int): Intent =
+    private fun intent(
+        binder: IBinder,
+        transportBinder: IBinder?,
+        generation: Int,
+        wireProtocol: Int,
+    ): Intent =
         Intent(MelodyDoorbellProtocol.ACTION)
             // setPackage keeps the doorbell out of every other app, including other OEM packages.
             .setPackage(MelodyCallPolicy.HOST_PACKAGE)
@@ -133,8 +191,12 @@ internal class MelodyDoorbellSender(
             .putExtras(
                 Bundle().apply {
                     putBinder(MelodyDoorbellProtocol.EXTRA_BRIDGE, binder)
+                    if (transportBinder != null) {
+                        putBinder(MelodyDoorbellProtocol.EXTRA_TRANSPORT, transportBinder)
+                    }
                     putInt(MelodyDoorbellProtocol.EXTRA_GENERATION, generation)
-                    putInt(MelodyDoorbellProtocol.EXTRA_PROTOCOL, MelodyDoorbellProtocol.VERSION)
+                    putInt(MelodyDoorbellProtocol.EXTRA_PROTOCOL, wireProtocol)
+                    putInt(MelodyDoorbellProtocol.EXTRA_TRANSPORT_PROTOCOL, MelodyDoorbellProtocol.VERSION)
                     putString(MelodyDoorbellProtocol.EXTRA_SENDER, senderName)
                 },
             )

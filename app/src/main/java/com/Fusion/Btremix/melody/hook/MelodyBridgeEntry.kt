@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.melody.hook
 
+import com.Fusion.Btremix.melody.hook.bridge.MelodyBridgeClients
 import com.Fusion.Btremix.melody.hook.bridge.MelodyBridgeInstaller
 import com.Fusion.Btremix.melody.hook.injection.MelodyInjectionInstaller
 import com.Fusion.Btremix.melody.hook.observation.MelodyObservationInstaller
@@ -111,6 +112,9 @@ class MelodyBridgeEntry : XposedModule() {
         if (!bridge) {
             log.event("melody.bridge.disabled", "process" to processName)
         } else {
+            val transportV2 = transportV2Enabled(log)
+            MelodyBridgeClients.setTransportV2Enabled(transportV2)
+            log.event("melody.transport.config", "process" to processName, "v2_enabled" to transportV2)
             runCatching {
                 MelodyBridgeInstaller(module = this, log = log, processName = processName).install()
             }.onFailure { log.warn("melody.bridge.install_failed", it) }
@@ -202,6 +206,15 @@ class MelodyBridgeEntry : XposedModule() {
         if (MelodyHostGateOverrides.installId == null) {
             MelodyHostAnchorCache.write(dataDirs, host, installId, report)
         }
+        if (host.hostPackage == HOST_PACKAGE) {
+            MelodyBridgeClients.setPendingAnchorReport(
+                MelodyBridgeClients.PendingAnchorReport(
+                    installId = installId,
+                    hostPackage = host.hostPackage,
+                    report = report,
+                ),
+            )
+        }
         runCatching {
             MelodyAnchorBroadcaster(
                 module = module,
@@ -255,6 +268,14 @@ class MelodyBridgeEntry : XposedModule() {
         true
     }
 
+    /** Feature flag for the v2 `IMelodyTransport` control channel; defaults on with remote rollback. */
+    private fun transportV2Enabled(log: MelodyLog): Boolean = runCatching {
+        getRemotePreferences(MODULE_PREFS).getBoolean(KEY_IPC_TRANSPORT_V2_ENABLED, true)
+    }.getOrElse {
+        log.warn("melody.transport.prefs_unavailable", it)
+        true
+    }
+
     /** M5.4 D-29; defaults off, so collecting evidence in M5.5 is an explicit opt-in. */
     private fun startupObservationEnabled(log: MelodyLog): Boolean = runCatching {
         getRemotePreferences(MODULE_PREFS).getBoolean(KEY_DIAGNOSTICS_ENABLED, false)
@@ -284,6 +305,7 @@ class MelodyBridgeEntry : XposedModule() {
         const val MODULE_PREFS: String = "melody_bridge"
         const val KEY_OBSERVATION_ENABLED: String = "observation_enabled"
         const val KEY_BRIDGE_ENABLED: String = "bridge_enabled"
+        const val KEY_IPC_TRANSPORT_V2_ENABLED: String = "ipc_transport_v2_enabled"
 
         /** M5.4 D-26 debug overrides; empty by default, see [MelodyHostGateOverrides]. */
         const val KEY_HOST_VERSIONS_OVERRIDE: String = "host_versions_override"

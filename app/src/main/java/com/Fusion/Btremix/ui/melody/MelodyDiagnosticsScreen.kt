@@ -70,6 +70,7 @@ fun MelodyDiagnosticsScreen(modifier: Modifier = Modifier) {
     val counts by MelodyDiagnosticStore.counts.collectAsState()
     val managedMacs = app?.melodySupport?.managedMacsFlow?.collectAsState()?.value ?: emptyList()
     val diagnosticsEnabled = app?.moduleStatus?.diagnosticsEnabled?.collectAsState()?.value ?: false
+    val transportV2Enabled = app?.moduleStatus?.transportV2Enabled?.collectAsState()?.value ?: true
     val hostUpdate by MelodyHostUpdateTracker.state.collectAsState()
 
     Column(modifier.fillMaxSize()) {
@@ -107,6 +108,8 @@ fun MelodyDiagnosticsScreen(modifier: Modifier = Modifier) {
                 DiagTab.LOG -> LogPage(
                     diagnosticsEnabled = diagnosticsEnabled,
                     onToggleDiagnostics = { app?.moduleStatus?.setDiagnosticsEnabled(it) },
+                    transportV2Enabled = transportV2Enabled,
+                    onToggleTransportV2 = { app?.moduleStatus?.setTransportV2Enabled(it) },
                     buffered = counts.buffered,
                     dropped = counts.dropped,
                     message = message,
@@ -169,6 +172,8 @@ private fun HostUpdatePage(
 private fun LogPage(
     diagnosticsEnabled: Boolean,
     onToggleDiagnostics: (Boolean) -> Unit,
+    transportV2Enabled: Boolean,
+    onToggleTransportV2: (Boolean) -> Unit,
     buffered: Int,
     dropped: Int,
     message: String?,
@@ -181,6 +186,11 @@ private fun LogPage(
             title = "诊断采集",
             subtitle = "已连接的宿主会同步开关，未连接时将在下次连接时同步",
             trailing = { Switch(checked = diagnosticsEnabled, onCheckedChange = onToggleDiagnostics) },
+        )
+        DcListItem(
+            title = "IPC 传输 v2（共享内存）",
+            subtitle = "默认开启；关闭后重启宿主可回退至旧版 IMelodyBridge 通道",
+            trailing = { Switch(checked = transportV2Enabled, onCheckedChange = onToggleTransportV2) },
         )
     }
 

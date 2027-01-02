@@ -35,6 +35,9 @@ object MelodyBridgeResult {
     /** Anything the bridge itself failed at; the caller should surface a generic error. */
     const val ERROR_INTERNAL: Int = 7
 
+    /** The command or protocol version is not supported by the peer (version skew resilience). */
+    const val ERROR_UNSUPPORTED: Int = 8
+
     fun from(error: RuntimeError): Int = when (error) {
         is RuntimeError.InvalidState -> ERROR_DEVICE_NOT_READY
         is RuntimeError.ConnectionFailed -> ERROR_SESSION_UNAVAILABLE
@@ -57,6 +60,7 @@ object MelodyBridgeResult {
         ERROR_UNAUTHORIZED -> "unauthorized"
         ERROR_DEVICE_NOT_READY -> "device_not_ready"
         ERROR_INTERNAL -> "internal"
+        ERROR_UNSUPPORTED -> "unsupported"
         else -> "error_$code"
     }
 

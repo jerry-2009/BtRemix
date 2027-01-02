@@ -21,6 +21,7 @@ import com.Fusion.Btremix.definition.api.TransportType
 import com.Fusion.Btremix.definition.json.JsonWriter
 import com.Fusion.Btremix.definition.packages.PackageDriver
 import com.Fusion.Btremix.driver.DriverLoadBundle
+import com.Fusion.Btremix.driver.DriverTrustDomain
 import com.Fusion.Btremix.driver.DriverVmFactory
 import com.Fusion.Btremix.driver.DriverFailure
 import com.Fusion.Btremix.device.runtime.ActionResult
@@ -108,6 +109,7 @@ interface DefinitionBoundSession : ProtocolSession {
 data class ResolvedDriverBundle(
     val base: PackageDriver,
     val overlay: PackageDriver? = null,
+    val trustDomain: DriverTrustDomain? = null,
 )
 
 /**
@@ -568,7 +570,8 @@ class DefinitionSessionFactory(
             configJson = configBytes,
             overlaySource = resolved.overlay?.bytes,
         )
-        val binder = ScriptDriverSessionBinder(session, definition, io, driverFactory, dispatcher)
+        val trustDomain = resolved.trustDomain ?: DriverTrustDomain.Isolated(definition.id)
+        val binder = ScriptDriverSessionBinder(session, definition, io, driverFactory, dispatcher, trustDomain)
         io.driver = binder
         binder.start(bundle, driverInitTimeoutMs)
     }

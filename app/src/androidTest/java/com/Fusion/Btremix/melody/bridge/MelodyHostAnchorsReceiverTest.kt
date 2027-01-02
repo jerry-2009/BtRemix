@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.melody.bridge
 
+import android.app.BroadcastOptions
 import android.content.Context
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -55,7 +56,8 @@ class MelodyHostAnchorsReceiverTest {
             .putExtra(MelodyAnchorBroadcast.EXTRA_PROCESS, "com.oplus.melody")
             .putExtra(MelodyAnchorBroadcast.EXTRA_ANCHORS, MelodyAnchorBroadcast.encodeProcess(processReport))
 
-        context.sendBroadcast(intent)
+        val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+        context.sendBroadcast(intent, null, options)
 
         val deadline = System.currentTimeMillis() + 5_000
         var stored = MelodyAnchorStore.read(context)
@@ -71,6 +73,28 @@ class MelodyHostAnchorsReceiverTest {
     }
 
     @Test
+    fun withoutSharedIdentity_isIgnored() {
+        val processReport = MelodyAnchorProcessReport(
+            processName = "com.oplus.melody",
+            anchors = listOf(
+                MelodyAnchorEntry("redirect.v0", "com.oplus.melody.model.repository.earphone.J", "v0", MelodyAnchorLevel.Baseline),
+            ),
+        )
+        val intent = Intent(MelodyAnchorBroadcast.ACTION)
+            .setClass(context, MelodyHostAnchorsReceiver::class.java)
+            .putExtra(MelodyAnchorBroadcast.EXTRA_PROTOCOL, MelodyAnchorBroadcast.PROTOCOL)
+            .putExtra(MelodyAnchorBroadcast.EXTRA_INSTALL_ID, "unauthenticated")
+            .putExtra(MelodyAnchorBroadcast.EXTRA_HOST_PACKAGE, "com.oplus.melody")
+            .putExtra(MelodyAnchorBroadcast.EXTRA_PROCESS, "com.oplus.melody")
+            .putExtra(MelodyAnchorBroadcast.EXTRA_ANCHORS, MelodyAnchorBroadcast.encodeProcess(processReport))
+
+        context.sendBroadcast(intent)
+        Thread.sleep(300)
+
+        assertEquals(null, MelodyAnchorStore.read(context))
+    }
+
+    @Test
     fun wrongProtocol_isIgnored() {
         val intent = Intent(MelodyAnchorBroadcast.ACTION)
             .setClass(context, MelodyHostAnchorsReceiver::class.java)
@@ -80,7 +104,8 @@ class MelodyHostAnchorsReceiverTest {
             .putExtra(MelodyAnchorBroadcast.EXTRA_PROCESS, "com.oplus.melody")
             .putExtra(MelodyAnchorBroadcast.EXTRA_ANCHORS, "{}")
 
-        context.sendBroadcast(intent)
+        val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+        context.sendBroadcast(intent, null, options)
         Thread.sleep(300)
 
         assertEquals(null, MelodyAnchorStore.read(context))

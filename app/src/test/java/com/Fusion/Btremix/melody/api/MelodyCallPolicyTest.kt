@@ -1,5 +1,6 @@
 package com.Fusion.Btremix.melody.api
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,6 +94,70 @@ class MelodyCallPolicyTest {
                 selfUid = selfUid,
                 hostUid = melodyUid,
             ),
+        )
+    }
+
+    @Test
+    fun verifyBroadcastSender_rejectsMissingIdentity() {
+        val allowed = setOf(MelodyCallPolicy.HOST_PACKAGE, MelodyDoorbellProtocol.MODULE_PACKAGE)
+        assertEquals(
+            BroadcastAuthResult.NO_IDENTITY,
+            MelodyCallPolicy.verifyBroadcastSender(-1, listOf(MelodyCallPolicy.HOST_PACKAGE), allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.NO_IDENTITY,
+            MelodyCallPolicy.verifyBroadcastSender(0, listOf(MelodyCallPolicy.HOST_PACKAGE), allowed),
+        )
+    }
+
+    @Test
+    fun verifyBroadcastSender_rejectsNullOrUnauthorizedPackages() {
+        val allowed = setOf(MelodyCallPolicy.HOST_PACKAGE, MelodyDoorbellProtocol.MODULE_PACKAGE)
+        assertEquals(
+            BroadcastAuthResult.UNAUTHORIZED_SENDER,
+            MelodyCallPolicy.verifyBroadcastSender(otherUid, null, allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.UNAUTHORIZED_SENDER,
+            MelodyCallPolicy.verifyBroadcastSender(otherUid, emptyList(), allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.UNAUTHORIZED_SENDER,
+            MelodyCallPolicy.verifyBroadcastSender(otherUid, listOf("com.example.spoof"), allowed),
+        )
+    }
+
+    @Test
+    fun verifyBroadcastSender_allowsHostAndSelfPackages() {
+        val allowed = setOf(MelodyCallPolicy.HOST_PACKAGE, MelodyDoorbellProtocol.MODULE_PACKAGE)
+        assertEquals(
+            BroadcastAuthResult.ALLOWED,
+            MelodyCallPolicy.verifyBroadcastSender(melodyUid, listOf(MelodyCallPolicy.HOST_PACKAGE), allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.ALLOWED,
+            MelodyCallPolicy.verifyBroadcastSender(selfUid, listOf(MelodyDoorbellProtocol.MODULE_PACKAGE), allowed),
+        )
+    }
+
+    @Test
+    fun verifyHostBroadcastSender_isStrictFailClosed() {
+        val allowed = setOf(MelodyDoorbellProtocol.MODULE_PACKAGE)
+        assertEquals(
+            BroadcastAuthResult.NO_IDENTITY,
+            MelodyCallPolicy.verifyHostBroadcastSender(-1, MelodyDoorbellProtocol.MODULE_PACKAGE, allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.UNAUTHORIZED_SENDER,
+            MelodyCallPolicy.verifyHostBroadcastSender(selfUid, null, allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.UNAUTHORIZED_SENDER,
+            MelodyCallPolicy.verifyHostBroadcastSender(otherUid, "com.example.spoof", allowed),
+        )
+        assertEquals(
+            BroadcastAuthResult.ALLOWED,
+            MelodyCallPolicy.verifyHostBroadcastSender(selfUid, MelodyDoorbellProtocol.MODULE_PACKAGE, allowed),
         )
     }
 }

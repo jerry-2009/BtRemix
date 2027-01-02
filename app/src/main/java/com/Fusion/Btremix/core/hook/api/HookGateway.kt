@@ -44,6 +44,9 @@ interface HookGateway {
     /** Mirrors the module's own `diagnostics_enabled` switch (Settings → 开发者). */
     val diagnosticsEnabled: StateFlow<Boolean>
 
+    /** Mirrors the `ipc_transport_v2_enabled` rollback switch (shared-memory v2 transport). */
+    val transportV2Enabled: StateFlow<Boolean>
+
     /** Re-reads the host install / anchor report. Safe to call from the UI on refresh. */
     fun refresh()
 
@@ -58,4 +61,7 @@ interface HookGateway {
 
     /** Writes the module's diagnostics switch; connected hosts receive changes through the bridge. */
     fun setDiagnosticsEnabled(enabled: Boolean)
+
+    /** Writes the `ipc_transport_v2_enabled` rollback switch. */
+    fun setTransportV2Enabled(enabled: Boolean)
 }

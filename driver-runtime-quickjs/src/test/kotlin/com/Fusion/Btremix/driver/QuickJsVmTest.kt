@@ -29,8 +29,8 @@ class QuickJsVmTest {
             "driver.oom" to "new Uint8Array(8000000)",
             "driver.fault" to "throw Error('x')",
             "driver.fault" to "Promise.reject(1)",
-            "driver.fault" to "for(let i=0;i<33;i++)btremix.transport.send('d',new Uint8Array(1))",
-            "driver.fault" to "btremix.transport.send('d',new Uint8Array(4097))",
+            "driver.quota_exceeded" to "for(let i=0;i<33;i++)btremix.transport.send('d',new Uint8Array(1))",
+            "driver.quota_exceeded" to "btremix.transport.send('d',new Uint8Array(4097))",
             "driver.fault" to "for(let i=0;i<17;i++)btremix.timers.setTimeout(1,()=>{})",
         )) {
             assertEquals(source, code, assertThrows(DriverFailure::class.java) { evaluate(source) }.code)
@@ -273,5 +273,96 @@ class QuickJsVmTest {
             }
         }
         assertEquals("driver.oom", overlayOom.code)
+    }
+
+    @Test fun binaryEventWire_passesRawBytesAndHandlesHighFrequencyFrames() = runBlocking {
+        QuickJsVm().use { vm ->
+            vm.load(
+                """
+                let count = 0;
+                btremix.transport.onBytes("default", bytes => {
+                    count++;
+                    if (count === 1) {
+                        btremix.transport.send("default", bytes);
+                        btremix.state.set("raw", bytes);
+                    } else if (bytes[0] === 0xFF) {
+                        btremix.state.set("count", count);
+                    }
+                });
+                btremix.runtime.markReady();
+                """.trimIndent().encodeToByteArray(),
+            )
+            val raw = byteArrayOf(0x00, 0x7F, 0x80.toByte(), 0xFF.toByte())
+            val firstCmds = vm.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "default", payload = raw)))
+            val sendCmd = firstCmds.first { it.op == Operation.SEND }
+            assertArrayEquals(raw, sendCmd.rawBytes)
+            assertEquals("007f80ff", sendCmd.value)
+            val setCmd = firstCmds.first { it.op == Operation.SET }
+            assertArrayEquals(raw, setCmd.rawBytes)
+            assertEquals("bytes", setCmd.type)
+
+            // 999 more frames (1,000 total) with zero drops and zero OOM.
+            for (i in 2..1000) {
+                val frame = byteArrayOf(if (i == 1000) 0xFF.toByte() else (i and 0x7F).toByte(), (i ushr 8).toByte())
+                val cmds = vm.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "default", payload = frame)))
+                if (i == 1000) {
+                    assertEquals("1000", cmds.single().value)
+                }
+            }
+        }
+    }
+
+    @Test fun recoverableCryptoError_doesNotPoisonVm() = runBlocking {
+        QuickJsVm().use { vm ->
+            vm.load(
+                """
+                btremix.transport.onBytes("default", bytes => {
+                    if (bytes[0] === 0xEE) {
+                        // Bad AES key length (3 bytes): triggers recoverable driver.crypto_error.
+                        btremix.crypto.aesEcbEncrypt(new Uint8Array([1, 2, 3]), new Uint8Array(16), false);
+                        return;
+                    }
+                    btremix.state.set("okByte", bytes[0]);
+                });
+                btremix.runtime.markReady();
+                """.trimIndent().encodeToByteArray(),
+            )
+            val err = assertThrows(DriverFailure::class.java) {
+                runBlocking {
+                    vm.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "default", payload = byteArrayOf(0xEE.toByte()))))
+                }
+            }
+            assertEquals("driver.crypto_error", err.code)
+            assertEquals(DriverFailureSeverity.RECOVERABLE, err.severity)
+
+            // Same VM must continue handling the next frame cleanly.
+            val next = vm.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "default", payload = byteArrayOf(0x42))))
+            assertEquals("66", next.single().value)
+        }
+    }
+
+    @Test fun siblingVmsInSameProcess_areIsolatedOnOom() = runBlocking {
+        QuickJsVm().use { healthy ->
+            healthy.load(
+                """
+                let n = 0;
+                btremix.transport.onBytes("d", () => { btremix.state.set("n", ++n); });
+                btremix.runtime.markReady();
+                """.trimIndent().encodeToByteArray(),
+            )
+            val c1 = healthy.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "d", payload = byteArrayOf(1))))
+            assertEquals("1", c1.single().value)
+
+            QuickJsVm().use { doomed ->
+                val oom = assertThrows(DriverFailure::class.java) {
+                    runBlocking { doomed.load("new Uint8Array(8000000)".encodeToByteArray()) }
+                }
+                assertEquals("driver.oom", oom.code)
+                assertEquals(DriverFailureSeverity.FATAL, oom.severity)
+            }
+
+            val c2 = healthy.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "d", payload = byteArrayOf(2))))
+            assertEquals("2", c2.single().value)
+        }
     }
 }

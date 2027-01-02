@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.bridge
 
 import android.Manifest
+import android.app.BroadcastOptions
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -119,6 +120,8 @@ object MelodyHostUpdateTracker {
             .remove(MelodyAnchorPrefs.REPORT_VERSION)
             .remove(MelodyAnchorPrefs.NOTIFIED_VERSION)
             .apply()
+        MelodySessionService.notifyCacheReset("rescan")
+        val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
         MelodyAnchorBroadcast.TRUSTED_HOSTS.forEach { hostPackage ->
             runCatching {
                 app.sendBroadcast(
@@ -126,6 +129,8 @@ object MelodyHostUpdateTracker {
                         .setPackage(hostPackage)
                         .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                         .putExtra(MelodyAnchorBroadcast.EXTRA_PROTOCOL, MelodyAnchorBroadcast.PROTOCOL),
+                    null,
+                    options,
                 )
             }
         }

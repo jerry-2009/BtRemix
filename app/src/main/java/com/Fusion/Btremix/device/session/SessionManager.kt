@@ -5,14 +5,16 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** One live session with the moment the UI started holding it. */
@@ -40,17 +42,19 @@ enum class HoldReason {
 /**
  * UI-facing wrapper around [SessionRegistry] (DEVICE_CENTER_UI_PLAN §3.2/D-UI-3).
  *
- * The registry owns reference counting; this class only adds presentation state: a polled snapshot
- * list (the registry itself has no observable session bodies) and the "会话时间" anchor, which is the
- * moment the *UI* acquired the session - not when the device connected, since the Melody bridge may
- * have opened it earlier.
+ * The registry owns reference counting; this class reacts to `sessionRevision` plus each live
+ * session's lifecycle/state flows (no background polling) and adds the "会话时间" anchor, which is
+ * the moment the *UI* acquired the session - not when the device connected, since the Melody bridge
+ * may have opened it earlier.
  */
 class SessionManager(
     private val registry: SessionRegistry,
     private val scope: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
-    private val pollIntervalMs: Long = 1_000L,
+    private val stateDebounceMs: Long = 50L,
 ) {
+    private val watcherLock = Any()
+    private val sessionWatchers = mutableMapOf<String, Pair<ProtocolSession, Job>>()
     private val heldSince = ConcurrentHashMap<String, Instant>()
 
     /**
@@ -77,9 +81,51 @@ class SessionManager(
 
     init {
         scope.launch {
-            while (isActive) {
+            registry.sessionRevision.collect {
+                syncSessionWatchers()
                 refresh()
-                delay(pollIntervalMs)
+            }
+        }
+    }
+
+    private fun syncSessionWatchers() {
+        synchronized(watcherLock) {
+            val currentMacs = registry.managedMacs().toSet()
+            val iterator = sessionWatchers.entries.iterator()
+            while (iterator.hasNext()) {
+                val (mac, entry) = iterator.next()
+                if (mac !in currentMacs || registry.find(mac) !== entry.first) {
+                    entry.second.cancel()
+                    iterator.remove()
+                }
+            }
+            currentMacs.forEach { mac ->
+                val session = registry.find(mac) ?: return@forEach
+                val existing = sessionWatchers[mac]
+                if (existing?.first === session) return@forEach
+                existing?.second?.cancel()
+                val job = scope.launch { watchSession(session) }
+                sessionWatchers[mac] = session to job
+            }
+        }
+    }
+
+    private suspend fun watchSession(session: ProtocolSession) = coroutineScope {
+        launch {
+            session.lifecycle.drop(1).collect { refresh() }
+        }
+        launch {
+            var debounceJob: Job? = null
+            session.state.entries.drop(1).collect {
+                if (stateDebounceMs <= 0L) {
+                    refresh()
+                } else {
+                    debounceJob?.cancel()
+                    debounceJob = launch {
+                        delay(stateDebounceMs)
+                        refresh()
+                    }
+                }
             }
         }
     }

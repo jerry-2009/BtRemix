@@ -51,6 +51,9 @@ class ModuleStatusRepository(
     /** Mirrors the module's `diagnostics_enabled` switch for Settings → 开发者. */
     val diagnosticsEnabled: StateFlow<Boolean> = gateway.diagnosticsEnabled
 
+    /** Mirrors the `ipc_transport_v2_enabled` rollback switch. */
+    val transportV2Enabled: StateFlow<Boolean> = gateway.transportV2Enabled
+
     /** Dismisses the "宿主已更新" prompt once the user has seen it. */
     fun acknowledgeUpdate() = gateway.acknowledgeUpdate()
 
@@ -58,6 +61,8 @@ class ModuleStatusRepository(
     fun requestDexRescan() = gateway.requestDexRescan()
 
     fun setDiagnosticsEnabled(value: Boolean) = gateway.setDiagnosticsEnabled(value)
+
+    fun setTransportV2Enabled(value: Boolean) = gateway.setTransportV2Enabled(value)
 }
 
 /** Pure mapping, no side effects - covered by JVM tests. */

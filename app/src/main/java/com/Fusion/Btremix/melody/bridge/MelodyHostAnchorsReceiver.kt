@@ -3,10 +3,12 @@ package com.Fusion.Btremix.melody.bridge
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.os.Binder
+import android.os.SystemClock
+import com.Fusion.Btremix.melody.api.BroadcastAuthResult
 import com.Fusion.Btremix.melody.api.MelodyAnchorBroadcast
 import com.Fusion.Btremix.melody.api.MelodyAnchorPrefs
+import com.Fusion.Btremix.melody.api.MelodyCallPolicy
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Receives the host's anchor report (M6 §3).
@@ -37,65 +39,57 @@ class MelodyHostAnchorsReceiver : BroadcastReceiver() {
             log.event("melody.host.anchors_ignored", "reason" to "payload", "host" to hostPackage)
             return
         }
-        if (!senderMatches(context, hostPackage)) {
-            log.event("melody.host.anchors_ignored", "reason" to "sender", "host" to hostPackage, "uid" to callingUid())
-            return
-        }
-        val processReport = MelodyAnchorBroadcast.decodeProcess(intent.getStringExtra(MelodyAnchorBroadcast.EXTRA_ANCHORS))
-            ?: run {
-                log.event("melody.host.anchors_ignored", "reason" to "anchors", "host" to hostPackage)
-                return
+        val uid = runCatching { sentFromUid }.getOrDefault(-1)
+        val auth = verifySender(context, hostPackage, uid)
+        if (auth != BroadcastAuthResult.ALLOWED) {
+            if (shouldLogRejection()) {
+                log.event(
+                    "melody.host.anchors_ignored",
+                    "reason" to if (auth == BroadcastAuthResult.NO_IDENTITY) "no_identity" else "sender",
+                    "host" to hostPackage,
+                    "sent_from_uid" to uid,
+                )
             }
-        if (processReport.processName != processName) {
-            log.event("melody.host.anchors_ignored", "reason" to "process_mismatch", "host" to hostPackage)
             return
         }
-        runCatching {
-            MelodyAnchorStore.record(
-                context = context.applicationContext,
-                installId = installId,
-                hostPackage = hostPackage,
-                version = version,
-                processReport = processReport,
-            )
-            if (hostPackage == "com.oplus.melody" && version != null) {
-                val prefs = context.applicationContext
-                    .getSharedPreferences(MelodyAnchorPrefs.GROUP, Context.MODE_PRIVATE)
-                val editor = prefs.edit().putString(MelodyAnchorPrefs.REPORT_VERSION, version)
-                if (prefs.getString(MelodyAnchorPrefs.SEEN_INSTALL, null) == "") {
-                    editor.remove(MelodyAnchorPrefs.SEEN_INSTALL)
-                        .putString(MelodyAnchorPrefs.SEEN_VERSION, version)
-                }
-                editor.apply()
-            }
-        }.onFailure {
-            log.warn("melody.host.anchors_store_failed", it)
-            return
-        }
-        log.event(
-            "melody.host.anchors_received",
-            "host" to hostPackage,
-            "process" to processName,
-            "hits" to processReport.hits,
-            "total" to processReport.total,
-            "misses" to processReport.misses.joinToString(",") { it.id },
+        MelodyAnchorIngestion.ingest(
+            context = context,
+            installId = installId,
+            hostPackage = hostPackage,
+            processName = processName,
+            version = version,
+            anchorsJson = intent.getStringExtra(MelodyAnchorBroadcast.EXTRA_ANCHORS),
+            log = log,
+            source = "broadcast",
         )
-        MelodyHostUpdateTracker.onAnchorReport(context.applicationContext)
     }
 
     /**
-     * Best-effort sender check. API 34 exposes `getSendingUid()`; before that the uid ownership check is
-     * skipped and the payload is trusted only because it is never executed - the host re-validates.
+     * Strict Fail-Closed sender verification (`minSdk = 35`). Requires `BroadcastOptions.setShareIdentityEnabled(true)`
+     * so `sentFromUid` resolves to [hostPackage] or our own package.
      */
-    private fun senderMatches(context: Context, hostPackage: String): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return true
-        val uid = runCatching { sentFromUid }.getOrDefault(-1)
-        if (uid <= 0) return true
-        val packages = runCatching { context.packageManager.getPackagesForUid(uid) }.getOrNull() ?: return true
-        // The host package is the expected sender; our own uid is accepted too (a self-sent report only
-        // writes our own preference file and cannot escalate anything, and it keeps the path testable).
-        return packages.contains(hostPackage) || packages.contains(context.packageName)
+    private fun verifySender(context: Context, hostPackage: String, uid: Int): BroadcastAuthResult {
+        val packages = if (uid > 0) {
+            runCatching { context.packageManager.getPackagesForUid(uid)?.toList() }.getOrNull()
+        } else {
+            null
+        }
+        return MelodyCallPolicy.verifyBroadcastSender(
+            sentFromUid = uid,
+            senderPackages = packages,
+            allowedPackages = setOf(hostPackage, context.packageName),
+        )
     }
 
-    private fun callingUid(): Int = runCatching { Binder.getCallingUid() }.getOrDefault(-1)
+    private fun shouldLogRejection(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val last = lastRejectLogMs.get()
+        if (last != 0L && now - last < REJECT_LOG_INTERVAL_MS) return false
+        return lastRejectLogMs.compareAndSet(last, now)
+    }
+
+    private companion object {
+        const val REJECT_LOG_INTERVAL_MS = 5_000L
+        val lastRejectLogMs = AtomicLong(0L)
+    }
 }

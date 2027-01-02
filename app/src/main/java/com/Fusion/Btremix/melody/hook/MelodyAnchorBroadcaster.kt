@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.hook
 
 import android.app.Application
+import android.app.BroadcastOptions
 import android.content.Context
 import android.content.Intent
 import com.Fusion.Btremix.melody.api.MelodyAnchorBroadcast
@@ -57,7 +58,8 @@ internal class MelodyAnchorBroadcaster(
             .putExtra(MelodyAnchorBroadcast.EXTRA_PROCESS, report.processName)
             .putExtra(MelodyAnchorBroadcast.EXTRA_VERSION, version)
             .putExtra(MelodyAnchorBroadcast.EXTRA_ANCHORS, MelodyAnchorBroadcast.encodeProcess(report))
-        val delivered = runCatching { context.sendBroadcast(intent) }
+        val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+        val delivered = runCatching { context.sendBroadcast(intent, null, options) }
         if (delivered.isSuccess) {
             log.event(
                 "melody.host.anchors_sent",

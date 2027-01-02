@@ -14,6 +14,7 @@ import android.os.SystemClock
 import com.Fusion.Btremix.BtRemixApplication
 import com.Fusion.Btremix.R
 import com.Fusion.Btremix.melody.api.MelodyDoorbellProtocol
+import com.Fusion.Btremix.melody.api.MelodyTransportProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +51,8 @@ class MelodySessionService : Service() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var bridge: MelodyBridgeBinder? = null
+    private var transport: MelodyTransportBinder? = null
+    private var statePublisher: MelodyStatePublisher? = null
     private var doorbell: MelodyDoorbellSender? = null
     private var sessionWatch: Job? = null
     private var foregroundStarted = false
@@ -132,6 +135,10 @@ class MelodySessionService : Service() {
         doorbell = null
         sessionWatch?.cancel()
         sessionWatch = null
+        statePublisher?.close()
+        statePublisher = null
+        transport?.close()
+        transport = null
         bridge?.close()
         bridge = null
         if (foregroundStarted) {
@@ -229,17 +236,69 @@ class MelodySessionService : Service() {
         return binder
     }
 
+    private fun ensureTransport(): MelodyTransportBinder {
+        transport?.let { return it }
+        val app = application as BtRemixApplication
+        val iconProvider = MelodyIconFdProvider(
+            sessions = sessions(),
+            registry = app.melodySupport,
+            iconBytes = { mac, packageId -> app.artwork.iconBytes(mac, packageId) },
+            scope = scope,
+            log = log,
+        )
+        val binder = MelodyTransportBinder(
+            context = this,
+            sessions = sessions(),
+            diagnosticsEnabled = app.hookGateway.diagnosticsEnabled,
+            log = log,
+            scope = scope,
+            onDoorbellRequested = { reason -> handler.post { doorbell?.ringNow(reason) } },
+            onSyncRequested = { reason ->
+                statePublisher?.publishNow(reason)
+                bridge?.pushAllSnapshots()
+            },
+            onClientAttached = { callback -> statePublisher?.pushCurrentTo(callback) },
+            iconFdProvider = { mac -> iconProvider.openIcon(mac) },
+            capabilitiesProvider = {
+                listOf(
+                    MelodyTransportProtocol.CAPABILITY_CONTROL_V1,
+                    MelodyTransportProtocol.CAPABILITY_SHM_MIRROR_V1,
+                    MelodyTransportProtocol.CAPABILITY_ICON_FD_V1,
+                )
+            },
+        )
+        transport = binder
+        statePublisher = MelodyStatePublisher(
+            sessions = sessions(),
+            registry = app.melodySupport,
+            projection = app.melodyProjection,
+            diagnosticsEnabled = app.hookGateway.diagnosticsEnabled,
+            iconFdProvider = iconProvider,
+            log = log,
+            scope = scope,
+            publishToClients = { gen, shm -> binder.publishMirror(gen, shm) },
+        )
+        log.event("melody.transport.service_binder_ready", "sessions" to sessions().managedMacs().size)
+        return binder
+    }
+
     /** The doorbell exists even before anybody binds: it is how the panel learns the binder exists. */
     private fun startDoorbell() {
         val sender = MelodyDoorbellSender(
             context = this,
             log = log,
             binderProvider = { ensureBridge() },
-            clientAttached = { bridge?.hasClients() == true },
+            clientAttached = { bridge?.hasClients() == true || transport?.hasClients() == true },
             senderName = applicationInfo.processName ?: packageName,
+            transportProvider = { if (MelodyTransportPrefs.isEnabled(this)) ensureTransport() else null },
         )
         doorbell = sender
         sender.start()
+    }
+
+    /** Pushes `evt.cache_reset` over the v2 control channel when connected. */
+    fun notifyCacheReset(reason: String) {
+        transport?.notifyCacheReset(reason)
     }
 
     /**
@@ -248,11 +307,16 @@ class MelodySessionService : Service() {
      */
     private fun watchSessions() {
         sessionWatch = scope.launch {
+            var previousLiveCount = 0
             combine(sessions().managedMacsFlow, melodyRegistry().managedMacsFlow) { live, managed ->
-                live.size + managed.size
-            }.collect { work ->
+                live.size to managed.size
+            }.collect { (liveCount, managedCount) ->
+                val becameActive = previousLiveCount == 0 && liveCount > 0
+                previousLiveCount = liveCount
+                val work = liveCount + managedCount
                 handler.post {
                     if (work == 0) scheduleIdleStop() else cancelIdleStop()
+                    if (becameActive) doorbell?.restartBurst("session_opened")
                 }
             }
         }
@@ -335,5 +399,10 @@ class MelodySessionService : Service() {
          */
         fun requestDoorbellFromHost(sender: String? = null): Boolean =
             current?.ringDoorbellFromHost(sender) ?: false
+
+        /** Notifies connected v2 hosts to clear their local anchor cache. */
+        fun notifyCacheReset(reason: String) {
+            current?.notifyCacheReset(reason)
+        }
     }
 }

@@ -125,6 +125,26 @@ object MelodyBundleCodec {
             entries.toWireEntries().forEach { (key, entry) -> putBundle(key, encodeEntry(entry)) }
         }
 
+    /** Encodes a `key -> WireValue` map into a snapshot body with default fresh metadata. */
+    fun encodeValues(
+        values: Map<String, WireValue>,
+        timestampMillis: Long = System.currentTimeMillis(),
+    ): Bundle = Bundle().apply {
+        values.forEach { (key, value) ->
+            putBundle(
+                key,
+                encodeEntry(
+                    WireEntry(
+                        value = value,
+                        timestampMillis = timestampMillis,
+                        source = com.Fusion.Btremix.device.runtime.StateSource.RUNTIME,
+                        quality = com.Fusion.Btremix.device.runtime.StateQuality.FRESH,
+                    ),
+                ),
+            )
+        }
+    }
+
     /** Decodes a snapshot body back into runtime state entries. */
     fun decodeState(bundle: Bundle?): Map<String, com.Fusion.Btremix.device.runtime.StateEntry> =
         bundle?.let { body ->

@@ -21,7 +21,14 @@ import com.Fusion.Btremix.melody.hook.MelodyLog
  */
 internal class MelodyDoorbellReceiver(
     private val log: MelodyLog,
-    private val onDoorbell: (binder: IBinder, generation: Int, protocol: Int, sender: String?, moduleUid: Int?) -> Unit,
+    private val onDoorbell: (
+        bridgeBinder: IBinder?,
+        transportBinder: IBinder?,
+        generation: Int,
+        protocol: Int,
+        sender: String?,
+        moduleUid: Int?,
+    ) -> Unit,
 ) {
 
     private val filter = IntentFilter(MelodyDoorbellProtocol.ACTION)
@@ -68,7 +75,8 @@ internal class MelodyDoorbellReceiver(
     private fun deliver(intent: Intent?, moduleUid: Int?) {
         if (intent == null || intent.action != MelodyDoorbellProtocol.ACTION) return
         val extras = intent.extras ?: return
-        val binder = extras.getBinder(MelodyDoorbellProtocol.EXTRA_BRIDGE)
+        val bridgeBinder = extras.getBinder(MelodyDoorbellProtocol.EXTRA_BRIDGE)
+        val transportBinder = extras.getBinder(MelodyDoorbellProtocol.EXTRA_TRANSPORT)
         val generation = extras.getInt(MelodyDoorbellProtocol.EXTRA_GENERATION, 0)
         val protocol = extras.getInt(MelodyDoorbellProtocol.EXTRA_PROTOCOL, 0)
         val sender = extras.getString(MelodyDoorbellProtocol.EXTRA_SENDER)
@@ -77,10 +85,11 @@ internal class MelodyDoorbellReceiver(
             "side" to SIDE,
             "generation" to generation,
             "protocol" to protocol,
-            "bridge" to (binder != null),
+            "bridge" to (bridgeBinder != null),
+            "transport" to (transportBinder != null),
             "sender" to sender,
         )
-        if (binder == null) {
+        if (bridgeBinder == null && transportBinder == null) {
             log.warn("melody.bridge.doorbell_empty")
             return
         }
@@ -93,7 +102,7 @@ internal class MelodyDoorbellReceiver(
             )
             return
         }
-        runCatching { onDoorbell(binder, generation, protocol, sender, moduleUid) }
+        runCatching { onDoorbell(bridgeBinder, transportBinder, generation, protocol, sender, moduleUid) }
             .onFailure { log.warn("melody.bridge.doorbell_failed", it) }
     }
 

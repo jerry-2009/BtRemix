@@ -10,13 +10,19 @@ import com.Fusion.Btremix.device.runtime.DeviceAction
 import com.Fusion.Btremix.device.runtime.ProtocolSession
 import com.Fusion.Btremix.device.runtime.RuntimeError
 import com.Fusion.Btremix.device.runtime.StateValue
+import com.Fusion.Btremix.driver.DriverBinaryEvent
 import com.Fusion.Btremix.driver.DriverCommand
+import com.Fusion.Btremix.driver.DriverEventKind
+import com.Fusion.Btremix.driver.DriverEventWire
 import com.Fusion.Btremix.driver.DriverFailure
+import com.Fusion.Btremix.driver.DriverFailureSeverity
 import com.Fusion.Btremix.driver.DriverHostApi
 import com.Fusion.Btremix.driver.DriverLimits
 import com.Fusion.Btremix.driver.DriverLoadBundle
+import com.Fusion.Btremix.driver.DriverTrustDomain
 import com.Fusion.Btremix.driver.DriverVm
 import com.Fusion.Btremix.driver.DriverVmFactory
+import com.Fusion.Btremix.driver.DriverWireValue
 import com.Fusion.Btremix.driver.Operation
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,6 +49,7 @@ internal class ScriptDriverSessionBinder(
     private val io: DefinitionSessionIo,
     private val factory: DriverVmFactory,
     dispatcher: CoroutineDispatcher,
+    private val trustDomain: DriverTrustDomain = DriverTrustDomain.Isolated(definition.id),
 ) : DriverHostApi {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val serial = Mutex()
@@ -61,16 +68,15 @@ internal class ScriptDriverSessionBinder(
             withTimeoutOrNull(timeoutMs) {
                 serial.withLock {
                     check(!stopped.get())
-                    val engine = factory.open()
+                    val engine = factory.open(trustDomain)
                     vm = engine
                     scope.launch { engine.failures.collect { fail(it) } }
                     apply(engine.loadBundle(bundle))
-                    val name = session.device.name?.let { ",\"name\":" + quote(it) }.orEmpty()
-                    apply(engine.dispatch(event("connect", name)))
+                    apply(engine.dispatch(binaryEvent(DriverEventKind.CONNECT, text = session.device.name.orEmpty())))
                 }
                 scope.launch {
                     io.driverFrames.collect { (channel, bytes) ->
-                        dispatch("bytes", ",\"channel\":${quote(channel)},\"hex\":\"${bytes.toHexString()}\"")
+                        dispatchBinary(DriverEventKind.BYTES, channel = channel, payload = bytes)
                     }
                 }
                 ready.await()
@@ -85,33 +91,74 @@ internal class ScriptDriverSessionBinder(
         }
     }
 
-    private fun event(kind: String, fields: String = ""): ByteArray {
+    private fun binaryEvent(
+        kind: DriverEventKind,
+        channel: String = "",
+        id: String = "",
+        token: String = "",
+        text: String = "",
+        timerId: Int = 0,
+        params: Map<String, StateValue> = emptyMap(),
+        payload: ByteArray = ByteArray(0),
+    ): ByteArray {
         val snapshot = session.state.entries.value.filterKeys { it in definition.states }.mapValues { it.value.value }
-        return """{"kind":"$kind","state":${values(snapshot)}$fields}""".encodeToByteArray()
+        return DriverEventWire.encode(
+            DriverBinaryEvent(
+                kind = kind,
+                channel = channel,
+                id = id,
+                token = token,
+                text = text,
+                timerId = timerId,
+                states = toDriverWireMap(snapshot),
+                params = toDriverWireMap(params),
+                payload = payload,
+            ),
+        )
     }
 
-    private fun values(entries: Map<String, StateValue>) = entries.entries.joinToString(",", "{", "}") {
-        val data = when (val v = it.value) {
-            is StateValue.BooleanValue -> v.value.toString()
-            is StateValue.IntValue -> v.value.toString()
-            is StateValue.LongValue -> v.value.toString()
-            is StateValue.DoubleValue -> v.value.toString()
-            is StateValue.FloatValue -> v.value.toString()
-            is StateValue.StringValue -> quote(v.value)
-            is StateValue.BytesValue -> """{"hex":"${v.value.toHexString()}"}"""
-            else -> "null"
+    private fun toDriverWireMap(entries: Map<String, StateValue>): Map<String, DriverWireValue> {
+        if (entries.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, DriverWireValue>(entries.size)
+        for ((k, v) in entries) {
+            when (v) {
+                is StateValue.BooleanValue -> out[k] = DriverWireValue.Bool(v.value)
+                is StateValue.IntValue -> out[k] = DriverWireValue.Int32(v.value)
+                is StateValue.LongValue -> out[k] = DriverWireValue.Int64(v.value)
+                is StateValue.DoubleValue -> out[k] = DriverWireValue.Float64(v.value)
+                is StateValue.FloatValue -> out[k] = DriverWireValue.Float64(v.value.toDouble())
+                is StateValue.StringValue -> out[k] = DriverWireValue.Text(v.value)
+                is StateValue.BytesValue -> out[k] = DriverWireValue.Bytes(v.value)
+                else -> Unit
+            }
         }
-        "${quote(it.key)}:$data"
+        return out
     }
 
-    private suspend fun dispatch(kind: String, fields: String) {
+    private suspend fun dispatchBinary(
+        kind: DriverEventKind,
+        channel: String = "",
+        id: String = "",
+        token: String = "",
+        text: String = "",
+        timerId: Int = 0,
+        params: Map<String, StateValue> = emptyMap(),
+        payload: ByteArray = ByteArray(0),
+    ) {
         try {
             serial.withLock {
                 if (stopped.get()) return
-                apply(checkNotNull(vm).dispatch(event(kind, fields)))
+                val bytes = binaryEvent(kind, channel, id, token, text, timerId, params, payload)
+                apply(checkNotNull(vm).dispatch(bytes))
             }
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (error: DriverFailure) {
+            if (error.severity == DriverFailureSeverity.RECOVERABLE) {
+                session.emitDecodeDiagnostic("driver", error.code, error.message ?: error.code, byteArrayOf())
+            } else {
+                fail(error)
+            }
         } catch (error: Exception) {
             fail(error.asDriverFailure())
         }
@@ -123,7 +170,7 @@ internal class ScriptDriverSessionBinder(
         pending[token] = result
         return try {
             if (stopped.get()) return ActionResult.Failure(RuntimeError.InvalidState("Driver is closed"))
-            dispatch("action", ""","id":${quote(action.id)},"token":"$token","params":${values(action.args)}""")
+            dispatchBinary(DriverEventKind.ACTION, id = action.id, token = token, params = action.args)
             withTimeoutOrNull(10_000) { result.await() }
                 ?: ActionResult.Failure(RuntimeError.ActionFailed(action.id, "Driver action did not settle"))
         } finally {
@@ -138,14 +185,15 @@ internal class ScriptDriverSessionBinder(
             val (op, key, value, type) = command
             when (op) {
                 Operation.SEND -> {
-                    require(value.length <= DriverLimits.SEND_BYTES * 2)
+                    val raw = command.payloadBytes()
+                    require(raw.size <= DriverLimits.SEND_BYTES)
                     try {
-                        io.send(value.hexToByteArray(), key)
+                        io.send(raw, key)
                     } catch (failure: BleException) {
                         val channel = definition.protocol.transport?.channels?.get(key)
                         val waitForReply = awaitGattNotification(
                             failure.error, definition.manifest.requires, channel?.type, channel?.withResponse,
-                            definition.driverRef?.config, key, value,
+                            definition.driverRef?.config, key, command.value,
                         )
                         if (!waitForReply) throw failure
                         // This is not an acknowledgement. The driver's reply timer still applies.
@@ -178,7 +226,9 @@ internal class ScriptDriverSessionBinder(
                     require(ms >= 0 && timers.size < DriverLimits.TIMERS && id !in timers)
                     timers[id] = scope.launch {
                         delay(ms)
-                        if (serial.withLock { timers.remove(id) != null }) dispatch("timer", ",\"id\":$id")
+                        if (serial.withLock { timers.remove(id) != null }) {
+                            dispatchBinary(DriverEventKind.TIMER, timerId = id)
+                        }
                     }
                 }
                 Operation.CANCEL -> timers.remove(key.toInt())?.cancel()
@@ -224,7 +274,7 @@ internal class ScriptDriverSessionBinder(
             }
             StateDefinitionType.BYTES -> {
                 require(command.type == "bytes")
-                StateValue.BytesValue(value.hexToByteArray())
+                StateValue.BytesValue(command.payloadBytes())
             }
         }
     }
@@ -253,7 +303,7 @@ internal class ScriptDriverSessionBinder(
             pending.values.forEach { it.complete(ActionResult.Failure(RuntimeError.InvalidState("Session closed"))) }
             serial.withLock {
                 vm?.let { engine ->
-                    runCatching { engine.dispatch(event("disconnect")) }
+                    runCatching { engine.dispatch(binaryEvent(DriverEventKind.DISCONNECT)) }
                     engine.close()
                 }
             }

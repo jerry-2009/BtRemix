@@ -27,7 +27,7 @@ class IsolatedDriverTest {
             factory.open().use { other ->
                 other.load("void 0".encodeToByteArray())
                 (other as IsolatedDriverFactory.Client).terminate()
-                assertEquals("driver.fault", withTimeout(5000) { other.failures.first() }.code)
+                assertEquals("driver.process_died", withTimeout(5000) { other.failures.first() }.code)
             }
             checkHealthy()
             for ((source, code) in listOf(
@@ -90,6 +90,26 @@ class IsolatedDriverTest {
 
             val forwardCmds = vm.dispatch("""{"kind":"bytes","channel":"default","hex":"0114"}""".encodeToByteArray())
             assertEquals("30", forwardCmds.single().value)
+        }
+    }
+
+    @Test fun sharedTrustDomain_isolatesOomBetweenSiblingSessions() = runBlocking {
+        val factory = IsolatedDriverFactory(InstrumentationRegistry.getInstrumentation().targetContext)
+        val domain = DriverTrustDomain.BuiltInOrShared("test.shared")
+        factory.open(domain).use { healthy ->
+            healthy.load(
+                """
+                let n = 0;
+                btremix.transport.onBytes("d", b => { btremix.state.set("n", ++n); });
+                btremix.runtime.markReady();
+                """.trimIndent().encodeToByteArray(),
+            )
+            factory.open(domain).use { doomed ->
+                val err = runCatching { doomed.load("new Uint8Array(8000000)".encodeToByteArray()) }.exceptionOrNull()
+                assertEquals("driver.oom", (err as DriverFailure).code)
+            }
+            val cmds = healthy.dispatch(DriverEventWire.encode(DriverBinaryEvent(DriverEventKind.BYTES, channel = "d", payload = byteArrayOf(1))))
+            assertEquals("1", cmds.single().value)
         }
     }
 }

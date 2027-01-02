@@ -226,38 +226,7 @@ internal class MelodyBridgeBinder(
 
     override fun execute(mac: String?, actionId: String?, args: Bundle?): Int {
         if (!authorize("execute")) return MelodyBridgeResult.ERROR_UNAUTHORIZED
-        val key = mac?.let(MelodyMac::normalize)
-        if (key.isNullOrBlank() || actionId.isNullOrBlank()) {
-            log.warn("melody.bridge.execute.invalid")
-            return MelodyBridgeResult.ERROR_INVALID_ARGUMENT
-        }
-        val session = sessions.find(key)
-        if (session == null) {
-            log.event("melody.bridge.execute.unavailable", "mac" to key, "action" to actionId)
-            return MelodyBridgeResult.ERROR_SESSION_UNAVAILABLE
-        }
-        val action = runCatching { DeviceAction(actionId, MelodyBundleCodec.decodeArgs(args)) }
-            .getOrElse {
-                log.warn("melody.bridge.execute.bad_args", it)
-                return MelodyBridgeResult.ERROR_INVALID_ARGUMENT
-            }
-        val code = runCatching {
-            when (val result = runBlocking { session.execute(action) }) {
-                is ActionResult.Success -> MelodyBridgeResult.OK
-                is ActionResult.Failure -> MelodyBridgeResult.from(result.error)
-            }
-        }.getOrElse {
-            log.warn("melody.bridge.execute.failed", it)
-            MelodyBridgeResult.ERROR_INTERNAL
-        }
-        log.event(
-            "melody.bridge.execute",
-            "mac" to key,
-            "action" to actionId,
-            "code" to code,
-            "result" to MelodyBridgeResult.name(code),
-        )
-        return code
+        return runBlocking { MelodyActionExecutor.execute(sessions, mac, actionId, args, log) }.first
     }
 
     override fun register(listener: IMelodyBridgeListener?) {
@@ -318,6 +287,12 @@ internal class MelodyBridgeBinder(
      * the listener lifecycle.
      */
     fun hasClients(): Boolean = !closed && listeners.registeredCallbackCount > 0
+
+    /** Re-pushes current snapshots for all managed sessions (used by `cmd.request_sync` during Phase 1). */
+    internal fun pushAllSnapshots() {
+        if (closed || listeners.registeredCallbackCount == 0) return
+        sessions.managedMacs().forEach { mac -> push(mac) }
+    }
 
     /** Cancels every watcher and drops the listener registrations; called when the service dies. */
     fun close() {

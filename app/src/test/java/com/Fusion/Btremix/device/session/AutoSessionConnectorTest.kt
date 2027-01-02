@@ -65,7 +65,7 @@ class AutoSessionConnectorTest {
     fun connectOpensOnceAndDisconnectReleases() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         var opened = 0
         var selected: String? = null
@@ -106,7 +106,7 @@ class AutoSessionConnectorTest {
     fun autoHoldNeverClosesASessionAnotherFrontEndOwns() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         // Simulate the Compose UI or the Melody bridge having opened the session first.
         registry.register(mac, openSession())
@@ -132,7 +132,7 @@ class AutoSessionConnectorTest {
     fun disablingReleasesHoldsAndBlocksNewOpens() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         val enabled = MutableStateFlow(true)
         var opened = 0
@@ -166,7 +166,7 @@ class AutoSessionConnectorTest {
     fun failedOpenRetriesTwiceThenGivesUpOnTheSameEdge() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         val delays = mutableListOf<Long>()
         var attempts = 0
@@ -194,7 +194,7 @@ class AutoSessionConnectorTest {
     fun seedOpensForAnAlreadyConnectedDevice() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         var opened = 0
         val connector = connector(monitor, manager, open = { _, _, _ -> opened++; openSession() }, scope = scope)
@@ -213,7 +213,7 @@ class AutoSessionConnectorTest {
     fun opensOnceTheDeviceRegistryPopulatesAfterTheLinkEdge() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         // Discovery has not produced the bonded-device list yet, so the rising edge cannot match.
         val devices = MutableStateFlow(emptyList<DeviceEntry>())
@@ -244,7 +244,7 @@ class AutoSessionConnectorTest {
     fun staleHoldIsReleasedAndTheLinkReopens() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         val events = mutableListOf<AutoSessionEvent>()
         var opened = 0
@@ -282,7 +282,7 @@ class AutoSessionConnectorTest {
     fun seedDoesNotDuplicateAHealthyHold() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         var opened = 0
         val connector = connector(monitor, manager, open = { _, _, _ -> opened++; openSession() }, scope = scope)
@@ -305,7 +305,7 @@ class AutoSessionConnectorTest {
     fun adapterOffReleasesEveryAutoHold() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         var opened = 0
         val connector = connector(monitor, manager, open = { _, _, _ -> opened++; openSession() }, scope = scope)
@@ -329,7 +329,7 @@ class AutoSessionConnectorTest {
     fun aMidOpenHoldIsNotTreatedAsStale() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Default)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         val gate = CompletableDeferred<Unit>()
         val connector = connector(
@@ -363,7 +363,7 @@ class AutoSessionConnectorTest {
     fun exhaustedRetriesAreSuppressedAcrossSeedsUntilLinkDrops() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         var attempts = 0
         val connector = connector(
@@ -399,7 +399,7 @@ class AutoSessionConnectorTest {
     fun manualReleaseSuppressesAutoReconnectUntilLinkDrops() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         val devices = MutableStateFlow(listOf(entry(mac)))
         var opened = 0
@@ -440,7 +440,7 @@ class AutoSessionConnectorTest {
     fun manualReleaseSuppressionClearsWhenSeedDropsDisconnectedDevice() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val monitor = FakeMonitor()
         var opened = 0
         val connector = connector(

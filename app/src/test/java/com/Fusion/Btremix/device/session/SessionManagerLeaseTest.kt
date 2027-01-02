@@ -5,6 +5,7 @@ import com.Fusion.Btremix.device.runtime.DefaultDeviceRuntime
 import com.Fusion.Btremix.device.runtime.DeviceLifecycleState
 import com.Fusion.Btremix.device.runtime.FakeBleConnection
 import com.Fusion.Btremix.device.runtime.ProtocolSession
+import com.Fusion.Btremix.device.runtime.StateValue
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -33,7 +34,7 @@ class SessionManagerLeaseTest {
     fun releasingBackgroundRunKeepsAutoConnectHold() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val session = openSession()
         registry.register(mac, session)
 
@@ -60,7 +61,7 @@ class SessionManagerLeaseTest {
     fun holdOrOpenOpensOnceAndIsIdempotentPerReason() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         var opened = 0
 
         assertTrue(manager.holdOrOpen(mac, HoldReason.AUTO_CONNECT) { opened++; openSession() })
@@ -90,7 +91,7 @@ class SessionManagerLeaseTest {
     fun failedHoldOrOpenDoesNotRecordAHold() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
 
         val opened = manager.holdOrOpen(mac, HoldReason.AUTO_CONNECT) { error("boom") }
 
@@ -104,7 +105,7 @@ class SessionManagerLeaseTest {
     fun releaseForAnUnknownReasonIsANoOp() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         registry.register(mac, openSession())
 
         manager.releaseHolds(HoldReason.AUTO_CONNECT)
@@ -119,7 +120,7 @@ class SessionManagerLeaseTest {
     fun isLiveFollowsTheSessionLifecycle() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val session = openSession()
         registry.register(mac, session)
 
@@ -143,7 +144,7 @@ class SessionManagerLeaseTest {
     fun holdOrOpenReplacesADeadSessionInsteadOfAdoptingIt() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val dead = openSession()
         registry.register(mac, dead)
         dead.close()
@@ -165,7 +166,7 @@ class SessionManagerLeaseTest {
     fun forceReleaseDropsAllHoldsClosesSessionAndSuppressesAutoConnect() = runBlocking {
         val registry = SessionRegistry()
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val manager = SessionManager(registry, scope, pollIntervalMs = 60_000)
+        val manager = SessionManager(registry, scope)
         val session = openSession()
         registry.register(mac, session)
         manager.noteHeld(mac)
@@ -185,6 +186,74 @@ class SessionManagerLeaseTest {
         manager.noteHeld(mac)
         assertFalse(manager.isAutoConnectSuppressed(mac))
 
+        scope.cancel()
+    }
+
+    @Test
+    fun registryRevisionAndSessionLifecycleUpdateFlowsWithoutPolling() = runBlocking {
+        val registry = SessionRegistry()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val manager = SessionManager(registry, scope, stateDebounceMs = 0L)
+
+        assertEquals(0, manager.activeSessionCount.value)
+        assertTrue(manager.sessions.value.isEmpty())
+
+        val first = openSession()
+        registry.register(mac, first)
+        assertEquals(1, manager.activeSessionCount.value)
+        assertEquals(listOf(mac), manager.snapshots.value.map { it.mac })
+
+        // State changes propagate reactively without manual refresh() or timers.
+        first.state.set("battery", StateValue.IntValue(87))
+        assertEquals(StateValue.IntValue(87), manager.snapshots.value.single().state["battery"]?.value)
+
+        // Lifecycle transitions immediately drop activeSessionCount.
+        first.close()
+        assertEquals(0, manager.activeSessionCount.value)
+        assertEquals(DeviceLifecycleState.Disconnected, manager.snapshots.value.single().lifecycle)
+
+        // Replacing the same MAC rebinds watchers to the new session instance.
+        val replacement = openSession()
+        registry.register(mac, replacement)
+        assertEquals(1, manager.activeSessionCount.value)
+        replacement.state.set("battery", StateValue.IntValue(95))
+        assertEquals(StateValue.IntValue(95), manager.snapshots.value.single().state["battery"]?.value)
+
+        registry.remove(mac)
+        assertEquals(0, manager.activeSessionCount.value)
+        assertTrue(manager.sessions.value.isEmpty())
+
+        // Removing the session detaches its watcher so late mutations are ignored.
+        replacement.state.set("battery", StateValue.IntValue(10))
+        assertTrue(manager.snapshots.value.isEmpty())
+
+        replacement.close()
+        scope.cancel()
+    }
+
+    @Test
+    fun debouncedStateUpdatesEventuallyRefreshSnapshots() = runBlocking {
+        val registry = SessionRegistry()
+        val scope = CoroutineScope(Dispatchers.Default)
+        val manager = SessionManager(registry, scope, stateDebounceMs = 20L)
+        val session = openSession()
+        registry.register(mac, session)
+
+        withTimeout(2_000) {
+            while (manager.activeSessionCount.value != 1) delay(5)
+        }
+
+        session.state.set("anc_mode", StateValue.StringValue("cancel"))
+        withTimeout(2_000) {
+            while (manager.snapshots.value.firstOrNull()?.state?.get("anc_mode")?.value != StateValue.StringValue("cancel")) {
+                delay(5)
+            }
+        }
+
+        registry.closeAll()
+        withTimeout(2_000) {
+            while (manager.activeSessionCount.value != 0) delay(5)
+        }
         scope.cancel()
     }
 

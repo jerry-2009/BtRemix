@@ -1,6 +1,7 @@
 package com.Fusion.Btremix.melody.hook.bridge
 
 import android.content.Context
+import com.Fusion.Btremix.melody.api.MelodyAnchorProcessReport
 import com.Fusion.Btremix.melody.hook.MelodyLog
 
 /**
@@ -12,13 +13,36 @@ import com.Fusion.Btremix.melody.hook.MelodyLog
  */
 internal object MelodyBridgeClients {
 
+    /** Staged anchor report waiting for the v2 `IMelodyTransport` handshake to deliver it. */
+    data class PendingAnchorReport(
+        val installId: String,
+        val hostPackage: String,
+        val report: MelodyAnchorProcessReport,
+    )
+
     @Volatile
     private var client: MelodyBridgeClient? = null
 
     @Volatile
     private var probeStarted = false
 
+    @Volatile
+    private var transportV2Enabled: Boolean = true
+
+    @Volatile
+    private var pendingAnchorReport: PendingAnchorReport? = null
+
     private val readyListeners = ArrayList<(MelodyBridgeClient) -> Unit>()
+
+    fun setTransportV2Enabled(enabled: Boolean) {
+        transportV2Enabled = enabled
+    }
+
+    fun setPendingAnchorReport(report: PendingAnchorReport) {
+        pendingAnchorReport = report
+    }
+
+    fun pendingAnchorReport(): PendingAnchorReport? = pendingAnchorReport
 
     fun onClientReady(listener: (MelodyBridgeClient) -> Unit) {
         val existing = synchronized(this) {
@@ -36,7 +60,11 @@ internal object MelodyBridgeClients {
             if (current != null) {
                 Triple(current, emptyList<(MelodyBridgeClient) -> Unit>(), false)
             } else {
-                val created = MelodyBridgeClient(context.applicationContext ?: context, log)
+                val created = MelodyBridgeClient(
+                    context = context.applicationContext ?: context,
+                    log = log,
+                    transportV2Enabled = transportV2Enabled,
+                )
                 client = created
                 val drained = readyListeners.toList()
                 readyListeners.clear()

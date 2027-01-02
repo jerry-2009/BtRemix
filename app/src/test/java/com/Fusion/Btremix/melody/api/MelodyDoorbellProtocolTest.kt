@@ -17,12 +17,21 @@ class MelodyDoorbellProtocolTest {
     @Test
     fun wireConstants_areStableAcrossProcesses() {
         assertEquals("com.Fusion.Btremix.melody.BRIDGE_DOORBELL", MelodyDoorbellProtocol.ACTION)
-        assertEquals(1, MelodyDoorbellProtocol.VERSION)
+        assertEquals(2, MelodyDoorbellProtocol.VERSION)
+        assertEquals(1, MelodyDoorbellProtocol.LEGACY_COMPAT_VERSION)
         assertEquals("bridge", MelodyDoorbellProtocol.EXTRA_BRIDGE)
+        assertEquals("transport", MelodyDoorbellProtocol.EXTRA_TRANSPORT)
+        assertEquals("transport_protocol", MelodyDoorbellProtocol.EXTRA_TRANSPORT_PROTOCOL)
         assertEquals("generation", MelodyDoorbellProtocol.EXTRA_GENERATION)
         assertEquals("protocol", MelodyDoorbellProtocol.EXTRA_PROTOCOL)
         assertEquals("sender", MelodyDoorbellProtocol.EXTRA_SENDER)
-        assertEquals(30_000L, MelodyDoorbellProtocol.KEEPALIVE_MS)
+        assertTrue(MelodyDoorbellProtocol.STOP_AFTER_ATTACHED)
+    }
+
+    @Test
+    fun wireProtocolVersion_keepsLegacyV1WhileBridgeExtraIsIncluded() {
+        assertEquals(1, MelodyDoorbellProtocol.wireProtocolVersion(includesLegacyBridge = true))
+        assertEquals(2, MelodyDoorbellProtocol.wireProtocolVersion(includesLegacyBridge = false))
     }
 
     @Test
@@ -47,22 +56,20 @@ class MelodyDoorbellProtocolTest {
     }
 
     @Test
-    fun nextDelayMs_burstsUntilAClientAttachesThenKeepsAlive() {
+    fun nextDelayMs_runsShortBurstThenStops() {
         assertEquals(0L, MelodyDoorbellProtocol.nextDelayMs(attempt = 1, clientAttached = false))
         assertEquals(2_000L, MelodyDoorbellProtocol.nextDelayMs(attempt = 2, clientAttached = false))
         assertEquals(5_000L, MelodyDoorbellProtocol.nextDelayMs(attempt = 3, clientAttached = false))
-        assertEquals(10_000L, MelodyDoorbellProtocol.nextDelayMs(attempt = 4, clientAttached = false))
-        assertEquals(30_000L, MelodyDoorbellProtocol.nextDelayMs(attempt = 5, clientAttached = false))
-        // The cap holds for every later attempt: the sender must never drop out of the loop.
-        assertEquals(30_000L, MelodyDoorbellProtocol.nextDelayMs(attempt = 99, clientAttached = false))
+        assertEquals(null, MelodyDoorbellProtocol.nextDelayMs(attempt = 4, clientAttached = false))
+        assertEquals(null, MelodyDoorbellProtocol.nextDelayMs(attempt = 99, clientAttached = false))
         // Defensive: an attempt counter that was not incremented yet still yields the immediate slot.
         assertEquals(0L, MelodyDoorbellProtocol.nextDelayMs(attempt = 0, clientAttached = false))
     }
 
     @Test
-    fun nextDelayMs_keepsTheFullKeepaliveOnceAClientIsAttached() {
-        assertEquals(MelodyDoorbellProtocol.KEEPALIVE_MS, MelodyDoorbellProtocol.nextDelayMs(1, clientAttached = true))
-        assertEquals(MelodyDoorbellProtocol.KEEPALIVE_MS, MelodyDoorbellProtocol.nextDelayMs(4, clientAttached = true))
+    fun nextDelayMs_stopsOnceAClientIsAttached() {
+        assertEquals(null, MelodyDoorbellProtocol.nextDelayMs(1, clientAttached = true))
+        assertEquals(null, MelodyDoorbellProtocol.nextDelayMs(4, clientAttached = true))
     }
 
     // --- M5.4b: the reverse "we are here" nudge ---------------------------------------------------

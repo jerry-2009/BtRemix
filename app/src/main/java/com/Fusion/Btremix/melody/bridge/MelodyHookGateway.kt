@@ -38,6 +38,9 @@ class MelodyHookGateway(
     private val mutableDiagnostics = MutableStateFlow(MelodyDiagnosticsPrefs.read(context))
     override val diagnosticsEnabled: StateFlow<Boolean> = mutableDiagnostics.asStateFlow()
 
+    private val mutableTransportV2 = MutableStateFlow(MelodyTransportPrefs.isEnabled(context))
+    override val transportV2Enabled: StateFlow<Boolean> = mutableTransportV2.asStateFlow()
+
     init {
         // Keep the export header's in-memory mirror in step with the persisted switch on process start.
         MelodyDiagnosticStore.diagnosticsEnabled = mutableDiagnostics.value
@@ -61,6 +64,11 @@ class MelodyHookGateway(
     override fun setDiagnosticsEnabled(enabled: Boolean) {
         MelodyDiagnosticsPrefs.write(context.applicationContext, enabled)
         mutableDiagnostics.value = enabled
+    }
+
+    override fun setTransportV2Enabled(enabled: Boolean) {
+        MelodyTransportPrefs.setEnabled(context.applicationContext, enabled)
+        mutableTransportV2.value = enabled
     }
 
     private fun publish(update: MelodyHostUpdateState?) {

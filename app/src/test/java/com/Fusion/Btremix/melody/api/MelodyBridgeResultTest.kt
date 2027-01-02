@@ -41,6 +41,8 @@ class MelodyBridgeResultTest {
         assertEquals("unauthorized", MelodyBridgeResult.name(MelodyBridgeResult.ERROR_UNAUTHORIZED))
         assertEquals("device_not_ready", MelodyBridgeResult.name(MelodyBridgeResult.ERROR_DEVICE_NOT_READY))
         assertEquals("internal", MelodyBridgeResult.name(MelodyBridgeResult.ERROR_INTERNAL))
+        assertEquals(8, MelodyBridgeResult.ERROR_UNSUPPORTED)
+        assertEquals("unsupported", MelodyBridgeResult.name(MelodyBridgeResult.ERROR_UNSUPPORTED))
         assertEquals("error_99", MelodyBridgeResult.name(99))
     }
 

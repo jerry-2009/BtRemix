@@ -39,7 +39,10 @@ object MelodyDoorbellProtocol {
     const val MODULE_PACKAGE: String = "com.Fusion.Btremix"
 
     /** Version of the extras layout below; a receiver ignores a doorbell it does not understand. */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
+
+    /** Legacy protocol version expected by un-restarted `IMelodyBridge`-only hosts during dex skew. */
+    const val LEGACY_COMPAT_VERSION: Int = 1
 
     /** Minimum spacing between two hello-triggered doorbells, on both sides of the boundary. */
     const val HELLO_MIN_INTERVAL_MS: Long = 1_000L
@@ -48,15 +51,25 @@ object MelodyDoorbellProtocol {
     const val CROSS_PROCESS_HELLO_MIN_INTERVAL_MS: Long = 50L
 
     const val EXTRA_BRIDGE: String = "bridge"
+    const val EXTRA_TRANSPORT: String = "transport"
+    const val EXTRA_TRANSPORT_PROTOCOL: String = "transport_protocol"
     const val EXTRA_GENERATION: String = "generation"
     const val EXTRA_PROTOCOL: String = "protocol"
     const val EXTRA_SENDER: String = "sender"
 
-    /** Steady cadence once a client is attached; still needed so a restarted host process gets a binder. */
-    const val KEEPALIVE_MS: Long = 30_000L
+    /**
+     * Value written to [EXTRA_PROTOCOL]. While [EXTRA_BRIDGE] is still attached during dual-protocol
+     * migration, this stays at [LEGACY_COMPAT_VERSION] so un-restarted v1 hosts still accept the
+     * doorbell while v2 hosts accept 1..2 and read [EXTRA_TRANSPORT].
+     */
+    fun wireProtocolVersion(includesLegacyBridge: Boolean): Int =
+        if (includesLegacyBridge) LEGACY_COMPAT_VERSION else VERSION
 
-    /** Burst before the first client attaches: immediately, then 2s/5s/10s and the 30s cap. */
-    private val BACKOFF_MS: LongArray = longArrayOf(0L, 2_000L, 5_000L, 10_000L, 30_000L)
+    /** Stop scheduling periodic doorbells once a host client has attached (or the burst completes). */
+    const val STOP_AFTER_ATTACHED: Boolean = true
+
+    /** Short initial burst before going idle: immediately, then 2s and 5s. */
+    private val BACKOFF_MS: LongArray = longArrayOf(0L, 2_000L, 5_000L)
 
     /** `false` for a version this build cannot parse (0 = missing extra, `VERSION + n` = newer sender). */
     fun isCompatible(protocolVersion: Int): Boolean = protocolVersion in 1..VERSION
@@ -71,12 +84,18 @@ object MelodyDoorbellProtocol {
         !(hasLiveProxy && generation == currentGeneration)
 
     /**
-     * Delay before doorbell number [attempt] (1-based). Attached clients only need the keepalive, so the
-     * burst exists purely to catch a host process that has just registered its receiver.
+     * Delay before doorbell number [attempt] (1-based), or `null` to stop scheduling.
+     *
+     * Once a client attaches (when [STOP_AFTER_ATTACHED] is true) or the short initial burst finishes,
+     * the sender goes idle instead of emitting periodic foreground broadcasts. Late-starting or sibling
+     * host processes request a single immediate doorbell via `HOST_ALIVE` or `requestDoorbell`, and
+     * newly opened sessions restart the burst.
      */
-    fun nextDelayMs(attempt: Int, clientAttached: Boolean): Long {
-        if (clientAttached) return KEEPALIVE_MS
-        val index = (attempt - 1).coerceAtLeast(0).coerceAtMost(BACKOFF_MS.lastIndex)
+    fun nextDelayMs(attempt: Int, clientAttached: Boolean): Long? {
+        if (clientAttached && STOP_AFTER_ATTACHED) return null
+        if (attempt <= 1) return BACKOFF_MS[0]
+        val index = attempt - 1
+        if (index >= BACKOFF_MS.size) return null
         return BACKOFF_MS[index]
     }
 
